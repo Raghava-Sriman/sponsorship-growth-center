@@ -44,14 +44,30 @@ function cellValue(v) {
   return v;
 }
 
+// Attendee workbook (data/Attendee_Dataset.xlsx): only the sheets the audience card needs, same cleaning rules.
+// Check-ins repeat 20 event_ids as exact copies (import retries); dedupe on event_id like every other stable ID.
+export const ATTENDEE_SHEETS = {
+  Targets: ['att_targets', ['target_version']],
+  People: ['att_people', ['person_id']],
+  Registrations: ['att_registrations', ['registration_id']],
+  'Check-ins': ['att_checkins', ['event_id']],
+};
+
 // source: a file path, or a Buffer/ArrayBuffer (uploaded workbook)
 export async function readDataset(source) {
+  return readSheets(source, SHEETS);
+}
+export async function readAttendee(source) {
+  return readSheets(source, ATTENDEE_SHEETS);
+}
+
+async function readSheets(source, sheets) {
   const wb = new ExcelJS.Workbook();
   if (typeof source === 'string') await wb.xlsx.readFile(source);
   else await wb.xlsx.load(source);
   const out = {};
   const report = [];
-  for (const [sheetName, [table, idCols]] of Object.entries(SHEETS)) {
+  for (const [sheetName, [table, idCols]] of Object.entries(sheets)) {
     const ws = wb.getWorksheet(sheetName);
     if (!ws) throw new Error(`Sheet missing: ${sheetName}`);
     const header = ws.getRow(1).values.slice(1).map((h) => String(h).trim());

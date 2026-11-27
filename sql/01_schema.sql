@@ -15,6 +15,7 @@ begin
   end loop;
 end $$;
 
+drop table if exists att_checkins, att_registrations, att_people, att_targets cascade;
 drop table if exists edit_log, import_log, costs, budgets, tasks, considered_bets, initiatives, payments, assumptions, settings, flag_thresholds, sponsor_campaigns_original cascade;
 drop table if exists sponsor_activations, opportunity_history, partner_opportunities, brand_qualification,
   sponsor_interactions, sponsor_campaigns, sponsor_contacts, brands, targets, event, field_guide, read_me cascade;
@@ -185,3 +186,22 @@ create table edit_log (
   field text, old_value text, new_value text, as_of date, note text
 );
 create index on edit_log (at desc);
+
+-- ---------- attendee data (data/Attendee_Dataset.xlsx; read-only; used by the audience card) ----------
+-- Original column names; deduplicated on the stable IDs (person_id, registration_id, event_id, target_version).
+create table att_targets (
+  effective_at timestamptz not null, identified_external_people_goal numeric, registration_goal numeric,
+  unique_external_visitors_goal numeric, marketing_budget_inr numeric, target_version text primary key
+);
+create table att_people (
+  person_name text, person_type text, first_seen_at timestamptz, first_touch_source text, first_campaign_name text,
+  owner_name text, person_id text primary key, first_campaign_id text, owner_id text
+);
+create table att_registrations (
+  person_name text, campaign_name text, owner_name text, registered_at timestamptz, registration_id text primary key,
+  person_id text, campaign_id text, owner_id text
+);
+create table att_checkins (
+  person_name text, campaign_name text, owner_name text, occurred_at timestamptz, result text, verification text, source text,
+  event_id text primary key, person_id text, registration_id text, campaign_id text, owner_id text
+);

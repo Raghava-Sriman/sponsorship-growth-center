@@ -489,7 +489,10 @@ begin
   ('tier_gold_need', 'Bet 4 Tier ladder', 'Need: share of deals choosing Gold', 0.25, 'ratio', 'No tiers in 2025 data', 50),
   ('inbound_need_per_week', 'Bet 5 Inbound sponsor page', 'Need: new inbound brands per week', 1, 'count', 'average of the last 2 weeks', 60),
   ('inbound_stop_below', 'Bet 5 Inbound sponsor page', 'Stop if fewer inbound brands than this in total by the stop week', 3, 'count', null, 61),
-  ('inbound_stop_by_week', 'Bet 5 Inbound sponsor page', 'Stop check applies from season week', 6, 'week', null, 62);
+  ('inbound_stop_by_week', 'Bet 5 Inbound sponsor page', 'Stop check applies from season week', 6, 'week', null, 62),
+  ('deadline_last_proposal_days', 'Deadlines', 'Last proposal date: days before the event (T-40)', 40, 'days', 'Red if still prospecting or contacted', 70),
+  ('deadline_mou_lock_days', 'Deadlines', 'MoU lock: days before the event (T-30)', 30, 'days', 'Red if not confirmed', 71),
+  ('deadline_cash_chase_days', 'Deadlines', 'Cash chase: days before the event (T-7)', 7, 'days', 'Red if confirmed cash is unpaid (simulated payments)', 72);
   perform set_config('sgc.skip_log', 'off', true);
 end $$;
 

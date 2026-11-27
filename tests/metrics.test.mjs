@@ -396,6 +396,59 @@ describe('idle summary (used by the chatbot instead of counting rows)', () => {
   });
 });
 
+describe('group E: audience (data/Attendee_Dataset.xlsx)', () => {
+  test('20 Apr: 2,050 unique visitors, 2,775 visitor-days (1,430 on 12 Apr, 1,345 on 13 Apr), 2,800 registered, visitor target 2,200', async () => {
+    const a = await one(`select * from get_audience($1)`, [D]);
+    assert.deepEqual([num(a.unique_visitors), num(a.visitor_days), num(a.day1_visitors), num(a.day2_visitors), num(a.registered)],
+      [2050, 2775, 1430, 1345, 2800]);
+    assert.equal(num(a.visitor_goal), 2200);
+    assert.equal(a.target_version, 'Attendee revised plan');
+  });
+  test('rules: check-ins deduplicated on event_id; external only; admitted AND verified', async () => {
+    assert.equal(num((await one('select count(*) n from att_checkins')).n), 3370); // 3,390 rows, 20 repeated event_ids
+    const any = await one(`select count(distinct c.person_id) n from att_checkins c where c.result = 'admitted'`);
+    assert.ok(num(any.n) > 2050); // internal, staff and test people are excluded
+    const pending = await one(`select count(*) n from att_checkins where verification <> 'verified'`);
+    assert.ok(num(pending.n) > 0); // unverified scans exist and are excluded
+  });
+  test('before the event: no visitors yet; launch target 1,800 before 15 Mar, revised 2,200 from 15 Mar', async () => {
+    const a = await one(`select * from get_audience('2025-03-15')`);
+    assert.equal(num(a.unique_visitors), 0);
+    assert.equal(num(a.visitor_goal), 2200);
+    assert.equal(num((await one(`select visitor_goal from get_audience('2025-03-14')`)).visitor_goal), 1800);
+  });
+});
+
+describe('group E: deadlines and team view', () => {
+  test('15 Mar: 30 open bars; all 30 red for T-30 (MoU lock 13 Mar), 16 red for T-40 (still prospecting/contacted)', async () => {
+    const rows = await all(`select * from get_deadlines('2025-03-15')`);
+    const open = rows.filter((r) => r.stage !== 'partner_confirmed');
+    assert.equal(open.length, 30);
+    assert.equal(open.filter((r) => r.red_t30).length, 30);
+    assert.equal(open.filter((r) => r.red_t40).length, 16);
+    assert.deepEqual([rows[0].t40_date, rows[0].t30_date, rows[0].t7_date, rows[0].event_date], ['2025-03-03', '2025-03-13', '2025-04-05', '2025-04-12']);
+    assert.ok(rows.filter((r) => r.is_red).every((r) => r.reasons));
+  });
+  test('before T-40 (1 Mar) nothing is red; at-risk deals are flagged', async () => {
+    const rows = await all(`select * from get_deadlines('2025-03-01')`);
+    assert.equal(rows.filter((r) => r.is_red).length, 0);
+    assert.ok(rows.some((r) => r.at_risk_t30));
+  });
+  test('7 Apr: confirmed cash deals still unpaid after T-7 turn red (simulated payments)', async () => {
+    const rows = await all(`select * from get_deadlines('2025-04-07')`);
+    const r7 = rows.filter((r) => r.red_t7);
+    assert.ok(r7.length > 0);
+    assert.ok(r7.every((r) => r.stage === 'partner_confirmed' && !r.received));
+  });
+  test('team view: per-owner brands, open deals, tasks, overdue and deals at risk of T-30', async () => {
+    const t = await all(`select * from get_team('2025-03-15')`);
+    assert.equal(t.reduce((s, r) => s + num(r.brands_owned), 0), 180);
+    assert.equal(t.reduce((s, r) => s + num(r.open_deals), 0), 30);
+    assert.equal(t.reduce((s, r) => s + num(r.at_risk_t30), 0), 30);
+    assert.ok(t.every((r) => r.t30_passed));
+  });
+});
+
 describe('group B: forecast, initiatives, owners, campaigns, edit log, reset', () => {
   test('forecast: 2025 stage-to-confirmed rates shown; projection vs target and plan', async () => {
     const rates = await all('select * from get_stage_close_rates()');

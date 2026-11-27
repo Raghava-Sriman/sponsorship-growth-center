@@ -3,6 +3,8 @@ import { rpc, rpcOne } from '@/lib/server/db';
 import { parseAsOf, inr, lakh, pct, istDate, withAsOf, n, label, isReviewMode } from '@/lib/format';
 import { Card, ErrorBox, Flag, Note, PageHeader, SimulatedBadge, Stat, TableWrap } from '@/components/ui';
 import { FunnelBars, TrendChart } from '@/components/charts';
+import { MyWork, TeamTable } from '@/components/team';
+import { getRole } from '@/lib/server/role';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +13,7 @@ type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-expli
 export default async function Overview({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const asOf = parseAsOf((await searchParams).asof);
   const review = isReviewMode(asOf);
+  const { ownerId } = await getRole();
   let data;
   try {
     const [targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap] = await Promise.all([
@@ -27,22 +30,56 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       rpc<R>('get_forecast_stages', { as_of: asOf }),
       rpcOne<R>('get_kind_overlap', { as_of: asOf }),
     ]);
-    data = { targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap };
+    const [audience, team, deadlines, tasks] = await Promise.all([
+      rpcOne<R>('get_audience', { as_of: asOf }),
+      rpc<R>('get_team', { as_of: asOf }),
+      ownerId ? rpc<R>('get_deadlines', { as_of: asOf }) : Promise.resolve([] as R[]),
+      ownerId ? rpc<R>('list_tasks', { p_owner_id: ownerId, p_open_only: true, as_of: asOf }) : Promise.resolve([] as R[]),
+    ]);
+    data = { targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap, audience, team, deadlines, tasks };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
-  const { targets: t, funnel: f, cash: c, flags, trend, warm, cold, idle, pace: p, forecast: fc, stages, overlap: ov } = data;
+  const { targets: t, funnel: f, cash: c, flags, trend, warm, cold, idle, pace: p, forecast: fc, stages, overlap: ov, audience: au, team } = data;
+  const myDeals = ownerId ? data.deadlines.filter((r) => r.owner_id === ownerId && r.stage !== 'partner_confirmed') : [];
+  const myName = ownerId ? team.find((r) => r.owner_id === ownerId)?.owner_name ?? ownerId : '';
   if (!t || !f || !c || !p || !fc) return <ErrorBox error="No data for this date (records start 15 Jan 2025)" />;
   const idleTotal = idle.find((r) => r.level === 'total')?.idle_brands ?? 0;
   const idleWarm = idle.find((r) => r.level === 'kind' && r.kind === 'warm')?.idle_brands ?? 0;
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Overview"
+      <PageHeader title="Command center"
         subtitle={<>Snapshot as of the end of {istDate(asOf)} (IST). Target plan in force: <b>{t.target_version}</b> (from {istDate(t.target_effective_at)}).
           {' '}{p.days_to_event > 0 ? <><b>{p.days_to_event} days</b> to the event (12 Apr 2025).</> : <>The event was on 12–13 Apr 2025.</>}</>}>
         <Link href={withAsOf('/brief', asOf)} className="rounded-md bg-accent-strong px-3 py-1.5 text-xs font-semibold text-white">Monday brief →</Link>
       </PageHeader>
+
+      <div className="grid gap-3 lg:grid-cols-[1.2fr_2fr]">
+        <section className="rounded-xl border-2 border-accent bg-surface p-4" aria-label="North star">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-semibold uppercase tracking-wide text-accent">North star</div><SimulatedBadge />
+          </div>
+          <div className="mt-1 text-sm font-medium">Cash received before the fest</div>
+          <div className="num mt-1 text-4xl font-semibold tracking-tight">{lakh(c.received_before_event_inr)}</div>
+          <div className="mt-1 text-xs text-muted">
+            Received by {istDate(asOf)} [S] · due before the event {lakh(c.due_before_event_inr)} [S] · plan for signed deals {lakh(c.planned_prefest_collection_inr)} (×{c.prefest_collection_rate}) [A]
+          </div>
+          <div className="mt-2 text-xs">2026 plan [A]: base <b>{lakh(Number(fc.plan_base_lakh) * 1e5)}</b> · stretch <b>{lakh(Number(fc.plan_stretch_lakh) * 1e5)}</b> (2025 estimate {lakh(Number(fc.plan_2025_lakh) * 1e5)})</div>
+        </section>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat label="Cash received before fest [S]" value={lakh(c.received_before_event_inr)}
+            sub={<span className="flex flex-wrap items-center gap-1">{pct(c.collected_vs_plan)} of plan <SimulatedBadge /></span>} />
+          <Stat label="Forecast to event day" value={<>{Number(fc.projected_confirmed).toFixed(1)} <span className="text-base font-normal text-muted">/ {fc.target}</span></>}
+            sub={<>deals · {lakh(fc.projected_value_inr)} value · {lakh(fc.projected_cash_before_event_inr)} cash [S]</>} />
+          <Stat label="Open pipeline" value={lakh(f.open_pipeline_inr)} sub={`${f.open_opportunities} open deals (proposed value)`} />
+          <Stat label="Days left" value={p.days_to_event > 0 ? p.days_to_event : 0}
+            tone={p.days_to_event > 0 && p.days_to_event <= 30 ? 'warn' : undefined}
+            sub={p.days_to_event > 0 ? 'to the event (12 Apr 2025, 10:00)' : 'event held 12–13 Apr 2025'} />
+        </div>
+      </div>
+
+      {ownerId ? <MyWork name={myName} deals={myDeals} tasks={data.tasks} asOf={asOf} /> : <TeamTable rows={team} asOf={asOf} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Confirmed partnerships vs target" value={<>{t.partnerships_actual} <span className="text-base font-normal text-muted">/ {t.partnerships_goal}</span></>}
@@ -57,6 +94,19 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           tone={Number(c.collected_vs_plan) >= 1 ? 'good' : 'warn'}
           sub={<span className="flex flex-wrap items-center gap-1">due before event {lakh(c.due_before_event_inr)} · plan {lakh(c.planned_prefest_collection_inr)} <SimulatedBadge /></span>} />
       </div>
+
+      {au?.has_data && (
+        <Card title="Audience (attendee dataset)" subtitle="Rules: check-ins deduplicated on event_id; external people only; a visit counts only when the result is admitted AND verification is verified.">
+          <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-5">
+            <div><div className="num text-2xl font-semibold">{n(au.unique_visitors)}</div><div className="text-xs text-muted">unique visitors vs {n(au.visitor_goal)} target</div></div>
+            <div><div className="num text-2xl font-semibold">{n(au.visitor_days)}</div><div className="text-xs text-muted">visitor-days</div></div>
+            <div><div className="num text-2xl font-semibold">{n(au.day1_visitors)}</div><div className="text-xs text-muted">on 12 Apr</div></div>
+            <div><div className="num text-2xl font-semibold">{n(au.day2_visitors)}</div><div className="text-xs text-muted">on 13 Apr</div></div>
+            <div><div className="num text-2xl font-semibold">{n(au.registered)}</div><div className="text-xs text-muted">registered (external)</div></div>
+          </div>
+          <p className="mt-2 text-[11px] text-muted">{au.event_held ? '' : 'The event has not happened on this date, so there are no visitors yet. '}Visitor target from the {au.target_version ?? 'attendee'} ({n(au.visitor_goal)} unique external visitors). Use it when telling sponsors about reach; it is attendee data [D], not a sponsor result.</p>
+        </Card>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Pace vs target" subtitle="2025 confirmation curve scaled to the 28-partnership target (× 28/25)." right={<Flag flag={p.flag} />}>

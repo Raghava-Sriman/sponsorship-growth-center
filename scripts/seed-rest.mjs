@@ -4,8 +4,9 @@
 import dotenv from 'dotenv';
 dotenv.config({ path: '.env.local', quiet: true });
 import { createClient } from '@supabase/supabase-js';
-import { readDataset } from './lib/dataset.mjs';
-import { DATASET } from './lib/db.mjs';
+import fs from 'node:fs';
+import { readDataset, readAttendee } from './lib/dataset.mjs';
+import { DATASET, ATTENDEE, ATTENDEE_ORDER } from './lib/db.mjs';
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -28,6 +29,17 @@ for (const t of LOAD_ORDER) {
     if (error) throw new Error(`${t}: ${error.message}`);
   }
   console.log(`  ${t}: ${rows.length} rows`);
+}
+if (fs.existsSync(ATTENDEE)) {
+  const att = await readAttendee(ATTENDEE);
+  for (const t of ATTENDEE_ORDER) {
+    const rows = att.tables[t].rows;
+    for (let i = 0; i < rows.length; i += 1000) {
+      const { error } = await sb.from(t).upsert(rows.slice(i, i + 1000));
+      if (error) throw new Error(`${t}: ${error.message}`);
+    }
+    console.log(`  ${t}: ${rows.length} rows`);
+  }
 }
 {
   const r1 = await sb.rpc('record_import', { p_report: report, p_source: 'data/Sponsor_Dataset.xlsx' });

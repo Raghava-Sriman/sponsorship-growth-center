@@ -58,7 +58,10 @@ export default function ChatPanel() {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [unread, setUnread] = useState(0);
+  const openRef = useRef(false);
   const endRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { openRef.current = open; if (open) setUnread(0); }, [open]);
 
   useEffect(() => {
     try {
@@ -83,11 +86,13 @@ export default function ChatPanel() {
       const j = await res.json();
       if (!res.ok || j.error) throw new Error(j.error || `HTTP ${res.status}`);
       setContents(j.contents);
+      if (!openRef.current) setUnread((u) => u + 1);
       setMsgs((m) => [...m, {
         role: 'assistant', text: j.reply || 'No answer came back. Please try again.', toolCalls: j.toolCalls, model: j.model,
         notice: j.status && j.status !== 'ok', drafts: (j.drafts ?? []).map((d: Draft) => ({ ...d, state: 'pending' })),
       }]);
     } catch (e) {
+      if (!openRef.current) setUnread((u) => u + 1);
       setMsgs((m) => [...m, { role: 'assistant', text: `The analyst could not answer (${e instanceof Error ? e.message : String(e)}). The dashboards are unaffected; please try again.`, error: true }]);
     } finally { setBusy(false); }
   }
@@ -107,9 +112,14 @@ export default function ChatPanel() {
   return (
     <>
       {!open && (
-        <button onClick={() => setOpen(true)} aria-label="Open AI analyst"
+        <button onClick={() => setOpen(true)} aria-label={unread ? `Open AI analyst (${unread} unread repl${unread > 1 ? 'ies' : 'y'})` : 'Open AI analyst'}
           className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-accent-strong px-4 py-3 text-sm font-semibold text-white shadow-lg">
-          <span aria-hidden>✦</span> Ask the analyst
+          <span aria-hidden>✦</span> {busy ? 'Analyst is working…' : 'Ask the analyst'}
+          {unread > 0 && (
+            <span data-testid="chat-unread" className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-bad px-1 text-[11px] font-bold text-white ring-2 ring-surface">
+              {unread}
+            </span>
+          )}
         </button>
       )}
       {open && (

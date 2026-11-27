@@ -576,3 +576,86 @@ language sql stable as $$
   from top3
   order by 2
 $$;
+
+-- ---------- audience (attendee dataset) ----------
+-- Rules: check-ins deduplicated on event_id (at load); external people only (person_type = 'external');
+-- a visit counts only if result = 'admitted' AND verification = 'verified'. Visitor-days = distinct (person, IST day).
+-- Registered = external registrations created by the date (later cancellations still count as registrations created).
+-- Visitor target = latest attendee Targets version effective by the date.
+create or replace function get_audience(as_of date)
+returns table (unique_visitors int, visitor_days int, day1_visitors int, day2_visitors int, registered int,
+               visitor_goal numeric, registration_goal numeric, target_version text, event_held boolean, has_data boolean)
+language sql stable as $$
+  with v as (
+    select c.person_id, ist_date(c.occurred_at) d
+    from att_checkins c join att_people p on p.person_id = c.person_id
+    where p.person_type = 'external' and c.result = 'admitted' and c.verification = 'verified' and c.occurred_at < cutoff(as_of)
+  ),
+  t as (select * from att_targets where effective_at < cutoff(as_of) order by effective_at desc limit 1)
+  select (select count(distinct person_id) from v)::int,
+         (select count(*) from (select distinct person_id, d from v) x)::int,
+         (select count(distinct person_id) from v where d = ist_date(event_start()))::int,
+         (select count(distinct person_id) from v where d = ist_date(event_start()) + 1)::int,
+         (select count(*) from att_registrations r join att_people p on p.person_id = r.person_id
+           where p.person_type = 'external' and r.registered_at < cutoff(as_of))::int,
+         (select unique_external_visitors_goal from t), (select registration_goal from t), (select target_version from t),
+         as_of >= ist_date(event_start()),
+         exists (select 1 from att_people)
+$$;
+
+-- ---------- deadlines (T-40 last proposal, T-30 MoU lock, T-7 cash chase) ----------
+-- One row per opportunity that is open on the date, plus confirmed cash deals whose (simulated) invoice is not yet received.
+-- Red when: still before proposal (prospecting/contacted) on or after T-40; not confirmed on or after T-30;
+-- confirmed cash but unpaid on or after T-7. Before T-30, an open deal is "at risk of missing T-30" if it is before proposal
+-- or has had no stage change for 14+ days; from T-30 on, every open deal has missed it.
+create or replace function get_deadlines(as_of date)
+returns table (opportunity_id text, opportunity_name text, brand_id text, brand_name text, owner_id text, owner_name text,
+               stage text, support_type text, value_inr numeric, created_date date, event_date date,
+               t40_date date, t30_date date, t7_date date, due_date date, received boolean, days_since_change int,
+               red_t40 boolean, red_t30 boolean, red_t7 boolean, is_red boolean, at_risk_t30 boolean, reasons text)
+language sql stable as $$
+  with d as (
+    select ist_date(event_start()) ev,
+           ist_date(event_start()) - th('deadline_last_proposal_days', 40)::int t40,
+           ist_date(event_start()) - th('deadline_mou_lock_days', 30)::int t30,
+           ist_date(event_start()) - th('deadline_cash_chase_days', 7)::int t7
+  ),
+  o as (
+    select o.*, p.due_date pay_due, (p.received_at is not null and p.received_at < cutoff(as_of)) got_paid
+    from opportunities_asof(as_of) o left join payments p on p.opportunity_id = o.opportunity_id
+    where o.is_open or (o.stage = 'partner_confirmed' and o.support_type = 'cash')
+  ),
+  f as (
+    select o.*, d.*,
+      (o.is_open and o.stage in ('prospecting','contacted') and as_of >= d.t40) r40,
+      (o.is_open and as_of >= d.t30) r30,
+      (o.stage = 'partner_confirmed' and not coalesce(o.got_paid, false) and as_of >= d.t7) r7
+    from o, d
+  )
+  select f.opportunity_id, f.opportunity_name, f.brand_id, f.brand_name, f.owner_id, f.owner_name, f.stage, f.support_type,
+         case when f.stage = 'partner_confirmed' then f.confirmed_value_inr else f.proposed_value_inr end,
+         ist_date(f.created_at), f.ev, f.t40, f.t30, f.t7, f.pay_due, coalesce(f.got_paid, false), f.days_since_change,
+         f.r40, f.r30, f.r7, f.r40 or f.r30 or f.r7,
+         f.is_open and (as_of >= f.t30 or f.stage in ('prospecting','contacted') or f.days_since_change >= 14),
+         nullif(concat_ws('; ',
+           case when f.r40 then 'still ' || f.stage || ' after T-40 (last proposal date ' || to_char(f.t40, 'DD Mon') || ')' end,
+           case when f.r30 then 'not confirmed after T-30 (MoU lock ' || to_char(f.t30, 'DD Mon') || ')' end,
+           case when f.r7 then 'cash unpaid after T-7 (cash chase ' || to_char(f.t7, 'DD Mon') || '; simulated payment)' end), '')
+  from f
+  where f.is_open or not coalesce(f.got_paid, false)
+  order by (f.r40 or f.r30 or f.r7) desc, f.r7 desc, f.r40 desc, f.created_at
+$$;
+
+-- Team view for the sponsorship head: per owner, brands, open deals, tasks, overdue tasks, deals at risk of missing T-30.
+create or replace function get_team(as_of date)
+returns table (owner_id text, owner_name text, brands_owned int, open_deals int, open_pipeline_inr numeric, confirmed_deals int,
+               open_tasks int, overdue_tasks int, at_risk_t30 int, red_deadlines int, t30_passed boolean)
+language sql stable as $$
+  with dl as (select * from get_deadlines(as_of))
+  select w.owner_id, w.owner_name, w.brands_owned, w.open_opportunities, w.open_pipeline_inr, w.confirmed_deals, w.open_tasks, w.overdue_tasks,
+         (select count(*) from dl where dl.owner_id = w.owner_id and dl.at_risk_t30)::int,
+         (select count(*) from dl where dl.owner_id = w.owner_id and dl.is_red)::int,
+         as_of >= ist_date(event_start()) - th('deadline_mou_lock_days', 30)::int
+  from get_owner_workload(as_of) w
+  order by w.open_opportunities desc, w.owner_name
+$$;

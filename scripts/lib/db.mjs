@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readDataset } from './dataset.mjs';
+import { readDataset, readAttendee } from './dataset.mjs';
 
 // Project root: next to this file when run with node; the working directory when bundled (e.g. on Vercel).
 function findRoot() {
@@ -15,6 +15,8 @@ function findRoot() {
 }
 export const ROOT = findRoot();
 export const DATASET = path.join(ROOT, 'data', 'Sponsor_Dataset.xlsx');
+export const ATTENDEE = path.join(ROOT, 'data', 'Attendee_Dataset.xlsx');
+export const ATTENDEE_ORDER = ['att_targets', 'att_people', 'att_registrations', 'att_checkins'];
 
 export async function connect(target = 'local') {
   if (target === 'local') {
@@ -74,6 +76,18 @@ export async function seedDatabase(db, { log = () => {} } = {}) {
       );
     }
     log(`${t}: ${rows.length} rows`);
+  }
+  if (fs.existsSync(ATTENDEE)) {
+    const att = await readAttendee(ATTENDEE);
+    for (const t of ATTENDEE_ORDER) {
+      const { columns, rows } = att.tables[t];
+      const cols = columns.map((c) => `"${c}"`).join(', ');
+      for (let i = 0; i < rows.length; i += 1000) {
+        await db.query(`insert into ${t} (${cols}) select ${cols} from jsonb_populate_recordset(null::${t}, $1::jsonb)`,
+          [JSON.stringify(rows.slice(i, i + 1000))]);
+      }
+      log(`${t}: ${rows.length} rows`);
+    }
   }
   await db.query('select record_import($1::jsonb, $2)', [JSON.stringify(report), 'data/Sponsor_Dataset.xlsx']);
   const { rows } = await db.query('select seed_app_data() as n');
