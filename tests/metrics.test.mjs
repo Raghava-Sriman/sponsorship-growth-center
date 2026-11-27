@@ -218,29 +218,34 @@ describe('edits insert history rows; dashboards move; earlier snapshots stay', (
   });
 });
 
-describe('2026 plan (exact port of sponsor_model_v4.py)', () => {
-  test('cash before fest: 2025 ₹14.0L, base ₹16.1L, stretch ₹28.3L; signed cash 20.0 / 23.0 / 33.3', async () => {
-    const rows = await all('select * from plan_2026()');
-    const by = Object.fromEntries(rows.map((r) => [num(r.step), r]));
-    assert.deepEqual([1, 2, 6].map((s) => num(by[s].collected_lakh)), [14.0, 16.1, 28.3]);
-    assert.deepEqual([1, 2, 6].map((s) => num(by[s].signed_cash_lakh)), [20.0, 23.0, 33.3]);
+describe('2026 plan (exact port of sponsor_model_v5.py)', () => {
+  test('scenarios: 2025 14.0 (20.0), Low 6.2 (10.4), Base 16.4 (23.5), Stretch 28.3 (33.3)', async () => {
+    const rows = await all('select * from plan_scenarios() order by sort');
+    assert.deepEqual(rows.map((r) => r.scenario), ['2025', 'Low', 'Base', 'Stretch']);
+    assert.deepEqual(rows.map((r) => num(r.collected_lakh)), [14.0, 6.2, 16.4, 28.3]);
+    assert.deepEqual(rows.map((r) => num(r.signed_cash_lakh)), [20.0, 10.4, 23.5, 33.3]);
+    assert.match(rows[0].label, /modelled, no payment data/);
+    assert.match(rows[1].close_rule, /40% close, 60% collected/);
+    assert.match(rows[2].close_rule, /60% close, 70% collected/);
+    assert.match(rows[3].close_rule, /96% repeat-type \/ 50% new\), 85% collected, add-ons/);
   });
-  test('stacked contributions: 7-day +2.1, warm +3.1, inbound +1.5, tiers +2.6, upfront +5.0', async () => {
-    const rows = await all('select step, scenario, contribution_lakh from plan_2026() order by step');
+  test('stacked contributions: 7-day +2.1, warm +3.1, inbound +1.5, add-ons +2.6, payment terms +5.0', async () => {
+    const rows = await all('select step, scenario, contribution_lakh, collected_lakh from plan_2026() order by step');
     assert.deepEqual(rows.slice(1).map((r) => num(r.contribution_lakh)), [2.1, 3.1, 1.5, 2.6, 5.0]);
-    assert.match(rows[3].scenario, /inbound/);
+    assert.match(rows[4].scenario, /add-ons/);
+    assert.match(rows[5].scenario, /payment terms/);
+    assert.equal(num(rows[5].collected_lakh), 28.3);
   });
-  test('close-rate stress: at 60% base 10.8 / stretch 21.1; at 40% 7.5 / 15.3 (what-if, nothing saved)', async () => {
-    for (const [c, want] of [[0.6, [10.8, 21.1]], [0.4, [7.5, 15.3]]]) {
-      const rows = await all(`select step, collected_lakh from plan_2026($1::jsonb) where step in (2, 6) order by step`, [JSON.stringify({ close_rate_existing: c })]);
-      assert.deepEqual(rows.map((r) => num(r.collected_lakh)), want, `close rate ${c}`);
-    }
-    const saved = await one(`select collected_lakh from plan_2026() where step = 2`);
-    assert.equal(num(saved.collected_lakh), 16.1);
+  test('what-if: Base close rate 40% -> ₹11.0L; stretch renewal rate 60% -> ₹21.1L; nothing saved', async () => {
+    const b = await one(`select collected_lakh from plan_scenarios($1::jsonb) where scenario = 'Base'`, [JSON.stringify({ close_rate_base: 0.4 })]);
+    assert.equal(num(b.collected_lakh), 11.0);
+    const s = await one(`select collected_lakh from plan_scenarios($1::jsonb) where scenario = 'Stretch'`, [JSON.stringify({ close_rate_existing: 0.6 })]);
+    assert.equal(num(s.collected_lakh), 21.1);
+    assert.equal(num((await one(`select collected_lakh from plan_scenarios() where scenario = 'Base'`)).collected_lakh), 16.4);
   });
-  test('hours: plan 818 h; 12 weeks x 10 people x 10 h = 1,200 h; 8 weeks = 800 h is over capacity', async () => {
+  test('hours: 424 pipeline + 394 bets = 818 of 1,200 h; 8 weeks = 800 h is over capacity', async () => {
     const c12 = await one('select * from plan_capacity()');
-    assert.equal(Math.round(num(c12.plan_hours)), 818);
+    assert.deepEqual([Math.round(num(c12.base_hours)), num(c12.bet_hours), Math.round(num(c12.plan_hours))], [424, 394, 818]);
     assert.equal(num(c12.capacity_hours), 1200);
     assert.equal(c12.over_capacity, false);
     const c8 = await one('select * from plan_capacity(8)');
@@ -248,28 +253,75 @@ describe('2026 plan (exact port of sponsor_model_v4.py)', () => {
     assert.equal(c8.over_capacity, true);
     assert.equal(c8.status, 'over capacity');
   });
-  test('ceiling at 12 weeks: 92 warm brands = ₹37.7L', async () => {
+  test('ceiling = min(inventory 31.9, hours 37.7) = 31.9 (92 warm brands at the hours ceiling; 40 slots)', async () => {
     const c = await one('select * from plan_capacity()');
     assert.equal(Math.round(num(c.ceiling_warm_brands)), 92);
     assert.equal(num(c.ceiling_cash_lakh), 37.7);
+    assert.equal(num(c.inventory_ceiling_lakh), 31.9);
+    assert.equal(num(c.ceiling_lakh), 31.9);
+    assert.equal(c.binding, 'inventory');
   });
-  test('bets: standalone value, hours and [A] budgets (warm 10k, upfront 0, 7-day 0, tiers 80k, inbound 5k = 95k)', async () => {
+  test('bets: standalone 3.4 / 2.1 / 3.1 / 2.0 / 1.5; scores 2.38 / 2.1 / 3.1 / 0.8 / 0.75; acquisition budget ₹15,000', async () => {
     const b = await all('select * from plan_bets()');
     const by = Object.fromEntries(b.map((r) => [r.id, r]));
-    assert.deepEqual(['B1', 'B2', 'B3', 'B4', 'B5', 'X1'].map((k) => num(by[k].adds_lakh)), [3.1, 3.4, 2.1, 2.0, 1.5, 1.0]);
-    assert.deepEqual(['B1', 'B2', 'B3', 'B4', 'B5', 'X1'].map((k) => Math.round(num(by[k].hours))), [170, 30, 84, 25, 85, 65]);
-    assert.deepEqual(['B1', 'B2', 'B3', 'B4', 'B5', 'X1'].map((k) => num(by[k].score)), [3.09, 2.41, 2.07, 0.8, 0.77, 0.4]);
-    assert.deepEqual(['B1', 'B2', 'B3', 'B4', 'B5'].map((k) => num(by[k].budget_inr)), [10000, 0, 0, 80000, 5000]);
-    assert.equal(b.filter((r) => r.chosen).reduce((s, r) => s + num(r.budget_inr), 0), 95000);
-    assert.ok(b.filter((r) => r.chosen).every((r) => r.budget_source === 'assumption'));
+    const ids = ['B1', 'B2', 'B3', 'B4', 'B5'];
+    assert.deepEqual(ids.map((k) => by[k].name), ['Payment terms', '7-day rule', 'Warm-intro engine', 'Outcome add-ons', 'Inbound sponsor page']);
+    assert.deepEqual(ids.map((k) => num(by[k].adds_lakh)), [3.4, 2.1, 3.1, 2.0, 1.5]);
+    assert.deepEqual(ids.map((k) => Math.round(num(by[k].hours))), [30, 84, 170, 25, 85]);
+    assert.deepEqual(ids.map((k) => num(by[k].confidence)), [0.7, 1.0, 1.0, 0.4, 0.5]);
+    assert.deepEqual(ids.map((k) => num(by[k].score)), [2.38, 2.1, 3.1, 0.8, 0.75]);
+    assert.deepEqual(ids.map((k) => num(by[k].budget_inr)), [0, 0, 10000, 0, 5000]);
+    assert.equal(b.filter((r) => r.chosen).reduce((s, r) => s + num(r.budget_inr), 0), 15000);
+    assert.equal(num(by.X1.score), 0.4);
     assert.equal(by.X1.chosen, false);
   });
-  test('editing the close-rate assumption updates the plan', async () => {
+  test('payment terms test on 2025 signing dates: 14 days ₹17.45L (87%), 21 days ₹14.2L (71%), 30 days ₹11.8L', async () => {
+    const r = await all('select * from get_payment_terms_test() order by terms_days');
+    assert.deepEqual(r.map((x) => num(x.received_before_event_inr)), [1745000, 1420000, 1180000]);
+    assert.deepEqual(r.map((x) => Math.round(num(x.share) * 100)), [87, 71, 59]);
+    const a = Object.fromEntries((await all('select key, value from assumptions')).map((x) => [x.key, num(x.value)]));
+    assert.equal(a.payment_terms_2026_days, 14);
+    assert.equal(a.sign_by_days_before, 35);
+    assert.equal(num((await one('select setting_num($1, 0) v', ['payment_terms_days'])).v), 21); // 2025 history
+  });
+  test('tiers: Associate 60k, Partner 95k, Gold 1.5L, Title 2.5L (1 slot); Gold/Title category exclusivity; 40 slots', async () => {
+    const t = await all('select * from get_tier_inventory()');
+    assert.deepEqual(t.map((x) => [x.tier, num(x.price_inr)]), [['Associate', 60000], ['Partner', 95000], ['Gold', 150000], ['Title', 250000]]);
+    assert.equal(t.find((x) => x.tier === 'Title').pool_slots, 1);
+    assert.equal(num(t[0].total_slots), 40);
+    await db.query('begin');
+    try {
+      // Two live (not lost/withdrawn) Education deals at the data end, then two from other industries for the single Title slot.
+      const live = `select opportunity_id, industry from opportunities_asof('2025-04-20') where stage not in ('lost', 'withdrawn')`;
+      const ed = await all(`${live} and industry = 'Education' order by opportunity_id limit 2`);
+      await db.query(`select assign_tier($1, 'Gold')`, [ed[0].opportunity_id]);
+      const fails = async (sql, args, re) => {
+        await db.query('savepoint t');
+        await assert.rejects(db.query(sql, args), re);
+        await db.query('rollback to savepoint t');
+      };
+      await fails(`select assign_tier($1, 'Title')`, [ed[1].opportunity_id], /Category exclusivity/);
+      await db.query(`select assign_tier($1, 'Partner')`, [ed[1].opportunity_id]); // non-exclusive tier is fine
+      const others = await all(`${live} and industry not in ('Education') order by industry, opportunity_id`);
+      const a = others[0], b = others.find((x) => x.industry !== a.industry);
+      await db.query(`select assign_tier($1, 'Title')`, [a.opportunity_id]);
+      await fails(`select assign_tier($1, 'Title')`, [b.opportunity_id], /Title slots are full/);
+      const inv = await all('select * from get_tier_inventory()');
+      assert.equal(inv[0].total_used, 3);
+    } finally {
+      await db.query('rollback');
+    }
+  });
+  test('team of 10 [A]: 3 owners, 4 warm intros, 1 inbound and add-ons, 1 contracts, 1 head', async () => {
+    const r = await all('select * from get_team_roles()');
+    assert.equal(r.reduce((s, x) => s + x.people, 0), 10);
+    assert.deepEqual(r.map((x) => x.people), [1, 3, 4, 1, 1]);
+  });
+  test('editing an assumption updates the plan (renewal rate 60% -> stretch ₹21.1L)', async () => {
     await db.query('begin');
     try {
       await db.query(`select update_assumption('close_rate_existing', 0.60)`);
-      const rows = await all('select step, collected_lakh from plan_2026() where step in (2, 6) order by step');
-      assert.deepEqual(rows.map((r) => num(r.collected_lakh)), [10.8, 21.1]);
+      assert.equal(num((await one(`select collected_lakh from plan_scenarios() where scenario = 'Stretch'`)).collected_lakh), 21.1);
     } finally {
       await db.query('rollback');
     }
@@ -291,6 +343,7 @@ describe('2026 plan (exact port of sponsor_model_v4.py)', () => {
       assert.equal((await one('select source from assumptions where key = $1', [k])).source, 'dataset', k);
     }
     assert.equal((await one(`select source from assumptions where key = 'prefest_collection_base'`)).source, 'GHC experience');
+    assert.match((await one(`select label from assumptions where key = 'close_rate_existing'`)).label, /renewal-rate assumption/);
   });
 });
 
@@ -329,38 +382,68 @@ describe('group A: credibility fixes', () => {
       await db.query('rollback');
     }
   });
-  test('pace milestones: 8 by T-45, 18 by T-30 (2025 curve x 28/25)', async () => {
+  test('pace milestones: 8 by T-45, 18 by T-30 (2025 curve x 28/25); 89% = on target', async () => {
     const p = await one(`select * from get_pace('2025-03-15')`);
     assert.equal(Math.round(num(p.pace_t45)), 8);
     assert.equal(Math.round(num(p.pace_t30)), 18);
-    assert.equal(p.flag, 'ok');
+    assert.equal(p.flag, 'on target');
   });
-  test('7-day rule: 42 of 60 with an opportunity within 7 days (all within 4.9), 18 never; median 10 days to proposal', async () => {
+  test('7-day rule: proposal within 7 days 1 of 60, median 10 days; 18 idle (12 warm) at 20 Apr; escalate', async () => {
     const s = await one(`select * from get_seven_day_rule($1)`, [D]);
-    assert.deepEqual([num(s.opened_within), num(s.cohort), num(s.never_opened)], [42, 60, 18]);
-    assert.ok(num(s.max_days_to_open) <= 5);
+    assert.deepEqual([num(s.proposed_within), num(s.cohort)], [1, 60]);
     assert.equal(num(s.median_days_to_proposal), 10);
-    assert.equal(s.flag_a, 'change');
-    assert.equal(s.flag_b, 'change');
+    assert.deepEqual([num(s.idle_qualified), num(s.idle_warm)], [18, 12]);
+    assert.equal(s.flag, 'escalate');
+    assert.equal(s.flag_idle, 'escalate');
   });
-  test('slide-3 flags read editable thresholds', async () => {
-    const keys = (await all(`select key from get_decision_flags('2025-03-15')`)).map((r) => r.key).sort();
-    assert.deepEqual(keys, ['inbound_page', 'pace', 'seven_day_median', 'seven_day_opp', 'tier_ladder', 'upfront_terms', 'warm_intros']);
-    assert.equal((await one(`select flag from get_decision_flags('2025-03-15') where key = 'tier_ladder'`)).flag, 'no data');
+  test('slide-3 flags: one row per KPI, non-overlapping bands, insufficient data under 10 cases', async () => {
+    const rows = await all(`select * from get_decision_flags('2025-03-15')`);
+    assert.deepEqual(rows.map((r) => r.key).sort(), ['addons', 'cash_plan', 'idle_qualified', 'inbound_page', 'pace', 'payment_terms', 'seven_day', 'warm_intros']);
+    const by = Object.fromEntries(rows.map((r) => [r.key, r]));
+    assert.equal(by.addons.flag, 'insufficient data'); // no tiers recorded in 2025
+    assert.match(by.payment_terms.threshold, />= 85% scale; 70% to < 85% change; < 70% at T-30 stop/);
+    for (const r of rows) assert.doesNotMatch(r.threshold, /\d+-\d+%/, `${r.key} uses a band without < / >=`);
+    assert.equal((await one(`select flag from get_decision_flags('2025-01-20') where key = 'warm_intros'`)).flag, 'insufficient data'); // week 1
     await db.query('begin');
     try {
-      await db.query(`select update_flag_threshold('sla_opp_escalate_below', 0.80)`);
-      await db.query(`select update_flag_threshold('sla_opp_need', 0.95)`);
-      const f = await one(`select flag from get_decision_flags($1) where key = 'seven_day_opp'`, [D]);
-      assert.equal(f.flag, 'escalate'); // 70% two weeks running, now under the 80% line
+      await db.query(`select update_flag_threshold('sla_need', 0.01)`);
+      assert.equal((await one(`select flag from get_decision_flags($1) where key = 'seven_day'`, [D])).flag, 'scale');
     } finally {
       await db.query('rollback');
     }
   });
-  test('upfront terms show due vs received side by side', async () => {
-    const f = await one(`select metric from get_decision_flags('2025-03-15') where key = 'upfront_terms'`);
-    assert.match(f.metric, /received so far/);
-    assert.match(f.metric, /due before event/);
+  test('payment terms KPI: cash signed by T-35, scheduled by T-7 before T-7, received by T-7 after', async () => {
+    const a = await one(`select * from get_payment_terms_kpi('2025-03-15')`);
+    assert.equal(a.measured, false);
+    assert.equal(a.sign_by_date, '2025-03-08');
+    assert.equal(a.t7_date, '2025-04-05');
+    const b = await one(`select * from get_payment_terms_kpi('2025-04-10')`);
+    assert.equal(b.measured, true);
+    assert.ok(num(b.received_by_t7_inr) > 0);
+    assert.match((await one(`select metric from get_decision_flags('2025-03-15') where key = 'payment_terms'`)).metric, /scheduled \(due\) by T-7/);
+  });
+  test('rebalance: 11 idle warm brands at 15 Mar go to the owners with the fewest open opportunities; escalate after 7 days', async () => {
+    const r = await all(`select * from get_rebalance_plan('2025-03-15')`);
+    assert.equal(r.length, 11);
+    const counts = r.reduce((m, x) => ({ ...m, [x.suggested_owner_name]: (m[x.suggested_owner_name] ?? 0) + 1 }), {});
+    assert.deepEqual(counts, { 'Kabir Shah': 9, 'Meera Iyer': 2 });
+    assert.ok(r.some((x) => x.escalate));
+  });
+  test('open an opportunity for an idle brand: idle drops, forecast rises, reset removes it', async () => {
+    await db.query('begin');
+    try {
+      const [idle] = await all(`select * from list_idle_qualified('2025-03-15') where kind = 'warm' limit 1`);
+      const f0 = await one(`select * from get_forecast('2025-03-15')`);
+      await db.query(`select open_opportunity($1, 'T02', 'proposal_sent', null, 'cash', '2025-03-15 23:59:00+05:30')`, [idle.brand_id]);
+      assert.equal((await all(`select * from list_idle_qualified('2025-03-15') where kind = 'warm'`)).length, 10);
+      const f1 = await one(`select * from get_forecast('2025-03-15')`);
+      assert.ok(num(f1.expected_new_deals) > num(f0.expected_new_deals));
+      assert.equal((await all(`select * from list_idle_qualified('2025-03-14') where kind = 'warm'`)).length, 11); // earlier date unchanged
+      await db.query('select reset_demo_data()');
+      assert.equal((await all(`select * from list_idle_qualified('2025-03-15') where kind = 'warm'`)).length, 11);
+    } finally {
+      await db.query('rollback');
+    }
   });
 });
 
@@ -478,8 +561,8 @@ describe('group E: copilot outreach context', () => {
     const c = await one(`select * from get_outreach_context('Cedar Learning', '2025-03-15')`);
     assert.equal(c.brand_name, 'Cedar Learning');
     assert.ok(c.industry && c.contact_name && c.last_interaction_at && c.owner_name);
-    assert.ok(['Bronze', 'Silver', 'Gold'].includes(c.suggested_tier));
-    assert.equal(num(c.tier_price_inr), { Bronze: 50000, Silver: 100000, Gold: 150000 }[c.suggested_tier]);
+    assert.ok(['Associate', 'Partner', 'Gold', 'Title'].includes(c.suggested_tier));
+    assert.equal(num(c.tier_price_inr), { Associate: 60000, Partner: 95000, Gold: 150000, Title: 250000 }[c.suggested_tier]);
     assert.ok(c.renewal_status);
     const none = await all(`select * from get_outreach_context('No Such Brand Zzz', '2025-03-15')`);
     assert.equal(none.length, 0);
@@ -501,27 +584,34 @@ describe('group B: forecast, initiatives, owners, campaigns, edit log, reset', (
     assert.equal(num(f.confirmed), 17);
     assert.equal(num(f.target), 28);
     assert.ok(num(f.projected_confirmed) > 17);
-    assert.deepEqual([num(f.plan_2025_lakh), num(f.plan_base_lakh), num(f.plan_stretch_lakh)], [14.0, 16.1, 28.3]);
+    assert.deepEqual([num(f.plan_2025_lakh), num(f.plan_low_lakh), num(f.plan_base_lakh), num(f.plan_stretch_lakh)], [14.0, 6.2, 16.4, 28.3]);
+    assert.equal(num(f.coverage), num(f.projected_vs_target)); // (signed + weighted pipeline) / target
   });
-  test('initiatives (v4): bet 5 is the inbound sponsor page; scores 3.1/2.4/2.1/0.8/0.8, hours 170/30/84/25/85', async () => {
+  test('initiatives (v5): five bets in order + whole target; owners are roles; KPIs and flags', async () => {
     const rows = await all(`select * from get_initiatives('2025-03-15')`);
-    assert.deepEqual(rows.map((r) => num(r.score_lakh)), [3.1, 2.4, 2.1, 0.8, 0.8]);
-    assert.deepEqual(rows.map((r) => num(r.hours_budget)), [170, 30, 84, 25, 85]);
+    assert.deepEqual(rows.map((r) => r.id), ['TARGET', 'B1', 'B2', 'B3', 'B4', 'B5']);
+    const bets = rows.filter((r) => r.id !== 'TARGET');
+    assert.deepEqual(bets.map((r) => r.name), ['Payment terms', '7-day rule', 'Warm-intro engine', 'Outcome add-ons', 'Inbound sponsor page']);
+    assert.deepEqual(bets.map((r) => num(r.score_lakh)), [2.38, 2.1, 3.1, 0.8, 0.75]);
+    assert.deepEqual(bets.map((r) => num(r.hours_budget)), [30, 84, 170, 25, 85]);
+    assert.deepEqual(bets.map((r) => r.owner_role), ['Contracts', 'Account owners', 'Intro lead', 'Offer lead', 'Offer lead']);
     assert.ok(rows.every((r) => r.flag));
-    assert.equal(rows.find((r) => r.id === 'B4').flag, 'no data');
-    const b5 = rows.find((r) => r.id === 'B5');
-    assert.equal(b5.name, 'Inbound sponsor page');
-    assert.equal(b5.need, '1 per week');
-    assert.match(b5.stop_rule, /under 3 .*week 6/i);
-    const b3 = rows.find((r) => r.id === 'B3');
-    assert.match(b3.need, /90%/);
-    assert.equal(b3.need2, '7 days');
-    assert.ok(b3.current_value2 && b3.flag2);
+    assert.equal(rows.find((r) => r.id === 'B4').flag, 'insufficient data');
+    assert.match(rows.find((r) => r.id === 'B1').kpi, /T-35 -> cash RECEIVED by T-7/);
+    const b2 = rows.find((r) => r.id === 'B2');
+    assert.match(b2.kpi, /1 of 60/);
+    assert.equal(b2.need2, '0');
+    assert.ok(b2.current_value2 && b2.flag2);
+    assert.match(b2.mechanism, /fewest open opportunities/);
+    assert.match(rows.find((r) => r.id === 'B3').mechanism, /24 sponsors x 2 intro asks x 30%/);
+    const t = rows.find((r) => r.id === 'TARGET');
+    assert.equal(t.owner_role, 'Head');
+    assert.match(t.current_value2, /8 by T-45, 18 by T-30/);
   });
   test('inbound page KPI at 15 Mar: 15 inbound brands, scale; stop rule fires when under 3 by week 6', async () => {
     const n = await one(`select * from get_inbound_page('2025-03-15')`);
     assert.equal(num(n.total_inbound), 15);
-    assert.equal(n.flag, 'scale');
+    assert.equal(n.flag, 'scale'); // 2.0 a week (>= 2 scale)
     await db.query('begin');
     try {
       await db.query(`select update_flag_threshold('inbound_stop_below', 20)`);
@@ -530,12 +620,13 @@ describe('group B: forecast, initiatives, owners, campaigns, edit log, reset', (
       await db.query('rollback');
     }
   });
-  test('considered, not chosen: F&B package (0.40), CSR track (no evidence), cold outreach', async () => {
+  test('considered, not chosen: cold mailing (20-brand test), decoy pricing, CSR, F&B (0.40), in-kind as cash', async () => {
     const c = await all('select * from get_considered_bets()');
-    assert.deepEqual(c.map((r) => r.name), ['F&B package', 'CSR track', 'Cold outreach']);
-    assert.equal(num(c[0].score), 0.4);
-    assert.equal(c[1].score, null);
-    assert.match(c[1].evidence, /no evidence/i);
+    assert.deepEqual(c.map((r) => r.name), ['Mass cold mailing', 'Decoy pricing', 'CSR track', 'F&B package', 'In-kind counted as cash']);
+    assert.match(c[0].reason, /20-brand test.*0 meetings by week 4/);
+    assert.equal(num(c[3].score), 0.4);
+    assert.equal(c[2].score, null);
+    assert.match(c[2].evidence, /no evidence/i);
   });
   test('whole-target change action moves inbound people to warm intros', async () => {
     await db.query('begin');
@@ -556,10 +647,10 @@ describe('group B: forecast, initiatives, owners, campaigns, edit log, reset', (
   test('tasks link to initiatives', async () => {
     await db.query('begin');
     try {
-      await db.query(`select * from create_tasks('[{"title":"Ask alumni for intros","owner_id":"T01","initiative_id":"B1"}]'::jsonb)`);
-      const i = await one(`select open_tasks from get_initiatives('2025-03-15') where id = 'B1'`);
+      await db.query(`select * from create_tasks('[{"title":"Ask alumni for intros","owner_id":"T01","initiative_id":"B3"}]'::jsonb)`);
+      const i = await one(`select open_tasks from get_initiatives('2025-03-15') where id = 'B3'`);
       assert.equal(num(i.open_tasks), 1);
-      assert.equal((await all(`select * from list_tasks(p_initiative_id => 'B1')`)).length, 1);
+      assert.equal((await all(`select * from list_tasks(p_initiative_id => 'B3')`)).length, 1);
     } finally {
       await db.query('rollback');
     }
@@ -670,9 +761,10 @@ describe('group D: data checks, replay, what changed, budgets, reload, Monday br
     const cold = bt.find((b) => b.rule_key === 'cold_follow_ups');
     assert.equal(cold.first_fired, '2025-02-10');
     assert.ok(num(cold.hours_saved) > 0);
-    assert.equal(bt.find((b) => b.rule_key === 'seven_day_opp').first_fired, '2025-02-03');
+    assert.equal(bt.find((b) => b.rule_key === 'seven_day').first_fired, '2025-02-10');
+    assert.equal(bt.find((b) => b.rule_key === 'idle_qualified').first_fired, '2025-01-27');
   });
-  test('budgets: cost per ₹ raised by campaign; campaign rows simulated; bet budgets are [A] (₹95,000)', async () => {
+  test('budgets: cost per ₹ raised by campaign; campaign rows simulated; bet budgets are [A] (acquisition ₹15,000)', async () => {
     const rows = await all(`select * from get_budget_summary($1)`, [D]);
     const sc04 = rows.find((r) => r.scope_id === 'SC04');
     assert.equal(num(sc04.cost_per_rupee_raised), 0.0075); // ₹5,000 / ₹6,70,000
@@ -680,7 +772,7 @@ describe('group D: data checks, replay, what changed, budgets, reload, Monday br
     assert.ok(rows.filter((r) => r.scope === 'campaign').every((r) => r.simulated && r.budget_source === 'simulated'));
     const bets = rows.filter((r) => r.scope === 'initiative');
     assert.ok(bets.every((r) => r.budget_source === 'assumption'));
-    assert.equal(bets.reduce((s, r) => s + num(r.budget_inr), 0), 95000);
+    assert.equal(bets.reduce((s, r) => s + num(r.budget_inr), 0), 15000);
   });
   test('Monday brief at 15 Mar: pace, amber flags, three actions with owners (each can become a task)', async () => {
     const rows = await all(`select * from get_monday_brief('2025-03-15')`);

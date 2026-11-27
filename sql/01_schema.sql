@@ -16,7 +16,7 @@ begin
 end $$;
 
 drop table if exists att_checkins, att_registrations, att_people, att_targets cascade;
-drop table if exists renewals, deliverables cascade;
+drop table if exists renewals, deliverables, opportunity_tiers, tiers, team_roles cascade;
 drop table if exists edit_log, import_log, costs, budgets, tasks, considered_bets, initiatives, payments, assumptions, settings, flag_thresholds, sponsor_campaigns_original cascade;
 drop table if exists sponsor_activations, opportunity_history, partner_opportunities, brand_qualification,
   sponsor_interactions, sponsor_campaigns, sponsor_contacts, brands, targets, event, field_guide, read_me cascade;
@@ -77,7 +77,8 @@ create table partner_opportunities (
   support_type text check (support_type in ('cash','in_kind')), created_at timestamptz not null,
   opportunity_id text primary key, brand_id text references brands(brand_id),
   primary_contact_id text references sponsor_contacts(contact_id),
-  sponsor_campaign_id text references sponsor_campaigns(sponsor_campaign_id)
+  sponsor_campaign_id text references sponsor_campaigns(sponsor_campaign_id),
+  created_in_app boolean not null default false   -- app column: opportunities opened in the app (e.g. for an idle qualified brand)
 );
 
 create table opportunity_history (
@@ -118,7 +119,8 @@ create table initiatives (
   id text primary key, bet_no int not null, name text not null, description text,
   score_lakh numeric not null, confidence text, hours_budget numeric not null,
   owner_id text, owner_name text, flag_key text, kpi text, need text,
-  flag_key2 text, kpi2 text, need2 text, stop_rule text
+  flag_key2 text, kpi2 text, need2 text, stop_rule text,
+  owner_role text, mechanism text
 );
 create table considered_bets (
   id text primary key, name text not null, score numeric, evidence text, reason text, sort_order int
@@ -221,4 +223,22 @@ create table deliverables (
   item text not null, due_date date not null,
   status text not null default 'pending' check (status in ('pending','delivered','proof logged')),
   proof_note text, simulated boolean not null default true
+);
+
+-- ---------- 2026 offer (sponsor_model_v5.py) ----------
+-- Tiers [A]. Slots share pools: 1 Title, 8 Gold, 31 Partner/Associate = 40 sponsor slots.
+-- Gold and Title carry category exclusivity: one exclusive-tier sponsor per industry.
+create table tiers (
+  tier text primary key, price_inr numeric not null, slot_pool text not null, pool_slots int not null,
+  exclusive boolean not null default false, note text, sort_order int not null default 0
+);
+-- 2026 tier on an opportunity (app data; 2025 records have no tiers).
+create table opportunity_tiers (
+  opportunity_id text primary key references partner_opportunities(opportunity_id) on delete cascade,
+  tier text not null references tiers(tier), addon boolean not null default false,
+  assigned_at timestamptz not null default now(), assigned_as_of date
+);
+-- Team of 10 [A]: who does what in 2026.
+create table team_roles (
+  role text primary key, people int not null, owns text, initiative_ids text, source text not null default 'assumption', sort_order int
 );

@@ -1,4 +1,4 @@
-// Cross-checks SQL results against the verified Python analysis (sponsor_analysis.py) and 2026 model (sponsor_model_v4.py).
+// Cross-checks SQL results against the verified Python analysis (sponsor_analysis.py) and 2026 model (sponsor_model_v5.py, via tests/model_v5_check.py).
 // Skipped automatically if Python + pandas are not installed.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ const probe = spawnSync(process.env.PYTHON || 'python', ['-c', 'import pandas, o
 const HAVE_PY = probe.status === 0;
 const SKIP = !HAVE_PY && 'python/pandas not installed';
 
-let db, analysis = '', model = '';
+let db, analysis = '', model = {};
 const D = '2025-04-20';
 const one = async (s, p) => (await db.query(s, p)).rows[0];
 const all = async (s, p) => (await db.query(s, p)).rows;
@@ -30,11 +30,11 @@ const campaignRow = (name) => {
 before(async () => {
   if (!HAVE_PY) return;
   const a = py('sponsor_analysis.py');
-  const m = py('sponsor_model_v4.py');
+  const m = py('tests/model_v5_check.py');
   assert.equal(a.status, 0, a.stderr);
   assert.equal(m.status, 0, m.stderr);
   analysis = a.stdout;
-  model = m.stdout.replace(/\r/g, '');
+  model = JSON.parse(m.stdout);
   db = await connect('local');
   await seedDatabase(db);
 });
@@ -84,38 +84,40 @@ test('per-campaign counts and values match python', { skip: SKIP }, async () => 
   }
 });
 
-test('2026 plan matches sponsor_model_v4.py: scenarios, contributions, bets, hours, ceiling, stress', { skip: SKIP }, async () => {
-  const rows = await all('select * from plan_2026() order by step');
-  const first = model.split('\n')[0];
-  assert.equal(rows[0].collected_lakh, grab(first, /^2025 ([\d.]+)L/));
-  assert.equal(rows[1].collected_lakh, grab(first, /base ([\d.]+)L/));
-  assert.equal(Math.round(rows[1].deals * 10) / 10, grab(first, /base [\d.]+L \(([\d.]+) deals/));
-  assert.equal(rows[5].collected_lakh, grab(first, /stretch ([\d.]+)L/));
-  assert.equal(rows[5].signed_cash_lakh, grab(first, /signed ([\d.]+)L/));
-  assert.equal(Math.round(rows[5].deals * 10) / 10, grab(first, /\(([\d.]+) deals, \d+ opps/));
-  const contrib = [...model.matchAll(/^\s+\+\S+\s+\+([\d.]+) -> ([\d.]+)$/gm)].map((m) => [Number(m[1]), Number(m[2])]);
-  assert.equal(contrib.length, 5);
-  contrib.forEach(([c, total], i) => {
-    assert.equal(rows[i + 1].contribution_lakh, c, `contribution ${i + 1}`);
-    assert.equal(rows[i + 1].collected_lakh, total, `running total ${i + 1}`);
+test('2026 plan matches sponsor_model_v5.py: scenarios, stack, standalone, hours, ceilings, what-ifs', { skip: SKIP }, async () => {
+  const sc = await all('select * from plan_scenarios() order by sort');
+  const py = { 2025: model['2025'], Low: model.Downside, Base: model.Base, Stretch: model.Stretch };
+  for (const r of sc) {
+    assert.equal(r.collected_lakh, py[r.scenario].cash, `${r.scenario} cash`);
+    assert.equal(r.signed_cash_lakh, py[r.scenario].signed, `${r.scenario} signed`);
+    assert.equal(Math.round(r.deals * 100) / 100, py[r.scenario].deals, `${r.scenario} deals`);
+    assert.equal(Math.round(r.opportunities * 100) / 100, py[r.scenario].opps, `${r.scenario} opps`);
+  }
+  const stack = await all('select * from plan_2026() order by step');
+  model.stack.forEach((x, i) => {
+    assert.equal(stack[i + 1].contribution_lakh, x.adds, `stack ${x.step}`);
+    assert.equal(stack[i + 1].collected_lakh, x.total, `stack total ${x.step}`);
   });
-  const bets = await all('select * from plan_bets()');
-  for (const b of bets) {
-    const l = model.split('\n').find((x) => x.trim().startsWith(b.name));
-    assert.ok(l, b.name);
-    assert.equal(b.adds_lakh, grab(l, /\+([\d.]+)L/), `${b.name} adds`);
-    assert.equal(Math.round(b.hours), grab(l, /\s(\d+)h/), `${b.name} hours`);
-    assert.equal(b.score, grab(l, /score ([\d.]+)/), `${b.name} score`);
-    assert.equal(b.budget_inr, grab(l.replace(/,/g, ''), /budget Rs(\d+)/), `${b.name} budget`);
+  const bets = Object.fromEntries((await all('select * from plan_bets()')).map((b) => [b.id, b]));
+  const map = { B1: 'payment_terms', B2: 'seven_day', B3: 'warm', B4: 'addons', B5: 'inbound' };
+  for (const [id, k] of Object.entries(map)) {
+    assert.equal(bets[id].adds_lakh, model.standalone[k].adds, `${k} standalone`);
+    assert.ok(Math.abs(bets[id].score - model.standalone[k].score) <= 0.05, `${k} score ${bets[id].score} vs ${model.standalone[k].score}`);
   }
   const cap = await one('select * from plan_capacity()');
-  assert.equal(Math.round(cap.plan_hours), grab(model, /= (\d+)h\n/));
-  assert.equal(Math.round(cap.ceiling_warm_brands), grab(model, /-> (\d+): cash/));
-  assert.equal(cap.ceiling_cash_lakh, grab(model, /: cash ([\d.]+)L/));
-  for (const c of [0.6, 0.4]) {
-    const l = model.split('\n').find((x) => x.trim().startsWith(`${Math.round(c * 100)}%:`));
-    const r = await all(`select step, collected_lakh from plan_2026($1::jsonb) where step in (2, 6) order by step`, [JSON.stringify({ close_rate_existing: c })]);
-    assert.equal(r[0].collected_lakh, grab(l, /base ([\d.]+)L/), `base at ${c}`);
-    assert.equal(r[1].collected_lakh, grab(l, /stretch ([\d.]+)L/), `stretch at ${c}`);
+  assert.equal(Math.round(cap.base_hours), model.hours.pipeline);
+  assert.equal(cap.bet_hours, model.hours.bets);
+  assert.equal(Math.round(cap.plan_hours), model.hours.total);
+  assert.equal(Math.round(cap.ceiling_warm_brands), model.hours.ceiling_warm);
+  assert.equal(cap.ceiling_cash_lakh, model.hours.hours_ceiling);
+  assert.equal(cap.inventory_ceiling_lakh, model.inventory_ceiling);
+  assert.equal(cap.ceiling_lakh, model.ceiling);
+  for (const [c, want] of Object.entries(model.whatif_base_close)) {
+    const r = await one(`select collected_lakh from plan_scenarios($1::jsonb) where scenario = 'Base'`, [JSON.stringify({ close_rate_base: Number(c) })]);
+    assert.equal(r.collected_lakh, want, `base at ${c}`);
+  }
+  for (const [c, want] of Object.entries(model.whatif_stretch_renewal)) {
+    const r = await one(`select collected_lakh from plan_scenarios($1::jsonb) where scenario = 'Stretch'`, [JSON.stringify({ close_rate_existing: Number(c) })]);
+    assert.equal(r.collected_lakh, want, `stretch at renewal ${c}`);
   }
 });

@@ -9,12 +9,12 @@ import GuidedDemo from '@/components/GuidedDemo';
 type Item = { href: string; label: string; asOf?: string; note?: string };
 const GROUPS: { key: string; label: string; items: Item[] }[] = [
   { key: 'pre', label: 'Pre-launch', items: [
-    { href: '/plan', label: 'Plan 2026' },
-    { href: '/replay', label: '2025 Review & Replay' },
+    { href: '/plan', label: 'Plan' },
+    { href: '/replay', label: '2025 Review and Replay' },
     { href: '/data', label: 'Data checks' },
   ] },
   { key: 'during', label: 'During', items: [
-    { href: '/', label: 'Command center (home)' },
+    { href: '/', label: 'Command center' },
     { href: '/brief', label: 'Monday brief' },
     { href: '/pipeline', label: 'Pipeline' },
     { href: '/deadlines', label: 'Deadlines' },
@@ -22,15 +22,18 @@ const GROUPS: { key: string; label: string; items: Item[] }[] = [
     { href: '/initiatives', label: 'Initiatives' },
     { href: '/campaigns', label: 'Campaigns' },
     { href: '/owners', label: 'Team' },
-    { href: '/payments', label: 'Payments', note: 'simulated' },
-    { href: '/budgets', label: 'Budgets' },
-    { href: '/changes', label: 'What changed' },
   ] },
   { key: 'post', label: 'Post-launch', items: [
-    { href: '/results', label: 'Results (review mode)', asOf: '2025-04-20' },
+    { href: '/results', label: 'Results', asOf: '2025-04-20' },
     { href: '/renewals', label: 'Renewal list' },
-    { href: '/deliverables', label: 'Deliverables proof log', note: 'simulated' },
+    { href: '/report', label: 'Sponsor results report', asOf: '2025-04-20' },
     { href: '/log', label: 'Edit log' },
+  ] },
+  { key: 'more', label: 'More', items: [
+    { href: '/payments', label: 'Payments', note: 'simulated' },
+    { href: '/budgets', label: 'Budgets (cost table)' },
+    { href: '/changes', label: 'What changed' },
+    { href: '/deliverables', label: 'Deliverables proof log', note: 'simulated' },
   ] },
 ];
 

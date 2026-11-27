@@ -2,7 +2,8 @@ import { rpc } from '@/lib/server/db';
 import { parseAsOf, inr, lakh, pct, istDate, label } from '@/lib/format';
 import { addDays } from '@/lib/dates';
 import { Card, ErrorBox, KindPill, Note, PageHeader, Pill, TableWrap } from '@/components/ui';
-import { QualificationChanger, StageChanger, TaskDraftButton } from '@/components/pipeline';
+import { OpenOpportunityButton, QualificationChanger, StageChanger, TaskDraftButton, TierPicker } from '@/components/pipeline';
+import { isReviewMode } from '@/lib/format';
 import { getRole } from '@/lib/server/role';
 
 export const dynamic = 'force-dynamic';
@@ -17,29 +18,39 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
   const { ownerId } = await getRole();
   let d;
   try {
-    const [opps, idle, stale, workload, projection] = await Promise.all([
+    const [opps, idle, stale, workload, projection, plan, tiers] = await Promise.all([
       rpc<R>('opportunities_asof', { as_of: asOf }),
       rpc<R>('list_idle_qualified', { as_of: asOf }),
       rpc<R>('list_stale_opportunities', { as_of: asOf, days: 14 }),
       rpc<R>('get_owner_workload', { as_of: asOf }),
       rpc<R>('get_projection', { as_of: asOf }),
+      rpc<R>('get_rebalance_plan', { as_of: asOf, p_kind: 'all' }),
+      rpc<R>('list_opportunity_tiers'),
     ]);
-    d = { opps, idle, stale, workload, projection };
+    d = { opps, idle, stale, workload, projection, plan, tiers };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
   const mine = <T extends R>(xs: T[]) => (ownerId ? xs.filter((x) => x.owner_id === ownerId) : xs);
   const { projection } = d;
+  const review = isReviewMode(asOf);
+  const suggest = new Map(d.plan.map((p) => [p.brand_id, p]));
+  const tierOf = new Map(d.tiers.map((t) => [t.opportunity_id, t]));
   const opps = mine(d.opps), idle = mine(d.idle), stale = mine(d.stale), workload = mine(d.workload);
   const rows = opps
     .filter((o) => show === 'all' || o.is_open)
     .sort((a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage) || b.days_since_change - a.days_since_change);
-  const due = addDays(asOf, 7);
-  const idleTasks = idle.map((b) => ({
-    title: `Send proposal to ${b.brand_name}`,
-    description: `Qualified on ${istDate(b.qualified_at)} via ${b.campaign_name} (${b.kind}); no opportunity yet.`,
-    owner_id: b.owner_id, owner_name: b.owner_name, related_brand_id: b.brand_id, related_campaign_id: b.sponsor_campaign_id, due_date: due,
-  }));
+  // 7-day rule (bet 2): each idle brand goes to the owner with the fewest open opportunities (get_rebalance_plan); escalate after 7 days.
+  const idleTasks = idle.map((b) => {
+    const p = suggest.get(b.brand_id);
+    return {
+      title: `Send proposal to ${b.brand_name}${p?.escalate ? ' (escalated: 7+ days)' : ''}`,
+      description: `Qualified on ${istDate(b.qualified_at)} via ${b.campaign_name} (${b.kind}); no opportunity yet. ${p?.reason ?? ''}`,
+      owner_id: p?.suggested_owner_id ?? b.owner_id, owner_name: p?.suggested_owner_name ?? b.owner_name, related_brand_id: b.brand_id,
+      related_campaign_id: b.sponsor_campaign_id, initiative_id: 'B2', due_date: addDays(asOf, 3),
+    };
+  });
+  const warmIdleTasks = idleTasks.filter((_, i) => idle[i].kind === 'warm');
   const staleTasks = stale.filter((s) => !s.has_open_task).map((s) => ({
     title: `Move ${s.opportunity_name} (${label(s.stage)}, ${s.days_since_change} days idle)`,
     description: `No stage change since ${istDate(s.last_change_at)}. Decide: advance, or close as lost.`,
@@ -60,7 +71,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
           <TableWrap maxH="38rem">
             <table className="data">
               <thead><tr><th>Opportunity</th><th>Source</th><th>Support</th><th className="r">Proposed</th><th className="r">Confirmed</th>
-                <th>Owner</th><th className="r">Days since change</th><th>Stage</th></tr></thead>
+                <th>Owner</th><th className="r">Days since change</th><th>Stage</th><th>2026 tier</th></tr></thead>
               <tbody>
                 {rows.map((o) => (
                   <tr key={o.opportunity_id}>
@@ -71,6 +82,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
                     <td className="whitespace-nowrap">{o.owner_name}</td>
                     <td className={`r ${o.is_open && o.days_since_change >= 14 ? 'font-semibold text-bad' : ''}`}>{o.days_since_change}</td>
                     <td><StageChanger opportunityId={o.opportunity_id} stage={o.stage} asOf={asOf} /></td>
+                    <td><TierPicker opportunityId={o.opportunity_id} tier={tierOf.get(o.opportunity_id)?.tier} addon={tierOf.get(o.opportunity_id)?.addon} asOf={asOf} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -111,20 +123,28 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
         </div>
       </div>
 
+      <div id="idle" />
       <Card title={`Idle qualified brands (${idle.length})`}
-        subtitle="Latest qualification is 'qualified' but the brand has no opportunity. Warm ones first."
-        right={<TaskDraftButton label={`Draft proposal tasks for all ${idle.length}`} tasks={idleTasks} />}>
+        subtitle="Latest qualification is 'qualified' but the brand has no opportunity. 7-day rule: each is auto-assigned to the owner with the fewest open opportunities (counting this batch); 7+ days waiting = escalate to the head."
+        right={review ? undefined : <div className="flex flex-wrap gap-2">
+          <TaskDraftButton label={`Rebalance: draft ${warmIdleTasks.length} warm tasks`} tasks={warmIdleTasks} />
+          <TaskDraftButton small label={`All ${idle.length}`} tasks={idleTasks} />
+        </div>}>
         <TableWrap>
           <table className="data">
-            <thead><tr><th>Brand</th><th>Source</th><th>Industry</th><th>Owner</th><th>Qualified on</th><th className="r">Days idle</th><th>Task</th><th>Qualification</th></tr></thead>
+            <thead><tr><th>Brand</th><th>Source</th><th>Industry</th><th>Owner now</th><th>Assign to (fewest open opps)</th><th>Qualified on</th><th className="r">Days idle</th><th>Task</th><th>Proposal</th><th>Qualification</th></tr></thead>
             <tbody>
               {idle.map((b, i) => (
                 <tr key={b.brand_id}>
                   <td className="font-medium">{b.brand_name}<div className="text-xs text-muted">{b.brand_id}</div></td>
                   <td><div className="flex items-center gap-1"><KindPill kind={b.kind} /><span className="text-xs">{b.sponsor_campaign_id} {b.campaign_name}</span></div></td>
-                  <td>{b.industry}</td><td>{b.owner_name}</td><td>{istDate(b.qualified_at)}</td>
-                  <td className="r">{b.days_since_qualified}</td>
-                  <td><TaskDraftButton small label="Task" tasks={[idleTasks[i]]} /></td>
+                  <td>{b.industry}</td><td>{b.owner_name}</td>
+                  <td className="whitespace-nowrap">{suggest.get(b.brand_id)?.suggested_owner_name ?? '–'}
+                    <div className="text-[10px] text-muted">{suggest.get(b.brand_id) ? `${suggest.get(b.brand_id)?.owner_open_before} open before` : ''}</div></td>
+                  <td>{istDate(b.qualified_at)}</td>
+                  <td className="r">{b.days_since_qualified}{suggest.get(b.brand_id)?.escalate && <div><Pill tone="bad">escalate</Pill></div>}</td>
+                  <td>{!review && <TaskDraftButton small label="Task" tasks={[idleTasks[i]]} />}</td>
+                  <td>{!review && <OpenOpportunityButton brandId={b.brand_id} ownerId={suggest.get(b.brand_id)?.suggested_owner_id} ownerName={suggest.get(b.brand_id)?.suggested_owner_name} asOf={asOf} />}</td>
                   <td><QualificationChanger brandId={b.brand_id} asOf={asOf} /></td>
                 </tr>
               ))}

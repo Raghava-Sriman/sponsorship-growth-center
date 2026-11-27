@@ -103,3 +103,58 @@ export function TaskDraftButton({ label, tasks, createdBy = 'user', small }: { l
     </div>
   );
 }
+
+// Opens an opportunity (proposal sent) for an idle qualified brand: inserts a new opportunity and its first history row,
+// effective at the end of the as-of day. Reset demo data removes it.
+export function OpenOpportunityButton({ brandId, ownerId, ownerName, asOf }: { brandId: string; ownerId?: string | null; ownerName?: string | null; asOf: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <div className="flex flex-col gap-1">
+      <button disabled={busy} className="rounded-md border border-line px-2 py-1 text-xs font-semibold" title={`Opens an opportunity at proposal sent, owned by ${ownerName ?? 'the brand owner'}`}
+        onClick={async () => {
+          if (!window.confirm(`Open an opportunity (proposal sent) for this brand, owned by ${ownerName ?? 'the brand owner'}? It is saved as a new opportunity and history row dated ${asOf}.`)) return;
+          setBusy(true); setMsg(null);
+          try {
+            await act('open_opportunity', { brand_id: brandId, owner_id: ownerId ?? undefined, stage: 'proposal_sent', effective_at: endOfDayIst(asOf) });
+            router.refresh();
+          } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+        }}>{busy ? '…' : 'Proposal sent'}</button>
+      {msg && <span className="max-w-[14rem] text-[11px] text-bad">{msg}</span>}
+    </div>
+  );
+}
+
+const TIERS = ['', 'Associate', 'Partner', 'Gold', 'Title'];
+
+// 2026 tier on an opportunity. Gold/Title are refused when another sponsor from the same industry holds one (category exclusivity).
+export function TierPicker({ opportunityId, tier, addon, asOf }: { opportunityId: string; tier?: string | null; addon?: boolean; asOf: string }) {
+  const router = useRouter();
+  const [value, setValue] = useState(tier ?? '');
+  const [ad, setAd] = useState(!!addon);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const dirty = value !== (tier ?? '') || ad !== !!addon;
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-1">
+        <select value={value} onChange={(e) => setValue(e.target.value)} aria-label={`2026 tier for ${opportunityId}`}>
+          {TIERS.map((t) => <option key={t} value={t}>{t || '– tier –'}</option>)}
+        </select>
+        <label className="flex items-center gap-0.5 text-[11px]" title="Outcome add-on (+₹50,000 tied to a sponsor goal)">
+          <input type="checkbox" checked={ad} onChange={(e) => setAd(e.target.checked)} disabled={!value} />add-on
+        </label>
+        {dirty && <button disabled={busy} className="rounded-md border border-line px-2 py-0.5 text-[11px] font-semibold"
+          onClick={async () => {
+            setBusy(true); setMsg(null);
+            try {
+              await act('assign_tier', { opportunity_id: opportunityId, tier: value || null, addon: ad, as_of: asOf });
+              router.refresh();
+            } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); setValue(tier ?? ''); } finally { setBusy(false); }
+          }}>{busy ? '…' : 'Set'}</button>}
+      </div>
+      {msg && <span className="max-w-[16rem] text-[11px] text-bad">{msg}</span>}
+    </div>
+  );
+}

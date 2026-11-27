@@ -25,7 +25,7 @@ export default async function Deadlines({ searchParams }: { searchParams: Promis
   const first = rows[0];
   const ev = first?.event_date ?? '2025-04-12';
   const marks = first ? [
-    { d: first.t40_date as string, l: 'T-40 last proposal' }, { d: first.t30_date as string, l: 'T-30 MoU lock' },
+    { d: first.t40_date as string, l: 'T-40 last proposal' }, { d: first.t35_date as string, l: 'T-35 sign-by' }, { d: first.t30_date as string, l: 'T-30 MoU lock' },
     { d: first.t7_date as string, l: 'T-7 cash chase' }, { d: ev as string, l: 'Event' },
   ] : [];
   const start = Math.min(t('2025-01-15'), ...rows.map((r) => t(r.created_date)));
@@ -42,7 +42,7 @@ export default async function Deadlines({ searchParams }: { searchParams: Promis
     <div className="space-y-5">
       <PageHeader title="Deadlines"
         subtitle={<>One bar per open opportunity (and confirmed cash deals not yet paid), from creation to the event, as of {istDate(asOf)}.
-          Red: still before proposal at T-40, not confirmed at T-30, or cash unpaid at T-7.{role === 'owner' && <> Showing <b>your deals only</b> (demo role).</>}</>}>
+          Red: still before proposal at T-40, not signed by T-35 (payment terms sign-by), not confirmed at T-30, or cash unpaid at T-7.{role === 'owner' && <> Showing <b>your deals only</b> (demo role).</>}</>}>
         <SimulatedBadge />
       </PageHeader>
       {review && <Note tone="warn">Review mode: the event is over. Bars show where each deal stood; no tasks are suggested.</Note>}
@@ -53,9 +53,9 @@ export default async function Deadlines({ searchParams }: { searchParams: Promis
             <div className="min-w-[640px]">
               <div className="grid grid-cols-[14rem_1fr] gap-x-3">
                 <div />
-                <div className="relative h-8 text-[10px] text-muted">
+                <div className="relative h-9 text-[10px] text-muted">
                   {marks.map((m) => (
-                    <span key={m.l} className="absolute top-0 -translate-x-1/2 whitespace-nowrap" style={{ left: x(m.d) }}>{m.l}<br />{istDate(m.d).slice(0, 6)}</span>
+                    <span key={m.l} className={`absolute -translate-x-1/2 whitespace-nowrap ${m.l.startsWith('T-35') ? 'top-4' : 'top-0'}`} style={{ left: x(m.d) }}>{m.l} {istDate(m.d).slice(0, 6)}</span>
                   ))}
                 </div>
                 {rows.map((r) => (

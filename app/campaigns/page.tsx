@@ -1,6 +1,9 @@
 import { rpc } from '@/lib/server/db';
 import { parseAsOf, inr, lakh, pct, istDate } from '@/lib/format';
-import { Card, ErrorBox, Flag, KindPill, Note, PageHeader, TableWrap } from '@/components/ui';
+import Link from 'next/link';
+import { Card, ErrorBox, Flag, KindPill, Note, PageHeader, Sim, TableWrap } from '@/components/ui';
+import { CampaignRow, NewCampaign } from '@/components/admin';
+import { withAsOf } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -21,11 +24,16 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
       rpc<R>('get_kind_overlap', { as_of: asOf }),
       ...CHANNELS.map((c) => rpc<R>('get_funnel', { as_of: asOf, p_channel: c })),
     ]);
-    d = { camps, touches, lost, acts, sla, coldUnq: coldUnq[0], overlap: overlap[0], channels: channels.map((x) => x[0]) };
+    const [segments, cutoffSnap, budgets, campaignList, owners] = await Promise.all([
+      rpc<R>('get_segments', { as_of: asOf }), asOf >= '2025-04-12' ? rpc<R>('get_cutoff_snapshot') : Promise.resolve([] as R[]),
+      rpc<R>('get_budget_summary', { as_of: asOf }), rpc<R>('list_campaigns'), rpc<R>('list_owners'),
+    ]);
+    d = { camps, touches, lost, acts, sla, coldUnq: coldUnq[0], overlap: overlap[0], channels: channels.map((x) => x[0]), segments, cutoffSnap: cutoffSnap[0], budgets, campaignList, owners };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
-  const { camps, touches, lost, acts, channels, coldUnq, overlap } = d;
+  const { camps, touches, lost, acts, channels, coldUnq, overlap, segments, cutoffSnap, budgets, campaignList, owners } = d;
+  
 
   return (
     <div className="space-y-5">
@@ -168,6 +176,49 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
           </table>
         </Card>
       </div>
+
+      <Card title="Segments (industry)" subtitle={<>As of {istDate(asOf)}. Average deal two ways: all confirmed deals (cash + in-kind reported value) and cash only. Dormant = latest qualification dormant.{cutoffSnap ? <> At the pre-event cutoff (12 Apr 10:00) Mobility had <b>{cutoffSnap.mobility_dormant}</b> dormant brands.</> : null}</>}>
+        <TableWrap>
+          <table className="data">
+            <thead><tr><th>Industry</th><th className="r">Brands</th><th className="r">Warm brands</th><th className="r">Qualified</th><th className="r">Engaged</th><th className="r">Dormant</th>
+              <th className="r">Opportunities</th><th className="r">Signed</th><th className="r">Avg deal (all)</th><th className="r">Avg deal (cash only)</th><th className="r">Confirmed value</th></tr></thead>
+            <tbody>
+              {segments.map((g) => (
+                <tr key={g.industry}><td className="font-medium">{g.industry}</td><td className="r">{g.brands}</td><td className="r">{g.warm_brands}</td>
+                  <td className="r">{g.qualified}</td><td className="r">{g.engaged}</td><td className="r">{g.dormant}</td><td className="r">{g.opportunities}</td>
+                  <td className="r font-semibold">{g.confirmed}</td><td className="r">{inr(g.avg_deal_all_inr)}</td><td className="r font-semibold">{inr(g.avg_deal_cash_inr)}</td>
+                  <td className="r">{lakh(g.confirmed_value_inr)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
+      </Card>
+
+      <Card title="Manage campaigns: owners, dates, cost per ₹ raised" subtitle="Create campaigns, reassign owners, set planned start and end dates. Costs and campaign budgets are simulated [S] where the data has none; edit them on the Budgets page. Every change is in the edit log; Reset demo data restores the originals."
+        right={<Link href={withAsOf('/budgets', asOf)} className="text-xs font-semibold text-accent">Cost table →</Link>}>
+        <TableWrap>
+          <table className="data">
+            <thead><tr><th>Campaign</th><th>Channel</th><th>Owner</th><th>Planned start</th><th>Planned end</th><th></th></tr></thead>
+            <tbody>{campaignList.map((c) => <CampaignRow key={c.sponsor_campaign_id} c={c as never} owners={owners as never} />)}</tbody>
+          </table>
+        </TableWrap>
+        <table className="data mt-3">
+          <thead><tr><th>Campaign / bet</th><th className="r">Budget</th><th className="r">Cost</th><th className="r">Raised (confirmed)</th><th className="r">Cost per ₹ raised</th></tr></thead>
+          <tbody>
+            {[...budgets.filter((b) => b.scope === 'campaign'), ...budgets.filter((b) => b.scope === 'initiative')].map((b) => (
+              <tr key={b.scope + b.scope_id}><td>{b.scope_id} {b.name}</td>
+                <td className="r">{inr(b.budget_inr)}{b.budget_source === 'simulated' ? <Sim /> : b.budget_source === 'assumption' ? ' [A]' : ''}</td>
+                <td className="r">{inr(b.total_cost_inr)}{Number(b.total_cost_inr) > 0 && <Sim />}</td>
+                <td className="r">{b.scope === 'campaign' ? inr(b.raised_inr) : '–'}</td>
+                <td className="r">{b.scope === 'campaign' ? (b.cost_per_rupee_raised !== null ? `₹${Number(b.cost_per_rupee_raised).toFixed(3)}` : 'nothing raised') : '–'}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="mt-4 border-t border-line pt-3">
+          <div className="mb-2 text-xs font-semibold text-muted">New campaign</div>
+          <NewCampaign owners={owners as never} />
+        </div>
+      </Card>
     </div>
   );
 }

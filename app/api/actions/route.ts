@@ -64,6 +64,21 @@ const ACTIONS: Record<string, (a: Args) => { fn: RpcName; args: Args }> = {
     if (patch.status !== undefined && !['pending', 'delivered', 'proof logged'].includes(String(patch.status))) throw new Error('Invalid deliverable status');
     return { fn: 'update_deliverable', args: { p_id: num(a.id), p_patch: patch } };
   },
+  assign_tier: (a) => {
+    if (a.tier && !['Associate', 'Partner', 'Gold', 'Title'].includes(String(a.tier))) throw new Error('Invalid tier');
+    return { fn: 'assign_tier', args: { p_opportunity_id: str(a.opportunity_id), p_tier: str(a.tier) ?? null, p_addon: a.addon === true, p_as_of: str(a.as_of) ?? null } };
+  },
+  open_opportunity: (a) => {
+    if (a.stage !== undefined && !['prospecting', 'contacted', 'proposal_sent', 'negotiating'].includes(String(a.stage))) throw new Error('Invalid stage');
+    if (a.support_type !== undefined && !['cash', 'in_kind'].includes(String(a.support_type))) throw new Error('Invalid support type');
+    return {
+      fn: 'open_opportunity',
+      args: { p_brand_id: str(a.brand_id), p_owner_id: str(a.owner_id) ?? null, p_stage: str(a.stage) ?? 'proposal_sent',
+        p_value_inr: a.value_inr === undefined || a.value_inr === null || a.value_inr === '' ? null : num(a.value_inr),
+        p_support_type: str(a.support_type) ?? 'cash', p_effective_at: str(a.effective_at) ?? null },
+    };
+  },
+  create_renewal_task: (a) => ({ fn: 'create_renewal_task', args: { p_opportunity_id: str(a.opportunity_id), p_as_of: str(a.as_of) ?? null } }),
   reset_demo: (a) => {
     if (a.confirm !== 'RESET') throw new Error('Reset needs confirmation');
     return { fn: 'reset_demo_data', args: {} };

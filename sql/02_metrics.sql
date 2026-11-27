@@ -4,8 +4,16 @@
 -- Interactions: only occurred_at <= cutoff.
 
 -- ---------- helpers ----------
+-- sgc.cutoff_at (set only inside get_cutoff_snapshot) moves the cutoff of that one day to an exact time, e.g. the pre-event
+-- cutoff 12 Apr 2025 10:00. Other dates in the same call keep the end-of-day rule.
 create or replace function cutoff(as_of date) returns timestamptz
-language sql immutable as $$ select ((as_of + 1)::text || ' 00:00:00+05:30')::timestamptz $$;
+language plpgsql stable as $$
+declare o timestamptz;
+begin
+  begin o := nullif(current_setting('sgc.cutoff_at', true), '')::timestamptz; exception when others then o := null; end;
+  if o is not null and (o at time zone 'Asia/Kolkata')::date = as_of then return o; end if;
+  return ((as_of + 1)::text || ' 00:00:00+05:30')::timestamptz;
+end $$;
 
 create or replace function ist_date(ts timestamptz) returns date
 language sql immutable as $$ select (ts at time zone 'Asia/Kolkata')::date $$;

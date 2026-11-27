@@ -7,18 +7,17 @@ import { useRouter } from 'next/navigation';
 type Step = { title: string; body: string; href?: string; ask?: string };
 const D = '2025-03-15';
 export const DEMO_STEPS: Step[] = [
-  { title: 'Measure', href: '/', body: 'Command center at 15 Mar 2025: the north star (cash received before the fest, simulated), forecast, open pipeline and 28 days left. 17 of 28 partnerships confirmed; pace is OK.' },
-  { title: 'Diagnose with the analyst', href: '/', ask: 'Why are we behind on partnerships?', body: 'Expect: 17 vs 28; cold campaigns 0 confirmed; 11 idle warm qualified brands. Every number is tagged [D], [A] or [S].' },
-  { title: 'Decide', href: '/initiatives', ask: 'What should we do this week?', body: 'The five bets with their slide-3 flags. The analyst proposes actions with owners.' },
-  { title: 'Execute: tasks', href: '/tasks', ask: 'Create tasks for them', body: 'The analyst drafts tasks. Click Confirm in the chat; only Confirm writes to the Tasks page.' },
-  { title: 'Execute: deadlines', href: '/deadlines', body: 'Every open deal has passed T-30 (MoU lock, 13 Mar), so all 30 are red; 16 also missed T-40. Use Create task on an alert (it asks you to confirm first).' },
-  { title: 'Move a deal', href: '/pipeline', body: 'Open "Cedar Learning festival partnership" (O032), set the stage to partner confirmed and save. The command center then shows 18 of 28, and the edit log records the change.' },
-  { title: 'Cash in hand', href: '/', ask: 'How much of that is cash in hand?', body: 'Expect ₹3,15,000 received by 15 Mar, flagged as simulated [S].' },
-  { title: 'Plan check', href: '/plan', ask: 'What if the warm close rate is 60%?', body: 'Plan v4: base ₹16.1L, stretch ₹28.3L; 818 h against 1,200 h (8 weeks = over capacity). At 60%: base ₹10.8L, stretch ₹21.1L [A].' },
-  { title: 'What the data cannot answer', href: '/', ask: 'Which sponsor has the biggest marketing budget?', body: 'The dataset has no sponsor budgets; the analyst says so and names the data that would answer it.' },
-  { title: 'Copilot: draft outreach', href: '/renewals', ask: 'Draft an outreach email and proposal outline for Cedar Learning', body: 'Uses the brand segment, a suggested tier, the last interaction and renewal status. Guesses are tagged [A]. Nothing is sent.' },
-  { title: 'Verify', href: '/changes', body: 'What changed since last week: new confirmations, stage moves and qualification changes, with the edit log behind them. "Next week →" moves the date forward 7 days.' },
-  { title: 'Post-launch', href: '/results', body: 'Results at 20 Apr (review mode): 24 of 28, ₹14.4L of pipeline never closed, renewal list and deliverables proof log. Reset demo data from the Edit log when done.' },
+  { title: '1. Detect', href: '/', ask: 'Why are we behind on partnerships?', body: 'Command center at 15 Mar 2025: 17 of 28 partnerships, 28 days left. The analyst finds 11 idle warm qualified brands (Kabir 5, Nisha 5, Riya 1) and cold campaigns with 0 confirmed. Every number is tagged [D], [A] or [S].' },
+  { title: '2. Diagnose: owner load', href: '/owners', ask: 'Which owners should take those brands?', body: 'Team page: Kabir Shah owns 126 of 180 brands but has 0 open deals; Riya and Nisha carry 11 open deals each. The 7-day rule (bet 2) assigns each idle brand to the owner with the fewest open opportunities.' },
+  { title: '3. Decide: rebalance', href: '/pipeline#idle', body: 'Pipeline > Idle qualified brands: the "Assign to" column shows the rebalance (Kabir 9, Meera 2). Brands waiting 7+ days are marked escalate. The 7-day flag is red (1 of 48 within 7 days).' },
+  { title: '4. Execute: 11 tasks after Confirm', href: '/tasks', ask: 'Create tasks for them', body: 'The analyst drafts one proposal task per idle warm brand with the rebalanced owner. Nothing is saved until you click Confirm; then the 11 tasks appear on the Tasks page (or use "Rebalance: draft 11 warm tasks" on Pipeline).' },
+  { title: '5. Measure', href: '/initiatives', body: 'On Pipeline, click "Proposal sent" for a few idle brands. Idle qualified falls (bet 2, KPI 2), the forecast and open pipeline on the command center rise, and the edit log records it. The 7-day rate does not improve for brands that already waited: honest, not flattering.' },
+  { title: 'Move a deal', href: '/pipeline', body: 'Set "Cedar Learning festival partnership" (O032) to partner confirmed. The command center shows 18 of 28 and a simulated invoice is created [S].' },
+  { title: 'Cash in hand', href: '/', ask: 'How much of that is cash in hand?', body: 'Contracted vs scheduled vs collected; ₹3,15,000 received by 15 Mar, flagged as simulated [S].' },
+  { title: 'Plan check', href: '/plan', ask: 'What if the Base close rate is 40%?', body: 'Plan v5: 2025 ₹14.0L (modelled), Low ₹6.2L, Base ₹16.4L, Stretch ₹28.3L; ceiling ₹31.9L (inventory binds). At a 40% Base close rate the model gives ₹11.0L [A].' },
+  { title: 'What the data cannot answer', href: '/', ask: 'Which sponsor has the biggest marketing budget?', body: 'The dataset has no sponsor budgets; the analyst says so and names the field that would answer it.' },
+  { title: 'Verify', href: '/changes', body: 'What changed since last week: stage moves with ₹, new qualified brands, withdrawals. "Next week →" moves the date forward 7 days.' },
+  { title: 'Post-launch', href: '/report', body: 'Results at 20 Apr (review mode, no recommendations): 24 of 28. The sponsor results report creates a renewal task at T+14 for each sponsor. Reset demo data from the Edit log when done.' },
 ];
 
 export function askAnalyst(q: string) {

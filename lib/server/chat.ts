@@ -64,7 +64,7 @@ const DECLARATIONS = [
   { name: 'get_cash_position', description: 'SIMULATED payments: signed cash, invoiced, received (so far, before T-7, before the event), due before the event, unpaid, overdue, vs plan.', parameters: obj({ as_of: AS_OF }) },
   { name: 'get_forecast', description: 'Forecast to event day: open deals x 2025 close rate for their stage (rates shown); projected deals, value and cash before the event vs target and the 2026 plan.', parameters: obj({ as_of: AS_OF }) },
   { name: 'explain_change', description: 'What changed between two dates: summary deltas (confirmed, value, qualified, opportunities, target), deals that moved stage with ₹, new qualified brands, withdrawals, campaign changes.', parameters: obj({ date_a: S('STRING', 'YYYY-MM-DD'), date_b: S('STRING', 'YYYY-MM-DD') }, ['date_a', 'date_b']) },
-  { name: 'run_plan_scenario', description: '2026 model (sponsor_model_v4) what-if: run the plan with changed assumptions without saving. Always report BOTH base and stretch cash before the fest (answer_with). Also returns team hours vs capacity (weeks x 10 people x 10 h) and the warm-brand ceiling. Keys: close_rate_existing (warm close rate), close_rate_new, warm_brands_stretch, inbound_brands_stretch, q_to_opp_plan, prefest_collection_base, prefest_collection_stretch, tier_gold_share, avg_cash_deal, team_people, team_hours_per_week. Omit overrides for the saved plan.', parameters: obj({ overrides: S('OBJECT', 'e.g. {"close_rate_existing": 0.6}', { properties: { close_rate_existing: S('NUMBER'), close_rate_new: S('NUMBER'), warm_brands_stretch: S('NUMBER'), inbound_brands_stretch: S('NUMBER'), q_to_opp_plan: S('NUMBER'), prefest_collection_base: S('NUMBER'), prefest_collection_stretch: S('NUMBER'), tier_gold_share: S('NUMBER'), avg_cash_deal: S('NUMBER'), team_people: S('NUMBER'), team_hours_per_week: S('NUMBER') } }), weeks: S('NUMBER', 'Weeks of selling for the capacity check (default 12)') }) },
+  { name: 'run_plan_scenario', description: '2026 model (sponsor_model_v5) and what-ifs without saving: scenarios 2025 / Low / Base / Stretch (cash before the fest, signed cash), stacked contributions, each bet standalone with score, team hours vs capacity, ceiling = min(inventory, hours), and the payment-terms test (14/21/30 days on 2025 signing dates). Keys: close_rate_base (Base close rate), close_rate_low, close_rate_existing (renewal / repeat-type rate the stretch depends on), close_rate_new, warm_brands_stretch, inbound_brands_stretch, q_to_opp_plan, prefest_collection_low, prefest_collection_base, prefest_collection_stretch, addon_attach_rate, addon_price, avg_cash_deal, inventory_slots, team_people, team_hours_per_week. Omit overrides for the saved plan.', parameters: obj({ overrides: S('OBJECT', 'e.g. {"close_rate_base": 0.4}', { properties: { close_rate_base: S('NUMBER'), close_rate_low: S('NUMBER'), close_rate_existing: S('NUMBER'), close_rate_new: S('NUMBER'), warm_brands_stretch: S('NUMBER'), inbound_brands_stretch: S('NUMBER'), q_to_opp_plan: S('NUMBER'), prefest_collection_low: S('NUMBER'), prefest_collection_base: S('NUMBER'), prefest_collection_stretch: S('NUMBER'), addon_attach_rate: S('NUMBER'), addon_price: S('NUMBER'), avg_cash_deal: S('NUMBER'), inventory_slots: S('NUMBER'), team_people: S('NUMBER'), team_hours_per_week: S('NUMBER') } }), weeks: S('NUMBER', 'Weeks of selling for the capacity check (default 12)') }) },
   { name: 'get_monday_brief', description: 'Weekly review for the date: pace vs target, red/amber flags, overdue tasks by owner, and three recommended actions with owners (none in review mode).', parameters: obj({ as_of: AS_OF }) },
   { name: 'get_initiatives', description: 'The five 2026 bets: score, hours budget, owner, KPI current vs need, flag, linked tasks, budget and cost.', parameters: obj({ as_of: AS_OF }) },
   { name: 'get_budgets', description: 'SIMULATED budgets and costs per campaign and initiative, cost per ₹ raised, remaining budget.', parameters: obj({ as_of: AS_OF }) },
@@ -221,21 +221,21 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
       const ov = (args.overrides && typeof args.overrides === 'object' ? args.overrides : {}) as Record<string, unknown>;
       const clean = Object.fromEntries(Object.entries(ov).filter(([, v]) => Number.isFinite(Number(v))).map(([k, v]) => [k, Number(v)]));
       const weeks = Number.isFinite(Number(args.weeks)) && Number(args.weeks) > 0 ? Number(args.weeks) : null;
-      const [rows, bets, cap] = await Promise.all([
-        q('plan_2026', { p_overrides: clean }), q('plan_bets', { p_overrides: clean }),
-        q('plan_capacity', weeks ? { p_weeks: weeks, p_overrides: clean } : { p_overrides: clean }),
+      const [scen, rows, bets, cap, terms] = await Promise.all([
+        q('plan_scenarios', { p_overrides: clean }), q('plan_2026', { p_overrides: clean }), q('plan_bets', { p_overrides: clean }),
+        q('plan_capacity', weeks ? { p_weeks: weeks, p_overrides: clean } : { p_overrides: clean }), q('get_payment_terms_test', {}),
       ]);
-      const pickStep = (n: number) => rows.find((r) => Number(r.step) === n);
-      return { evidence: '[A] 2026 model output (assumptions table + overrides; nothing saved)', overrides: clean,
-        answer_with: { cash_before_fest_2025_lakh: pickStep(1)?.collected_lakh, base_lakh: pickStep(2)?.collected_lakh, stretch_lakh: pickStep(6)?.collected_lakh,
-          signed_cash_base_lakh: pickStep(2)?.signed_cash_lakh, signed_cash_stretch_lakh: pickStep(6)?.signed_cash_lakh },
-        scenarios: rows.map((r) => ({ step: r.step, scenario: r.scenario, deals: r.deals, signed_cash_lakh: r.signed_cash_lakh, cash_before_fest_lakh: r.collected_lakh, contribution_lakh: r.contribution_lakh })),
-        bets_standalone: bets.map((b) => ({ name: b.name, chosen: b.chosen, adds_lakh: b.adds_lakh, hours: b.hours, score: b.score, budget_inr: b.budget_inr })),
-        hours_vs_capacity: cap[0] };
+      const sc = (k: string) => scen.find((r) => r.scenario === k);
+      return { evidence: '[A] 2026 model v5 output (assumptions table + overrides; nothing saved). Payment-terms test uses [D] 2025 signing dates and [S] simulated payment', overrides: clean,
+        answer_with: Object.fromEntries(['2025', 'Low', 'Base', 'Stretch'].map((k) => [k, { cash_before_fest_lakh: sc(k)?.collected_lakh, signed_cash_lakh: sc(k)?.signed_cash_lakh, rule: sc(k)?.close_rule }])),
+        note: 'Report all four scenarios as cash before the fest with signed cash in brackets. 2025 is modelled (no payment data). The Stretch depends on the renewal-rate assumption close_rate_existing (96% repeat-type).',
+        stacked_contributions: rows.filter((r) => Number(r.step) > 1).map((r) => ({ step: r.scenario, adds_lakh: r.contribution_lakh, running_total_lakh: r.collected_lakh })),
+        bets_standalone: bets.map((b) => ({ id: b.id, name: b.name, chosen: b.chosen, standalone_lakh: b.adds_lakh, confidence: `${b.confidence_label} (${b.confidence})`, score: b.score, hours: b.hours, budget_inr: b.budget_inr })),
+        hours_vs_capacity_and_ceiling: cap[0], payment_terms_test_2025_signing_dates: terms };
     }
     case 'get_monday_brief': return { evidence: '[D]; cash flags [S]', review_mode: isReviewMode(asOf), ...compact(await q('get_monday_brief', { as_of: asOf })) };
-    case 'get_initiatives': return { evidence: 'scores, hours and budgets [A] (sponsor_model_v4); KPIs [D]; costs [S]; considered_not_chosen lists options left out', ...compact(await q('get_initiatives', { as_of: asOf })), considered_not_chosen: await q('get_considered_bets') };
-    case 'get_budgets': return { evidence: 'campaign budgets and all costs [S] simulated; bet (initiative) budgets [A] from sponsor_model_v4 (budget_source)', ...compact(await q('get_budget_summary', { as_of: asOf })) };
+    case 'get_initiatives': return { evidence: 'scores (standalone x confidence), hours and budgets [A] (sponsor_model_v5); KPIs [D]; payment KPIs [S]; owner_role is the 2026 team role; considered_not_chosen lists options left out', ...compact(await q('get_initiatives', { as_of: asOf })), considered_not_chosen: await q('get_considered_bets') };
+    case 'get_budgets': return { evidence: 'campaign budgets and all costs [S] simulated; bet (initiative) budgets [A] from the deck: acquisition ₹15,000 (warm intros ₹10,000, inbound page ₹5,000); add-on delivery is charged against add-on revenue', ...compact(await q('get_budget_summary', { as_of: asOf })) };
     case 'get_owner_workload': {
       return { evidence: '[D] (tasks are app data)', ...compact(await q('get_owner_workload', { as_of: asOf })) };
     }
@@ -250,8 +250,9 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
       return {
         evidence: 'brand, contact, last interaction, 2025 deal and renewal status [D] (renewal status is app data); suggested tier, price and deliverables [A]',
         context: ctx0[0],
-        write: 'A DRAFT only. (1) Email: 80-120 words to the contact, referencing the last interaction and (if any) the 2025 deal; ask for a 20-minute call. (2) Proposal outline: 4-6 bullets: suggested tier and price [A], deliverables [A] (logo, social posts, stall/activation for Gold), payment terms (100% upfront earns a bonus deliverable) [A], timeline (proposal before T-40, MoU by T-30). Tag every guess [A] and every fact [D]. End with: "Draft only: nothing has been sent."',
-        tier_prices_inr: { Bronze: 50000, Silver: 100000, Gold: 150000 },
+        write: 'A DRAFT only. (1) Email: 80-120 words to the contact, referencing the last interaction and (if any) the 2025 deal; ask for a 20-minute call. (2) Proposal outline: 4-6 bullets: suggested tier and price [A], deliverables [A] (logo, social posts, stall/activation for Gold), an optional +₹50,000 outcome add-on tied to one sponsor goal [A], payment terms (net-14, sign by T-35; 100% paid within 7 days of the MoU earns a bonus deliverable) [A], timeline (proposal before T-40, sign by T-35, MoU by T-30). Tag every guess [A] and every fact [D]. End with: "Draft only: nothing has been sent."',
+        tier_prices_inr: { Associate: 60000, Partner: 95000, Gold: 150000, Title: 250000 }, outcome_addon_inr: 50000,
+        tier_rules: 'Gold and Title have category exclusivity (one per industry); Title has one slot.',
       };
     }
     case 'get_audience': return { evidence: '[D] attendee dataset (external, admitted and verified; check-ins deduplicated on event_id)', ...(await q('get_audience', { as_of: asOf }))[0] };
@@ -261,7 +262,8 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
       return {
         evidence: '[D] stages; cash status [S] simulated payments', deals: rows.length, red: red.length,
         red_t40: rows.filter((r) => r.red_t40).length, red_t30: rows.filter((r) => r.red_t30).length, red_t7: rows.filter((r) => r.red_t7).length,
-        milestones: rows[0] ? { t40: rows[0].t40_date, t30: rows[0].t30_date, t7: rows[0].t7_date, event: rows[0].event_date } : null,
+        red_t35: rows.filter((r) => r.red_t35).length,
+        milestones: rows[0] ? { t40: rows[0].t40_date, t35_sign_by: rows[0].t35_date, t30: rows[0].t30_date, t7: rows[0].t7_date, event: rows[0].event_date } : null,
         ...compact(red.map((r) => ({ opportunity_id: r.opportunity_id, opportunity_name: r.opportunity_name, owner_id: r.owner_id, owner_name: r.owner_name, stage: r.stage, reasons: r.reasons })), 40),
       };
     }
@@ -283,7 +285,7 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
           title: String(t.title ?? 'Untitled task').slice(0, 200), description: s(t.description),
           owner_id: oid && byId.has(oid) ? oid : null, owner_name: oid ? byId.get(oid) ?? null : null,
           related_brand_id: s(t.related_brand_id), related_opportunity_id: s(t.related_opportunity_id), related_campaign_id: s(t.related_campaign_id),
-          initiative_id: ini && /^B[1-5]$/.test(ini) ? ini : null,
+          initiative_id: ini && /^(B[1-5]|TARGET)$/.test(ini) ? ini : null,
           due_date: isDate(t.due_date) ? String(t.due_date) : addDays(asOf, 7),
         };
       });

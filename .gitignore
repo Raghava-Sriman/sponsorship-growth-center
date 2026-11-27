@@ -14,3 +14,4 @@ __pycache__/
 scripts/_q.mjs
 scripts/_probe.mjs
 scripts/_sec.mjs
+.tmp/

@@ -65,13 +65,13 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           <div className="mt-1 text-xs text-muted">
             Received by {istDate(asOf)} [S] · due before the event {lakh(c.due_before_event_inr)} [S] · plan for signed deals {lakh(c.planned_prefest_collection_inr)} (×{c.prefest_collection_rate}) [A]
           </div>
-          <div className="mt-2 text-xs">2026 plan [A]: base <b>{lakh(Number(fc.plan_base_lakh) * 1e5)}</b> · stretch <b>{lakh(Number(fc.plan_stretch_lakh) * 1e5)}</b> (2025 estimate {lakh(Number(fc.plan_2025_lakh) * 1e5)})</div>
+          <div className="mt-2 text-xs">2026 plan [A]: low {lakh(Number(fc.plan_low_lakh) * 1e5)} · base <b>{lakh(Number(fc.plan_base_lakh) * 1e5)}</b> · stretch <b>{lakh(Number(fc.plan_stretch_lakh) * 1e5)}</b> (2025 modelled {lakh(Number(fc.plan_2025_lakh) * 1e5)}, no payment data)</div>
         </section>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat label="Cash received before fest [S]" value={<>{lakh(c.received_before_event_inr)}<Sim /></>}
             sub={<span className="flex flex-wrap items-center gap-1">{pct(c.collected_vs_plan)} of plan <SimulatedBadge /></span>} />
           <Stat label="Forecast to event day" value={<>{Number(fc.projected_confirmed).toFixed(1)} <span className="text-base font-normal text-muted">/ {fc.target}</span></>}
-            sub={<>deals · {lakh(fc.projected_value_inr)} value · {lakh(fc.projected_cash_before_event_inr)} cash [S]</>} />
+            sub={<>deals · coverage {pct(fc.coverage)} · {lakh(fc.projected_cash_before_event_inr)} cash [S]</>} />
           <Stat label="Open pipeline" value={lakh(f.open_pipeline_inr)} sub={`${f.open_opportunities} open deals (proposed value)`} />
           <Stat label="Days left" value={p.days_to_event > 0 ? p.days_to_event : 0}
             tone={p.days_to_event > 0 && p.days_to_event <= 30 ? 'warn' : undefined}
@@ -121,7 +121,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
 
         <Card title="Forecast to event day" subtitle="Open deals × 2025 close rate for their current stage (from the full 2025 history).">
           <div className="grid grid-cols-3 gap-3 text-center">
-            <div><div className="num text-2xl font-semibold">{Number(fc.projected_confirmed).toFixed(1)}</div><div className="text-xs text-muted">projected deals vs {fc.target} target</div></div>
+            <div><div className="num text-2xl font-semibold">{Number(fc.projected_confirmed).toFixed(1)}</div><div className="text-xs text-muted">projected deals vs {fc.target} target (coverage {pct(fc.coverage)})</div></div>
             <div><div className="num text-2xl font-semibold">{lakh(fc.projected_value_inr)}</div><div className="text-xs text-muted">projected value (reported)</div></div>
             <div><div className="num text-2xl font-semibold">{lakh(fc.projected_cash_before_event_inr)}<Sim /></div><div className="text-xs text-muted">projected cash before event</div></div>
           </div>
@@ -135,7 +135,8 @@ export default async function Overview({ searchParams }: { searchParams: Promise
             </tbody>
           </table>
           <p className="mt-2 text-[11px] text-muted">
-            Plan page (2026 model, cash before fest): 2025 {lakh(Number(fc.plan_2025_lakh) * 1e5)} · base {lakh(Number(fc.plan_base_lakh) * 1e5)} · stretch {lakh(Number(fc.plan_stretch_lakh) * 1e5)}.
+            Coverage = (signed {fc.confirmed} + weighted pipeline {Number(fc.weighted_pipeline_deals).toFixed(1)}) / target {fc.target}.
+            Plan page (2026 model, cash before fest): low {lakh(Number(fc.plan_low_lakh) * 1e5)} · base {lakh(Number(fc.plan_base_lakh) * 1e5)} · stretch {lakh(Number(fc.plan_stretch_lakh) * 1e5)}.
             {fc.new_deals_can_pay_before_event ? ' New deals confirmed now still fall due before the event.' : ' Deals confirmed from now on fall due after the event under the current payment terms.'}
             {' '}Rates use the final 2025 outcomes, so earlier dates see a benchmark, not a prediction.
           </p>
@@ -146,13 +147,14 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         <Card title="Funnel" subtitle="Each step is its own population; they are not subsets of one another.">
           <FunnelBars steps={[
             { label: 'Prospects (brands)', value: Number(f.prospects), detail: 'Distinct brands with a root touch: outreach sent, introduction received or web inbound' },
-            { label: 'Conversations', value: Number(f.positive_reply_brands), detail: 'Distinct brands with at least one positive reply' },
+            { label: 'Qualified (brands)', value: Number(f.qualified_brands), detail: 'Brands whose latest qualification version is qualified on this date' },
             { label: 'Proposals (opps)', value: Number(f.proposals), detail: 'Opportunities that ever reached proposal_sent by this date' },
             { label: 'Signed (opps)', value: Number(f.confirmed), detail: 'Opportunities whose latest stage is partner_confirmed' },
             { label: 'Cash collected (deals)', value: Number(c.paid_before_event_invoices), detail: 'Cash deals whose simulated invoice was received before the event start (12 Apr 2025, 10:00 IST)' },
           ]} />
-          <div className="mt-4 grid grid-cols-2 gap-2 text-xs text-muted sm:grid-cols-4">
+          <div className="mt-4 grid grid-cols-2 gap-2 text-xs text-muted sm:grid-cols-5">
             <div>Replied brands <b className="num block text-sm text-ink">{n(f.replied_brands)}</b></div>
+            <div>Positive replies <b className="num block text-sm text-ink">{n(f.positive_reply_brands)}</b></div>
             <div>Meetings held <b className="num block text-sm text-ink">{n(f.meeting_held_brands)}</b></div>
             <div>Opportunities <b className="num block text-sm text-ink">{n(f.opportunities)}</b></div>
             <div>Open pipeline <b className="num block text-sm text-ink">{lakh(f.open_pipeline_inr)}</b></div>
@@ -161,6 +163,11 @@ export default async function Overview({ searchParams }: { searchParams: Promise
 
         <Card title="Cash position" right={<SimulatedBadge />}
           subtitle={`Simulated: invoice on confirmation, due ${c.payment_terms_days} days later, received on the due date. Confirmed value is reported, not proof of bank receipt.`}>
+          <div className="mb-3 grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-lg bg-surface-2 p-2"><div className="num text-lg font-semibold">{lakh(c.signed_cash_inr)}</div><div className="text-[11px] text-muted">contracted (signed cash) [D]</div></div>
+            <div className="rounded-lg bg-surface-2 p-2"><div className="num text-lg font-semibold">{lakh(c.due_before_event_inr)}<Sim /></div><div className="text-[11px] text-muted">scheduled: due before the event [S]</div></div>
+            <div className="rounded-lg border-2 border-accent p-2"><div className="num text-lg font-semibold">{lakh(c.received_before_event_inr)}<Sim /></div><div className="text-[11px] text-muted">collected before the event [S]</div></div>
+          </div>
           <table className="data">
             <thead><tr><th></th><th className="r">Due (scheduled)</th><th className="r">Received</th></tr></thead>
             <tbody>
@@ -198,7 +205,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
             </tbody>
           </table>
         </TableWrap>
-        <div className="mt-3"><Note>Upfront-terms figures use simulated payments. Activation links record an association with attendee campaigns, not causal uplift.</Note></div>
+        <div className="mt-3"><Note>Payment-terms and cash-plan figures use simulated payments [S]. Activation links record an association with attendee campaigns, not causal uplift.</Note></div>
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">

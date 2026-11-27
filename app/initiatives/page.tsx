@@ -20,32 +20,29 @@ export default async function Initiatives({ searchParams }: { searchParams: Prom
       rpc<R>('list_tasks', { as_of: asOf }), rpc<R>('get_flag_thresholds'), rpc<R>('get_considered_bets'),
       rpc<R>('get_decision_flags', { as_of: asOf }),
     ]);
-    d = { inits, owners, tasks, thresholds, considered, pace: flags.find((f) => f.key === 'pace') };
+    d = { inits, owners, tasks, thresholds, considered, threshold: Object.fromEntries(flags.map((f) => [f.key, f.threshold])) };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
-  const { inits, owners, tasks, thresholds, considered, pace } = d;
+  const { inits, owners, tasks, thresholds, considered, threshold } = d;
+  const score = (v: unknown) => String(Number(Number(v).toPrecision(2)));
   return (
     <div className="space-y-5">
       <PageHeader title="Initiatives: the five 2026 bets"
-        subtitle={<>Score = standalone ₹ lakh × confidence (sponsor_model_v4.py) [A]. KPI values are measured on {istDate(asOf)} with the slide-3 rules [D]; owners and hour budgets are editable.</>} />
-
-      {pace && (
-        <Card title="Whole target" subtitle={pace.metric} right={<Flag flag={pace.flag} />}>
-          <div className="text-sm">{review ? 'Review mode: results only' : pace.action}</div>
-          <div className="mt-1 text-xs text-muted">Rule: {pace.threshold}. If the whole target needs a change, the first move is to put the inbound-page people on warm intros (bet 1 scores highest per hour).</div>
-        </Card>
-      )}
+        subtitle={<>The deck&apos;s five bets in order, plus the whole-target row. Score = standalone ₹ lakh × confidence (high 1.0, medium 0.7, low-medium 0.5, low 0.4), from sponsor_model_v5.py [A].
+          KPIs are measured on {istDate(asOf)} with the slide-3 bands [D]; payment KPIs use simulated payments [S]. &quot;Insufficient data&quot; = under 10 cases or under 3 weeks.</>} />
 
       <div className="space-y-3">
         {inits.map((i) => {
           const linked = tasks.filter((t) => t.initiative_id === i.id);
           return (
-            <Card key={i.id} title={<span>Bet {i.bet_no}: {i.name} <span className="ml-1 text-xs font-normal text-muted">{i.id}</span></span>}
-              subtitle={i.description} right={<Flag flag={i.flag ?? 'no data'} />}>
+            <Card key={i.id} title={<span>{i.id === 'TARGET' ? 'Whole target' : `Bet ${i.bet_no}: ${i.name}`} <span className="ml-1 text-xs font-normal text-muted">owner: {i.owner_role}</span></span>}
+              subtitle={<>{i.description}{i.mechanism && <span className="mt-1 block text-ink">{i.mechanism}</span>}</>} right={<Flag flag={i.flag ?? 'no data'} />}>
               <div className="grid gap-4 lg:grid-cols-[18rem_1fr_1fr]">
                 <div className="grid grid-cols-2 gap-2 text-center">
-                  <div className="rounded-lg bg-surface-2 p-2"><div className="num text-xl font-semibold">{Number(i.score_lakh).toFixed(1)}</div><div className="text-[11px] text-muted">score (₹L × confidence: {i.confidence})</div></div>
+                  {i.id === 'TARGET' ? <div className="rounded-lg bg-surface-2 p-2"><div className="num text-xl font-semibold">8 / 18</div><div className="text-[11px] text-muted">deals by T-45 / T-30</div></div> : (
+                    <div className="rounded-lg bg-surface-2 p-2"><div className="num text-xl font-semibold">{score(i.score_lakh)}</div><div className="text-[11px] text-muted">score = ₹{Number(i.standalone_lakh).toFixed(1)}L × {Number(i.confidence_weight).toFixed(1)} ({i.confidence})</div></div>
+                  )}
                   <div className="rounded-lg bg-surface-2 p-2"><div className="num text-xl font-semibold">{i.hours_budget} h</div><div className="text-[11px] text-muted">hours budget</div></div>
                   <div className="col-span-2 rounded-lg bg-surface-2 p-2 text-left text-xs">
                     <div className="mb-1 text-muted">Owner and hours</div>
@@ -56,16 +53,19 @@ export default async function Initiatives({ searchParams }: { searchParams: Prom
                   <div className="text-xs font-semibold text-muted">KPI: {i.kpi}</div>
                   <div className="mt-1"><span className="text-muted">Current:</span> {i.current_value ?? '–'}</div>
                   <div><span className="text-muted">Need:</span> <b>{i.need}</b></div>
+                  {threshold[i.flag_key] && <div className="text-[11px] text-muted">Bands: {threshold[i.flag_key]}</div>}
                   {i.kpi2 && (
                     <div className="mt-2 border-t border-line pt-2">
                       <div className="flex items-center gap-2 text-xs font-semibold text-muted">KPI 2: {i.kpi2} <Flag flag={i.flag2 ?? 'no data'} /></div>
                       <div className="mt-1"><span className="text-muted">Current:</span> {i.current_value2 ?? '–'}</div>
                       <div><span className="text-muted">Need:</span> <b>{i.need2}</b></div>
+                      {i.action2 && !review && <div className="text-xs text-muted">{i.action2}</div>}
                     </div>
                   )}
                   {i.stop_rule && <div className="mt-1 text-xs"><span className="text-muted">Stop rule:</span> {i.stop_rule}</div>}
                   <div className="mt-2 text-xs text-muted">{review ? 'Review mode: results only' : i.action}</div>
-                  <div className="mt-2 text-xs">Budget {i.budget_inr !== null ? inr(i.budget_inr) : '–'} <Pill>{i.budget_source === 'app' ? 'edited' : '[A]'}</Pill> · spent {inr(i.cost_inr)} <Pill>simulated</Pill></div>
+                  {i.id !== 'TARGET' && <div className="mt-2 text-xs">Budget {i.budget_inr !== null ? inr(i.budget_inr) : '–'} <Pill>{i.budget_source === 'app' ? 'edited' : '[A]'}</Pill> · spent {inr(i.cost_inr)} <Pill>[S] simulated</Pill></div>}
+                  {i.id === 'B2' && !review && <Link className="mt-1 inline-block text-xs font-semibold text-accent" href={withAsOf('/pipeline#idle', asOf)}>Auto-assign idle brands (Pipeline) →</Link>}
                 </div>
                 <div>
                   <div className="mb-1 flex items-center justify-between text-xs font-semibold text-muted">
@@ -98,7 +98,7 @@ export default async function Initiatives({ searchParams }: { searchParams: Prom
             <tbody>
               {considered.map((c) => (
                 <tr key={c.id}><td className="font-medium">{c.name}</td>
-                  <td className="r">{c.score === null ? 'no evidence' : Number(c.score).toFixed(2)}</td>
+                  <td className="r">{c.score === null ? '–' : Number(c.score).toFixed(2)}</td>
                   <td className="text-xs">{c.evidence}</td><td className="text-xs text-muted">{c.reason}</td></tr>
               ))}
             </tbody>
@@ -123,7 +123,7 @@ export default async function Initiatives({ searchParams }: { searchParams: Prom
             </tbody>
           </table>
         </TableWrap>
-        <div className="mt-3"><Note>Bet 4 (tier ladder) cannot be measured in 2025 data: no tiers were recorded. Bet 2 uses simulated payments.</Note></div>
+        <div className="mt-3"><Note>Bet 4 (outcome add-ons) cannot be measured in 2025 data: no tiers or add-ons were recorded; assign them on the Pipeline page. Bet 1 and the cash plan use simulated payments.</Note></div>
       </Card>
     </div>
   );

@@ -1,4 +1,4 @@
--- Sponsorship Growth Center: app functions (settings, assumptions, 2026 plan v3, payments, edits, tasks, campaigns, log)
+-- Sponsorship Growth Center: app functions (settings, assumptions, 2026 plan v5, payments, edits, tasks, campaigns, log)
 
 -- Seed functions turn edit logging off for their own transaction (bulk re-seeds are not user edits).
 create or replace function skip_edit_log() returns void language sql as $$ select set_config('sgc.skip_log', 'on', true) $$;
@@ -33,53 +33,71 @@ begin
   return r;
 end $$;
 
--- ---------- assumptions (2026 model v3) ----------
+-- ---------- assumptions (2026 model v5) ----------
 create or replace function seed_assumptions() returns void language plpgsql as $$
 begin
   perform skip_edit_log();
   delete from assumptions where true;
   insert into assumptions (key, label, value, display, unit, source, note, sort_order) values
-  ('warm_brands_base', 'Warm brands worked (base)', 44, '44', 'count', 'dataset',
+  ('warm_brands_base', 'Warm brands worked (2025)', 44, '44', 'count', 'dataset',
      '2025 distinct brands touched by warm campaigns SC02, SC04, SC05', 10),
-  ('warm_brands_stretch', 'Warm brands worked (stretch: warm-intro engine)', 59, '59', 'count', 'assumption',
-     'Warm-intro engine adds ~15 brands (about 2 new warm brands per week)', 11),
+  ('warm_brands_stretch', 'Warm brands worked (warm-intro engine)', 59, '59', 'count', 'assumption',
+     '+15 warm brands: renewals of the 24 2025 sponsors x 2 intro asks x 30% success = about 15 (14.4)', 11),
+  ('inbound_brands_stretch', 'Inbound brands (inbound sponsor page)', 8, '8', 'count', 'assumption',
+     'Bet 5: the inbound sponsor page brings ~8 extra inbound brands', 12),
   ('qualified_rate', 'Warm brand -> qualified', 36.0/44, '36/44', 'ratio', 'dataset', '2025: 36 of 44 warm brands qualified', 20),
+  ('inbound_qualify_rate', 'Inbound form brand -> qualified', 13.0/17, '13/17', 'ratio', 'dataset',
+     '2025: 13 of 17 Partner Interest Form (SC04) brands qualified', 21),
   ('q_to_opp_2025', 'Qualified -> opportunity (2025)', 25.0/36, '25/36', 'ratio', 'dataset',
      '2025: 25 opportunities from 36 warm qualified brands (12 left idle)', 30),
   ('q_to_opp_plan', 'Qualified -> opportunity (7-day rule)', 0.90, '0.90', 'ratio', 'assumption',
-     '7-day rule: an opportunity for 90% of qualified brands', 31),
+     '7-day rule: an opportunity and proposal for 90% of qualified brands', 31),
   ('existing_opportunities', 'Opportunities worked the 2025 way', 25, '25', 'count', 'dataset',
-     'The first 25 opportunities close at the warm close rate; extra ones at the new-brand rate', 35),
-  ('close_rate_existing', 'Warm close rate (close-rate input)', 24.0/25, '24/25', 'ratio', 'dataset',
-     '2025: 24 of 25 warm opportunities confirmed. New brands close at the lower of this and the new-brand rate', 40),
-  ('close_rate_new', 'Close rate, newly worked qualified brands', 0.50, '0.50', 'ratio', 'assumption',
+     'In the stretch the first 25 opportunities close at the repeat-type rate; extra ones at the new-brand rate', 35),
+  ('close_rate_existing', 'Repeat-type close rate (renewal-rate assumption)', 24.0/25, '24/25', 'ratio', 'dataset',
+     '2025: 24 of 25 warm opportunities confirmed. The STRETCH assumes this repeats for the first 25 opportunities (renewals and repeat-type warm deals) and depends on it', 40),
+  ('close_rate_new', 'Close rate, newly worked brands (stretch)', 0.50, '0.50', 'ratio', 'assumption',
      'Brands left idle in 2025 are probably weaker; assume half close', 41),
-  ('withdrawal_rate', 'Withdrawal rate (new deals only)', 1.0/25, '1/25', 'ratio', 'dataset',
-     '2025: 1 of 25 confirmed deals withdrew (Cobalt Learning). Applied to NEW deals only', 50),
+  ('close_rate_low', 'Close rate, Low scenario (all opportunities)', 0.40, '0.40', 'ratio', 'assumption',
+     'Low case: every opportunity closes at 40%', 42),
+  ('close_rate_base', 'Close rate, Base scenario (all opportunities)', 0.60, '0.60', 'ratio', 'assumption',
+     'Base case: every opportunity closes at 60%, well under the 2025 warm 96%', 43),
+  ('withdrawal_rate', 'Withdrawal rate', 1.0/25, '1/25', 'ratio', 'dataset',
+     '2025: 1 of 25 confirmed deals withdrew (Cobalt Learning). Applied to new deals, or to all deals when one close rate is used', 50),
   ('cash_share', 'Cash share of deals', 20.0/24, '20/24', 'ratio', 'dataset', '2025: 20 of 24 standing deals were cash', 60),
   ('avg_cash_deal', 'Average cash deal (INR)', 100000, '₹1,00,000', 'inr', 'dataset', '2025: ₹20,00,000 across 20 cash deals', 70),
-  ('inbound_brands_stretch', 'Inbound brands (inbound sponsor page)', 8, '8', 'count', 'assumption',
-     'Bet 5: the inbound sponsor page brings ~8 extra inbound brands', 12),
-  ('inbound_qualify_rate', 'Inbound form brand -> qualified', 13.0/17, '13/17', 'ratio', 'dataset',
-     '2025: 13 of 17 Partner Interest Form (SC04) brands qualified', 21),
+  ('addon_attach_rate', 'Outcome add-ons: share of deals that buy one', 0.25, '0.25', 'ratio', 'assumption',
+     'Bet 4: a quarter of deals add a +₹50,000 add-on tied to a sponsor goal', 90),
+  ('addon_price', 'Outcome add-on price (INR)', 50000, '₹50,000', 'inr', 'assumption',
+     'Average deal becomes ₹1,12,500 with add-ons (gross)', 91),
+  ('addon_delivery_cost', 'Outcome add-on delivery cost each (INR)', 10000, '₹10,000', 'inr', 'assumption',
+     'Charged against add-on revenue, not the acquisition budget', 92),
   ('fnb_engaged_brands', 'Engaged F&B brands (F&B package, not chosen)', 16, '16', 'count', 'dataset',
-     'Food and beverage brands whose latest status is engaged', 80),
+     'Food and beverage brands whose latest status is engaged', 95),
   ('fnb_qualify_rate', 'F&B package (not chosen): engaged brands that qualify', 0.25, '0.25', 'ratio', 'assumption',
-     'F&B package converts 4 of the 16 engaged F&B brands; used only to score the option that was not chosen', 81),
-  ('tier_gold_share', 'Tier ladder: share choosing Gold', 0.25, '0.25', 'ratio', 'assumption', 'Tier ladder: a quarter of deals pick Gold', 90),
-  ('tier_gold_uplift', 'Tier ladder: Gold uplift per deal (INR)', 50000, '₹50,000', 'inr', 'assumption',
-     'Gold adds ₹50,000. 2025 activated deals were larger, but that is an association, not proof', 91),
-  ('prefest_collection_base', 'Collected before the fest (base)', 0.70, '0.70', 'ratio', 'GHC experience',
-     'Share of signed cash collected before the event', 100),
-  ('prefest_collection_stretch', 'Collected before the fest (stretch: upfront terms)', 0.85, '0.85', 'ratio', 'assumption',
-     'Upfront terms raise pre-fest collection', 101),
+     'F&B package converts 4 of the 16 engaged F&B brands; used only to score the option that was not chosen', 96),
+  ('prefest_collection_low', 'Collected before the fest (Low)', 0.60, '0.60', 'ratio', 'assumption',
+     'Low case: 60% of signed cash arrives before the fest', 99),
+  ('prefest_collection_base', 'Collected before the fest (2025 and Base)', 0.70, '0.70', 'ratio', 'GHC experience',
+     'GHC saw 70%; 21-day terms on 2025 signing dates give 71% (dataset backtest)', 100),
+  ('prefest_collection_stretch', 'Collected before the fest (Stretch: payment terms)', 0.85, '0.85', 'ratio', 'assumption',
+     'Payment terms (net-14, sign by T-35, bonus for upfront payment) raise pre-fest collection', 101),
   ('hours_per_signed', 'Hours per signed deal', 15.5, '15.5 h', 'hours', 'GHC experience',
      '1 h first meeting + 3 meetings x 2.5 h + 3 follow-ups x 2 h + 1 h MoU (the 1 h meeting length is an assumption)', 110),
   ('hours_per_lost', 'Hours per lost opportunity', 7.5, '7.5 h', 'hours', 'GHC experience', '1 h + 3 follow-ups x 2 h + 0.5 h close-out', 111),
   ('hours_per_warm_brand', 'Hours per warm brand worked (base pipeline)', 1, '1 h', 'hours', 'assumption', 'First contact and qualification call', 112),
-  ('team_people', 'Sponsorship team size', 10, '10', 'count', 'assumption', 'Capacity = weeks x people x hours per week', 120),
+  ('team_people', 'Sponsorship team size', 10, '10', 'count', 'assumption',
+     '3 account owners, 4 on warm intros, 1 on inbound and add-ons, 1 on contracts, 1 head', 120),
   ('team_hours_per_week', 'Hours per person per week', 10, '10 h', 'hours', 'assumption', 'Student team, part time', 121),
-  ('plan_weeks', 'Weeks of selling before the fest', 12, '12', 'count', 'assumption', '12 weeks = 1,200 h; at 8 weeks (800 h) the 818 h plan is over capacity', 122);
+  ('plan_weeks', 'Weeks of selling before the fest', 12, '12', 'count', 'assumption', '12 weeks = 1,200 h; at 8 weeks (800 h) the 818 h plan is over capacity', 122),
+  ('inventory_slots', 'Sponsor inventory (slots)', 40, '40', 'count', 'assumption',
+     '1 Title, 8 Gold, 31 Partner/Associate slots incl. stalls and stage branding', 130),
+  ('payment_terms_2026_days', '2026 payment terms (days)', 14, 'net-14', 'days', 'assumption',
+     '2026 default. The 2025 history (simulated payments) uses 21 days', 140),
+  ('sign_by_days_before', '2026 sign-by date (days before the event)', 35, 'T-35', 'days', 'assumption',
+     'Sign by T-35 + net-14 = due by T-21, two weeks before the T-7 cash check', 141),
+  ('acquisition_budget', 'Acquisition budget (INR)', 15000, '₹15,000', 'inr', 'assumption',
+     'Warm intros ₹10,000 (travel) + inbound page ₹5,000. Add-on delivery is charged to add-on revenue', 150);
   perform set_config('sgc.skip_log', 'off', true);
 end $$;
 
@@ -101,21 +119,27 @@ begin
   return r;
 end $$;
 
--- ---------- 2026 plan: exact port of sponsor_model_v4.py ----------
--- run(warm, inb, fnb, q2o, tiers, pf):
---   extra_q = (warm - 44) x QR + inb x INB_Q + fnb x F&B qualify rate
---   opps    = 25 + extra_q x q2o                 when q2o is the 2025 rate
---           = (36 + extra_q) x q2o               otherwise (36 = 44 x QR)
---   old     = min(opps, 25) ; new = opps - old
---   deals   = old x c_old + new x c_new x (1 - withdrawal), c_new = min(close_rate_new, c_old) (v4 stress rule)
---   signed  = deals x cash share x (avg cash deal + Gold share x Gold uplift when tiers are on) ; cash = signed x pre-fest rate
+create or replace function assumption_num(p_key text, p_default numeric) returns numeric
+language sql stable as $$ select coalesce((select value from assumptions where key = p_key), p_default) $$;
+
+-- ---------- 2026 plan: exact port of sponsor_model_v5.py ----------
+-- run(warm, inb, q2o, close, c_old, c_new, addon, pf, cap):
+--   extra  = (warm - 44) x QR + inb x INB_Q (+ F&B engaged x F&B qualify rate, only to score the F&B option)
+--   opps   = 25 + extra x q2o                    when q2o is the 2025 rate
+--          = (36 + extra) x q2o                  otherwise (36 = 44 x QR)
+--   deals  = opps x close x (1 - WD)             when one close rate is given (Low, Base)
+--          = old x c_old + (opps - old) x c_new x (1 - WD), old = min(opps, 25)   (2025, Stretch)
+--   deals  = min(deals, cap)                     when an inventory cap is given
+--   avg    = avg cash deal + (attach x add-on price when add-ons are on)
+--   signed = deals x cash share x avg ; cash = signed x pre-fest rate
 -- Every input comes from the assumptions table; p_overrides changes any of them for one call without saving.
 create or replace function plan_inputs(p_overrides jsonb default '{}'::jsonb) returns jsonb
 language sql stable as $$
   select coalesce((select jsonb_object_agg(key, value) from assumptions), '{}'::jsonb) || coalesce(p_overrides, '{}'::jsonb)
 $$;
 
-create or replace function plan_run(j jsonb, p_warm numeric, p_inb numeric, p_fnb numeric, p_plan_rate boolean, p_tiers boolean, p_pf numeric)
+create or replace function plan_run(j jsonb, p_warm numeric, p_inb numeric, p_fnb numeric, p_plan_rate boolean, p_addon boolean, p_pf numeric,
+                                    p_close numeric default null, p_cap numeric default null)
 returns table (qualified numeric, opportunities numeric, new_opps numeric, deals numeric, cash_deals numeric,
                avg_deal numeric, signed numeric, cash numeric)
 language sql immutable as $$
@@ -124,19 +148,22 @@ language sql immutable as $$
            (j->>'fnb_qualify_rate')::numeric fr, (j->>'q_to_opp_2025')::numeric q25, (j->>'q_to_opp_plan')::numeric qp,
            (j->>'existing_opportunities')::numeric ex, (j->>'close_rate_existing')::numeric ce, (j->>'close_rate_new')::numeric cn,
            (j->>'withdrawal_rate')::numeric wd, (j->>'cash_share')::numeric cs, (j->>'avg_cash_deal')::numeric ac,
-           (j->>'tier_gold_share')::numeric gs, (j->>'tier_gold_uplift')::numeric gu
+           (j->>'addon_attach_rate')::numeric aa, (j->>'addon_price')::numeric ap
   ),
   x as (select v.*, (p_warm - wb) * qr + p_inb * iq + p_fnb * fr extra from v),
   o as (select x.*, case when p_plan_rate then (wb * qr + extra) * qp else ex + extra * q25 end opps from x),
-  d as (
-    select o.*, least(opps, ex) * ce + (opps - least(opps, ex)) * least(cn, ce) * (1 - wd) dl,
-           ac + case when p_tiers then gs * gu else 0 end avg_d
+  d0 as (
+    select o.*,
+           case when p_close is not null then opps * p_close * (1 - wd)
+                else least(opps, ex) * ce + (opps - least(opps, ex)) * cn * (1 - wd) end dl0,
+           ac + case when p_addon then aa * ap else 0 end avg_d
     from o
-  )
+  ),
+  d as (select d0.*, case when p_cap is not null then least(dl0, p_cap) else dl0 end dl from d0)
   select wb * qr + extra, opps, opps - least(opps, ex), dl, dl * cs, avg_d, dl * cs * avg_d, dl * cs * avg_d * p_pf from d
 $$;
 
--- Hours for new opportunities (v4 hrs()): fixed + touch + won x hours per signed deal + lost x hours per lost opportunity,
+-- Hours for new opportunities (hrs()): fixed + touch + won x hours per signed deal + lost x hours per lost opportunity,
 -- where won = new x close_rate_new x (1 - withdrawal).
 create or replace function plan_hours(j jsonb, p_new numeric, p_fixed numeric, p_touch numeric) returns numeric
 language sql immutable as $$
@@ -145,6 +172,37 @@ language sql immutable as $$
          + (p_new - p_new * (j->>'close_rate_new')::numeric * (1 - (j->>'withdrawal_rate')::numeric)) * (j->>'hours_per_lost')::numeric
 $$;
 
+-- The four scenarios (v5 SC plus 2025). Expected cash before the fest, signed cash in brackets:
+-- 2025 14.0 (20.0, modelled: no payment data), Low 6.2 (10.4), Base 16.4 (23.5), Stretch 28.3 (33.3).
+create or replace function plan_scenarios(p_overrides jsonb default '{}'::jsonb)
+returns table (scenario text, label text, warm_brands numeric, inbound_brands numeric, qualified numeric, opportunities numeric,
+               deals numeric, cash_deals numeric, avg_cash_deal_inr numeric, signed_cash_inr numeric, signed_cash_lakh numeric,
+               prefest_rate numeric, collected_inr numeric, collected_lakh numeric, close_rule text, proposal_to_sign numeric, note text, sort int)
+language sql stable as $$
+  with a as (select plan_inputs(p_overrides) j),
+  v as (select j, (j->>'warm_brands_base')::numeric wb, (j->>'warm_brands_stretch')::numeric ws, (j->>'inbound_brands_stretch')::numeric ib,
+               (j->>'prefest_collection_low')::numeric pl, (j->>'prefest_collection_base')::numeric pb, (j->>'prefest_collection_stretch')::numeric ps,
+               (j->>'close_rate_low')::numeric cl, (j->>'close_rate_base')::numeric cb, (j->>'close_rate_existing')::numeric ce,
+               (j->>'close_rate_new')::numeric cn from a),
+  s(sort, scenario, label, warm, inb, plan_rate, addon, pf, cls, rule, note) as (
+    select 1, '2025', '2025 (modelled, no payment data)', wb, 0::numeric, false, false, pb, null::numeric,
+           'repeat-type ' || round(ce * 100) || '%, ' || round(pb * 100) || '% collected', 'The 2025 funnel run through the model; 2025 has no payment records' from v
+    union all select 2, 'Low', 'Low', wb, 0, true, false, pl, cl,
+           round(cl * 100) || '% close, ' || round(pl * 100) || '% collected', '7-day rule only; every opportunity closes at the Low rate' from v
+    union all select 3, 'Base', 'Base', ws, ib, true, false, pb, cb,
+           round(cb * 100) || '% close, ' || round(pb * 100) || '% collected', 'Warm-intro engine and inbound page; every opportunity closes at the Base rate' from v
+    union all select 4, 'Stretch', 'Stretch', ws, ib, true, true, ps, null,
+           '2025 rates repeat (' || round(ce * 100) || '% repeat-type / ' || round(cn * 100) || '% new), ' || round(ps * 100) || '% collected, add-ons',
+           'Depends on the renewal-rate assumption: the first 25 opportunities close at the 2025 repeat-type rate' from v
+  ),
+  r as (select s.*, p.* from s, v, lateral plan_run(v.j, s.warm, s.inb, 0, s.plan_rate, s.addon, s.pf, s.cls) p)
+  select scenario, label, round(warm, 2), round(inb, 2), round(qualified, 2), round(opportunities, 2), round(deals, 2), round(cash_deals, 2),
+         round(avg_deal, 2), round(signed, 2), round(signed / 100000, 1), pf, round(cash, 2), round(cash / 100000, 1), rule,
+         round(deals / nullif(opportunities, 0), 4), note, sort
+  from r order by sort
+$$;
+
+-- Stacked contributions (v5 order): 2025 -> +7-day -> +warm intros -> +inbound -> +add-ons -> +payment terms (= Stretch).
 create or replace function plan_2026(p_overrides jsonb default '{}'::jsonb)
 returns table (step int, scenario text, warm_brands numeric, inbound_brands numeric, qualified numeric, opportunities numeric, deals numeric,
                cash_deals numeric, avg_cash_deal_inr numeric, signed_cash_inr numeric, signed_cash_lakh numeric,
@@ -155,28 +213,30 @@ language sql stable as $$
   v as (select j, (j->>'warm_brands_base')::numeric wb, (j->>'warm_brands_stretch')::numeric ws, (j->>'inbound_brands_stretch')::numeric ib,
                (j->>'prefest_collection_base')::numeric pb, (j->>'prefest_collection_stretch')::numeric ps,
                (j->>'close_rate_existing')::numeric ce from a),
-  s(step, scenario, warm, inb, plan_rate, tiers, pf, used) as (
-    select 1, '2025 (estimate)', wb, 0::numeric, false, false, pb,
+  s(step, scenario, warm, inb, plan_rate, addon, pf, used) as (
+    select 1, '2025 (modelled, no payment data)', wb, 0::numeric, false, false, pb,
            'warm_brands_base, qualified_rate, q_to_opp_2025, close_rate_existing, cash_share, avg_cash_deal, prefest_collection_base' from v
-    union all select 2, 'Base: 7-day rule', wb, 0, true, false, pb, '+ q_to_opp_plan, close_rate_new, withdrawal_rate' from v
+    union all select 2, '+ 7-day rule', wb, 0, true, false, pb, '+ q_to_opp_plan, close_rate_new, withdrawal_rate' from v
     union all select 3, '+ warm-intro engine', ws, 0, true, false, pb, '+ warm_brands_stretch' from v
     union all select 4, '+ inbound sponsor page', ws, ib, true, false, pb, '+ inbound_brands_stretch, inbound_qualify_rate' from v
-    union all select 5, '+ tier ladder', ws, ib, true, true, pb, '+ tier_gold_share, tier_gold_uplift' from v
-    union all select 6, 'Stretch: + upfront terms', ws, ib, true, true, ps, '+ prefest_collection_stretch' from v
+    union all select 5, '+ outcome add-ons', ws, ib, true, true, pb, '+ addon_attach_rate, addon_price' from v
+    union all select 6, 'Stretch: + payment terms', ws, ib, true, true, ps, '+ prefest_collection_stretch' from v
   ),
-  r as (select s.*, v.ce, p.* from s, v, lateral plan_run(v.j, s.warm, s.inb, 0, s.plan_rate, s.tiers, s.pf) p)
+  r as (select s.*, v.ce, p.* from s, v, lateral plan_run(v.j, s.warm, s.inb, 0, s.plan_rate, s.addon, s.pf) p)
   select step, scenario, round(warm, 2), round(inb, 2), round(qualified, 2), round(opportunities, 2), round(deals, 2), round(cash_deals, 2),
          round(avg_deal, 2), round(signed, 2), round(signed / 100000, 1), pf, round(cash, 2), round(cash / 100000, 1),
          round((cash - lag(cash) over (order by step)) / 100000, 1), round(ce, 4), used
   from r order by step
 $$;
 
--- Standalone value of each bet (v4 "standalone": vs base; the 7-day rule vs 2025), its hours, confidence, score and budget.
--- Hours inputs per bet (sponsor_model_v4.py): warm engine 2 h ask + 1 h touch per extra warm brand; upfront 30 h; tiers 25 h;
--- inbound page 15 h build + 1 h per inbound brand; F&B 8 h + 1 h per engaged F&B brand. Budgets are [A] from v4 unless edited.
+-- Standalone value of each bet (each alone vs the base pipeline with the 7-day rule; the 7-day rule vs 2025), hours, confidence, score.
+-- Score = standalone ₹ lakh (1 decimal, as shown) x confidence: high 1.0, medium 0.7, low-medium 0.5, low 0.4.
+-- Hours (GHC effort model): warm engine 2 h ask + 1 h touch per extra warm brand + deal work; payment terms 30 h; add-ons 25 h;
+-- inbound page 15 h build + 1 h per inbound brand + deal work; F&B 8 h + 1 h per engaged F&B brand + deal work.
+-- Budgets [A]: acquisition ₹15,000 = warm intros ₹10,000 + inbound ₹5,000. Add-on delivery is charged to add-on revenue.
 create or replace function plan_bets(p_overrides jsonb default '{}'::jsonb)
-returns table (id text, name text, chosen boolean, adds_inr numeric, adds_lakh numeric, hours numeric, confidence numeric,
-               score numeric, budget_inr numeric, budget_source text, raised_per_rupee numeric, compared_with text)
+returns table (id text, name text, chosen boolean, adds_inr numeric, adds_lakh numeric, hours numeric, confidence numeric, confidence_label text,
+               score numeric, budget_inr numeric, budget_source text, raised_per_rupee numeric, compared_with text, sort int)
 language sql stable as $$
   with a as (select plan_inputs(p_overrides) j),
   v as (select j, (j->>'warm_brands_base')::numeric wb, (j->>'warm_brands_stretch')::numeric ws, (j->>'inbound_brands_stretch')::numeric ib,
@@ -184,19 +244,19 @@ language sql stable as $$
                (j->>'prefest_collection_stretch')::numeric ps from a),
   y25 as (select p.* from v, lateral plan_run(v.j, v.wb, 0, 0, false, false, v.pb) p),
   base as (select p.* from v, lateral plan_run(v.j, v.wb, 0, 0, true, false, v.pb) p),
-  b(id, name, chosen, sort, warm, inb, fnb, tiers, pf, conf, fixed, touch, flat_hours, vs, budget_default) as (
-    select 'B1', 'Warm-intro engine', true, 1, ws, 0::numeric, 0::numeric, false, pb, 1.0, (ws - wb) * 2, (ws - wb), null::numeric, 'base', 10000::numeric from v
-    union all select 'B2', 'Upfront terms', true, 2, wb, 0, 0, false, ps, 0.7, 0, 0, 30, 'base', 0 from v
-    union all select 'B3', '7-day rule', true, 3, wb, 0, 0, false, pb, 1.0, 0, 0, null, '2025', 0 from v
-    union all select 'B4', 'Tier ladder', true, 4, wb, 0, 0, true, pb, 0.4, 0, 0, 25, 'base', 80000 from v
-    union all select 'B5', 'Inbound sponsor page', true, 5, wb, ib, 0, false, pb, 0.5, 15, ib, null, 'base', 5000 from v
-    union all select 'X1', 'F&B package (not chosen)', false, 6, wb, 0, fe, false, pb, 0.4, 8, fe, null, 'base', 20000 from v
+  b(id, name, chosen, sort, warm, inb, fnb, addon, pf, conf, conf_label, fixed, touch, flat_hours, vs, budget_default) as (
+    select 'B1', 'Payment terms', true, 1, wb, 0::numeric, 0::numeric, false, ps, 0.7, 'medium', 0::numeric, 0::numeric, 30::numeric, 'base', 0::numeric from v
+    union all select 'B2', '7-day rule', true, 2, wb, 0, 0, false, pb, 1.0, 'high', 0, 0, null, '2025', 0 from v
+    union all select 'B3', 'Warm-intro engine', true, 3, ws, 0, 0, false, pb, 1.0, 'high', (ws - wb) * 2, (ws - wb), null, 'base', 10000 from v
+    union all select 'B4', 'Outcome add-ons', true, 4, wb, 0, 0, true, pb, 0.4, 'low', 0, 0, 25, 'base', 0 from v
+    union all select 'B5', 'Inbound sponsor page', true, 5, wb, ib, 0, false, pb, 0.5, 'low-medium', 15, ib, null, 'base', 5000 from v
+    union all select 'X1', 'F&B package (not chosen)', false, 6, wb, 0, fe, false, pb, 0.4, 'low', 8, fe, null, 'base', 20000 from v
   ),
   r as (
     select b.*, p.cash, p.new_opps,
            case when b.vs = '2025' then (select cash from y25) else (select cash from base) end ref_cash,
            case when b.vs = '2025' then (select new_opps from y25) else (select new_opps from base) end ref_new
-    from b, v, lateral plan_run(v.j, b.warm, b.inb, b.fnb, true, b.tiers, b.pf) p
+    from b, v, lateral plan_run(v.j, b.warm, b.inb, b.fnb, true, b.addon, b.pf) p
   ),
   h as (
     select r.*, coalesce(r.flat_hours, plan_hours((select j from a), r.new_opps - r.ref_new, r.fixed, r.touch)) hh,
@@ -204,43 +264,157 @@ language sql stable as $$
            (select bu.source from budgets bu where bu.scope = 'initiative' and bu.scope_id = r.id) budget_src
     from r
   )
-  select id, name, chosen, round(cash - ref_cash, 2), round((cash - ref_cash) / 100000, 1), round(hh, 1), conf,
-         round((cash - ref_cash) * conf / 100000, 2), coalesce(budget_saved, budget_default),
+  select id, name, chosen, round(cash - ref_cash, 2), round((cash - ref_cash) / 100000, 1), round(hh, 1), conf, conf_label,
+         round(round((cash - ref_cash) / 100000, 1) * conf, 2), coalesce(budget_saved, budget_default),
          coalesce(budget_src, 'assumption'),
          round((cash - ref_cash) / nullif(coalesce(budget_saved, budget_default), 0), 1),
-         case vs when '2025' then '2025 estimate' else 'base (7-day rule)' end
+         case vs when '2025' then '2025 estimate' else 'base pipeline with the 7-day rule' end, sort
   from h order by sort
 $$;
 
--- Team hours vs capacity (v4): base pipeline = warm brands x 1 h + 24 signed x hours per signed + 1 lost x hours per lost (2025 counts),
--- plus the chosen bets' hours. Capacity = weeks x people x hours per week. The ceiling spends spare hours on extra warm brands.
+-- Team hours vs capacity and the ceiling (v5):
+--   base pipeline = warm brands x 1 h + 24 signed x hours per signed + 1 lost x hours per lost (2025 counts) = 424 h
+--   bets = the chosen bets' hours = 394 h ; capacity = weeks x people x hours per week (12 x 10 x 10 = 1,200 h)
+--   hours ceiling     = Stretch with spare hours spent on extra warm brands (92 brands -> ₹37.7L)
+--   inventory ceiling = Stretch with unlimited warm brands (200) and deals capped at the slots (40 -> ₹31.9L)
+--   ceiling = min(inventory, hours)
 create or replace function plan_capacity(p_weeks numeric default null, p_overrides jsonb default '{}'::jsonb)
 returns table (base_hours numeric, bet_hours numeric, plan_hours numeric, weeks numeric, people numeric, hours_per_week numeric,
                capacity_hours numeric, spare_hours numeric, over_capacity boolean, status text,
-               hours_per_extra_warm_brand numeric, ceiling_warm_brands numeric, ceiling_cash_lakh numeric)
+               hours_per_extra_warm_brand numeric, ceiling_warm_brands numeric, ceiling_cash_lakh numeric,
+               inventory_slots numeric, inventory_ceiling_lakh numeric, ceiling_lakh numeric, binding text)
 language sql stable as $$
   with a as (select plan_inputs(p_overrides) j),
   v as (
     select j, (j->>'warm_brands_base')::numeric wb, (j->>'warm_brands_stretch')::numeric ws, (j->>'inbound_brands_stretch')::numeric ib,
            (j->>'prefest_collection_stretch')::numeric ps, (j->>'hours_per_signed')::numeric hs, (j->>'hours_per_lost')::numeric hl,
            (j->>'hours_per_warm_brand')::numeric hw, (j->>'qualified_rate')::numeric qr, (j->>'q_to_opp_plan')::numeric qp,
-           (j->>'close_rate_new')::numeric cn,
+           (j->>'close_rate_new')::numeric cn, (j->>'inventory_slots')::numeric slots,
            coalesce(p_weeks, (j->>'plan_weeks')::numeric) wk, (j->>'team_people')::numeric pp, (j->>'team_hours_per_week')::numeric hpw
     from a
   ),
   t as (
     select v.*, wb * hw + 24 * hs + 1 * hl bh,
-           (select sum(hours) from plan_bets(p_overrides) where chosen) bt,
+           (select sum(round(hours)) from plan_bets(p_overrides) where chosen) bt,
            2 + 1 + qr * qp * (cn * hs + (1 - cn) * hl) per_extra
     from v
   ),
-  c as (select t.*, wk * pp * hpw cap, wk * pp * hpw - (bh + bt) spare from t)
+  c as (select t.*, wk * pp * hpw cap, wk * pp * hpw - (bh + bt) spare from t),
+  e as (
+    select c.*,
+           round((select p.cash from plan_run(c.j, c.ws + c.spare / c.per_extra, c.ib, 0, true, true, c.ps) p) / 100000, 1) hc,
+           round((select p.cash from plan_run(c.j, 200, c.ib, 0, true, true, c.ps, null, c.slots) p) / 100000, 1) ic
+    from c
+  )
   select round(bh, 1), round(bt, 1), round(bh + bt, 1), wk, pp, hpw, cap, round(spare, 1), spare < 0,
          case when spare < 0 then 'over capacity' else 'within capacity' end,
-         round(per_extra, 2), round(ws + spare / per_extra, 1),
-         round((select p.cash from plan_run(c.j, c.ws + c.spare / c.per_extra, c.ib, 0, true, true, c.ps) p) / 100000, 1)
-  from c
+         round(per_extra, 2), round(ws + spare / per_extra, 1), hc, slots, ic,
+         case when spare < 0 then null else least(ic, hc) end,
+         case when spare < 0 then 'hours (over capacity)' when ic <= hc then 'inventory' else 'hours' end
+  from e
 $$;
+
+-- ---------- 2026 tiers, inventory and category exclusivity ----------
+create or replace function seed_tiers() returns void language plpgsql as $$
+begin
+  perform skip_edit_log();
+  delete from opportunity_tiers where true;
+  delete from tiers where true;
+  insert into tiers (tier, price_inr, slot_pool, pool_slots, exclusive, note, sort_order) values
+  ('Associate', 60000, 'Partner/Associate', 31, false, 'Logo, stall slot, social mention', 1),
+  ('Partner', 95000, 'Partner/Associate', 31, false, 'Associate + stage mention and student-lead sharing', 2),
+  ('Gold', 150000, 'Gold', 8, true, 'Category exclusivity: one Gold or Title sponsor per industry', 3),
+  ('Title', 250000, 'Title', 1, true, 'One slot. Category exclusivity', 4);
+  perform set_config('sgc.skip_log', 'off', true);
+end $$;
+
+-- Slots used = tiers assigned to opportunities that are not lost or withdrawn on the date.
+create or replace function get_tier_inventory(as_of date default null)
+returns table (tier text, price_inr numeric, slot_pool text, pool_slots int, pool_used int, pool_left int, exclusive boolean,
+               assigned int, industries text, note text, total_slots numeric, total_used int)
+language sql stable as $$
+  with o as (select * from opportunities_asof(coalesce(as_of, data_end_date()))),
+  a as (select t.tier, t.opportunity_id, o.industry from opportunity_tiers t join o using (opportunity_id) where o.stage not in ('lost','withdrawn')),
+  p as (select ti.slot_pool, count(a.opportunity_id)::int used from tiers ti left join a on a.tier = ti.tier group by ti.slot_pool)
+  select ti.tier, ti.price_inr, ti.slot_pool, ti.pool_slots, p.used, ti.pool_slots - p.used, ti.exclusive,
+         (select count(*) from a where a.tier = ti.tier)::int,
+         (select string_agg(distinct a.industry, ', ') from a where a.tier = ti.tier), ti.note,
+         assumption_num('inventory_slots', 40), (select count(*) from a)::int
+  from tiers ti join p on p.slot_pool = ti.slot_pool order by ti.sort_order
+$$;
+
+-- Assign a 2026 tier (or clear it with p_tier = null). Refuses a full slot pool, a full inventory, and a second
+-- Gold/Title sponsor from the same industry (category exclusivity).
+create or replace function assign_tier(p_opportunity_id text, p_tier text, p_addon boolean default false, p_as_of date default null)
+returns opportunity_tiers language plpgsql as $$
+declare r opportunity_tiers; v_ind text; v_pool text; v_slots int; v_used int; v_excl boolean; v_clash text; v_all int;
+        d date := coalesce(p_as_of, data_end_date());
+begin
+  if p_tier is null or p_tier = '' then
+    delete from opportunity_tiers where opportunity_id = p_opportunity_id returning * into r;
+    return r;
+  end if;
+  select slot_pool, pool_slots, exclusive into v_pool, v_slots, v_excl from tiers where tier = p_tier;
+  if v_pool is null then raise exception 'Unknown tier %', p_tier; end if;
+  select b.industry into v_ind from partner_opportunities o join brands b using (brand_id) where o.opportunity_id = p_opportunity_id;
+  if not found then raise exception 'Unknown opportunity %', p_opportunity_id; end if;
+  select count(*) into v_used from opportunity_tiers t join tiers ti using (tier) join opportunities_asof(d) o using (opportunity_id)
+   where ti.slot_pool = v_pool and t.opportunity_id <> p_opportunity_id and o.stage not in ('lost','withdrawn');
+  if v_used >= v_slots then raise exception '% slots are full (% of %)', v_pool, v_used, v_slots; end if;
+  select count(*) into v_all from opportunity_tiers t join opportunities_asof(d) o using (opportunity_id)
+   where t.opportunity_id <> p_opportunity_id and o.stage not in ('lost','withdrawn');
+  if v_all >= assumption_num('inventory_slots', 40) then raise exception 'Sponsor inventory is full (% slots)', assumption_num('inventory_slots', 40); end if;
+  if v_excl then
+    select o.brand_name || ' (' || t.tier || ')' into v_clash
+    from opportunity_tiers t join tiers ti using (tier) join opportunities_asof(d) o using (opportunity_id)
+    where ti.exclusive and o.industry = v_ind and t.opportunity_id <> p_opportunity_id and o.stage not in ('lost','withdrawn') limit 1;
+    if v_clash is not null then
+      raise exception 'Category exclusivity: % already holds a Gold/Title slot in %', v_clash, v_ind;
+    end if;
+  end if;
+  insert into opportunity_tiers (opportunity_id, tier, addon, assigned_as_of) values (p_opportunity_id, p_tier, coalesce(p_addon, false), p_as_of)
+  on conflict (opportunity_id) do update set tier = excluded.tier, addon = excluded.addon, assigned_at = now(), assigned_as_of = excluded.assigned_as_of
+  returning * into r;
+  return r;
+end $$;
+
+-- ---------- payment terms test on 2025 signing dates ----------
+-- Each 2025 cash deal standing at the data end is invoiced on its first confirmation date and paid on the due date (12:00 IST).
+-- Share received by the event start (12 Apr 2025 10:00). 21 days -> ₹14.2L (71%); 14 days -> ₹17.45L (87%); 30 days -> ₹11.8L.
+create or replace function get_payment_terms_test(p_days int default null)
+returns table (terms_days int, signed_cash_inr numeric, received_before_event_inr numeric, share numeric, deals int, deals_paid_before int,
+               sign_by_date date, signed_by_sign_by int, note text)
+language sql stable as $$
+  with t as (select d from unnest(case when p_days is null then array[14, 21, 30] else array[p_days] end) d),
+  c as (select o.confirmed_value_inr v, ist_date(o.first_confirmed_at) cd, o.first_confirmed_at
+        from opportunities_asof(data_end_date()) o where o.stage = 'partner_confirmed' and o.support_type = 'cash'),
+  x as (select t.d, c.*, ((c.cd + t.d)::text || ' 12:00:00+05:30')::timestamptz <= event_start() ok from t, c)
+  select x.d, sum(x.v), coalesce(sum(x.v) filter (where x.ok), 0),
+         round(coalesce(sum(x.v) filter (where x.ok), 0) / nullif(sum(x.v), 0), 4),
+         count(*)::int, count(*) filter (where x.ok)::int,
+         ist_date(event_start()) - assumption_num('sign_by_days_before', 35)::int,
+         count(*) filter (where x.first_confirmed_at <= event_start() - make_interval(days => assumption_num('sign_by_days_before', 35)::int))::int,
+         'Test on 2025 signing dates: invoice on the first confirmation, paid on the due date (simulated). Before the event = by 12 Apr 2025 10:00.'
+  from x group by x.d order by x.d
+$$;
+
+-- ---------- team of 10 [A] ----------
+create or replace function seed_team_roles() returns void language plpgsql as $$
+begin
+  perform skip_edit_log();
+  delete from team_roles where true;
+  insert into team_roles (role, people, owns, initiative_ids, sort_order) values
+  ('Head', 1, 'Whole target: cash vs weekly plan, deal pace, Monday review', 'TARGET', 1),
+  ('Account owners', 3, 'Pipeline: qualified brands, proposals within 7 days, MoUs', 'B2', 2),
+  ('Warm intros (intro lead + 3)', 4, 'Renewal and referral asks, alumni and faculty intros', 'B3', 3),
+  ('Offer lead (inbound and add-ons)', 1, 'Inbound sponsor page, outcome add-ons, tier inventory', 'B4,B5', 4),
+  ('Contracts', 1, 'MoUs, invoices on signing, payment terms, cash chase', 'B1', 5);
+  perform set_config('sgc.skip_log', 'off', true);
+end $$;
+
+create or replace function get_team_roles()
+returns table (role text, people int, owns text, initiative_ids text, source text)
+language sql stable as $$ select role, people, owns, initiative_ids, source from team_roles order by sort_order $$;
 
 -- ---------- payments (SIMULATED) ----------
 -- Rule: one invoice per confirmed cash opportunity (latest stage partner_confirmed at the data end date).
@@ -317,6 +491,42 @@ begin
     history_id, brand_id, sponsor_campaign_id, recorded_by, recorded_at)
   values (l.brand_name, p_status, coalesce(p_reason, 'Updated in app'), l.source_campaign_name, eff,
     'BQX' || lpad(nextval('app_history_seq')::text, 5, '0'), l.brand_id, l.sponsor_campaign_id, 'app', now())
+  returning * into r;
+  return r;
+end $$;
+
+-- Open an opportunity for a brand (e.g. an idle qualified brand): a new partner_opportunities row flagged created_in_app plus its first
+-- history version. Campaign = the brand's latest qualification campaign; contact = the brand's first contact; owner = p_owner_id or the
+-- brand owner; value = p_value_inr or the brand's industry median confirmed deal by the date (else ₹1,00,000). Reset removes it.
+create or replace function open_opportunity(p_brand_id text, p_owner_id text default null, p_stage text default 'proposal_sent',
+  p_value_inr numeric default null, p_support_type text default 'cash', p_effective_at timestamptz default null)
+returns opportunity_history language plpgsql as $$
+declare b brands; q brand_qualification; v_id text; v_owner text; v_owner_name text; v_val numeric; v_contact text; v_contact_name text;
+        v_camp text; r opportunity_history; eff timestamptz := coalesce(p_effective_at, now());
+begin
+  select * into b from brands where brand_id = p_brand_id;
+  if b.brand_id is null then raise exception 'Unknown brand %', p_brand_id; end if;
+  if p_stage not in ('prospecting','contacted','proposal_sent','negotiating') then raise exception 'A new opportunity must start in an open stage'; end if;
+  if exists (select 1 from opportunities_asof(ist_date(eff)) o where o.brand_id = p_brand_id and o.is_open) then
+    raise exception '% already has an open opportunity', b.brand_name;
+  end if;
+  select * into q from brand_qualification where brand_id = p_brand_id and effective_at <= eff order by effective_at desc, history_id desc limit 1;
+  v_owner := coalesce(p_owner_id, b.owner_id);
+  select owner_name into v_owner_name from list_owners() where owner_id = v_owner;
+  if v_owner_name is null then raise exception 'Unknown owner %', v_owner; end if;
+  select contact_id, contact_name into v_contact, v_contact_name from sponsor_contacts where brand_id = p_brand_id order by created_at, contact_id limit 1;
+  select campaign_name into v_camp from sponsor_campaigns where sponsor_campaign_id = q.sponsor_campaign_id;
+  v_val := coalesce(p_value_inr, (select percentile_cont(0.5) within group (order by o.confirmed_value_inr)::numeric
+                                  from opportunities_asof(ist_date(eff)) o where o.stage = 'partner_confirmed' and o.industry = b.industry), 100000);
+  v_id := 'OX' || lpad(nextval('app_history_seq')::text, 4, '0');
+  insert into partner_opportunities (opportunity_name, brand_name, primary_contact_name, originating_campaign_name, support_type, created_at,
+    opportunity_id, brand_id, primary_contact_id, sponsor_campaign_id, created_in_app)
+  values (b.brand_name || ' festival partnership (opened in app)', b.brand_name, v_contact_name, v_camp, coalesce(p_support_type, 'cash'), eff,
+    v_id, b.brand_id, v_contact, q.sponsor_campaign_id, true);
+  insert into opportunity_history (opportunity_name, brand_name, stage, proposed_value_inr, confirmed_value_inr, owner_name,
+    effective_at, history_id, opportunity_id, brand_id, owner_id, recorded_by, recorded_at)
+  values (b.brand_name || ' festival partnership (opened in app)', b.brand_name, p_stage, v_val, 0, v_owner_name, eff,
+    'OHX' || lpad(nextval('app_history_seq')::text, 5, '0'), v_id, b.brand_id, v_owner, 'app', now())
   returning * into r;
   return r;
 end $$;
@@ -470,29 +680,34 @@ begin
   perform skip_edit_log();
   delete from flag_thresholds where true;
   insert into flag_thresholds (key, bet, label, value, unit, note, sort_order) values
-  ('pace_target_total', 'Target pace', '2026 target: confirmed partnerships', 28, 'count', 'Pace = 2025 confirmation curve x target / 2025 total', 10),
-  ('pace_base_total', 'Target pace', '2025 deals signed (curve total)', 25, 'count', '25 deals were ever confirmed in 2025', 11),
-  ('pace_change_below', 'Target pace', 'Change if below this share of pace', 0.80, 'ratio', null, 12),
-  ('pace_stop_below', 'Target pace', 'Stop the stretch if below this share at T-30', 0.60, 'ratio', null, 13),
-  ('pace_stop_days_before', 'Target pace', 'Stop check applies from this many days before the event', 30, 'days', 'T-30', 14),
-  ('warm_need_per_week', 'Bet 1 Warm intros', 'Need: new warm brands per week', 2, 'count', '2+ for 2 weeks = scale', 20),
-  ('warm_stop_below', 'Bet 1 Warm intros', 'Stop if below this many per week', 1, 'count', null, 21),
-  ('warm_stop_by_week', 'Bet 1 Warm intros', 'Stop check applies from season week', 4, 'week', null, 22),
-  ('upfront_need', 'Bet 2 Upfront terms', 'Need: share of signed cash received before T-7', 0.85, 'ratio', '85%+ = scale', 30),
-  ('upfront_stop_below', 'Bet 2 Upfront terms', 'Stop if below this share at T-30', 0.70, 'ratio', '70-85% = change', 31),
-  ('upfront_measure_days', 'Bet 2 Upfront terms', 'Measure cash received this many days before the event', 7, 'days', 'T-7', 32),
-  ('upfront_stop_days_before', 'Bet 2 Upfront terms', 'Stop check applies from this many days before the event', 30, 'days', 'T-30', 33),
-  ('sla_days', 'Bet 3 7-day rule', 'Window: days from qualified to opportunity', 7, 'days', null, 40),
-  ('sla_opp_need', 'Bet 3 7-day rule', 'Need: share of qualified brands with an opportunity within the window', 0.90, 'ratio', '90%+ = scale', 41),
-  ('sla_opp_escalate_below', 'Bet 3 7-day rule', 'Escalate if below this share two weeks running', 0.70, 'ratio', '70-90% = change', 42),
-  ('sla_median_target_days', 'Bet 3 7-day rule', 'Target: median days from qualified to proposal_sent', 7, 'days', '2025 value: 10', 43),
-  ('tier_gold_need', 'Bet 4 Tier ladder', 'Need: share of deals choosing Gold', 0.25, 'ratio', 'No tiers in 2025 data', 50),
-  ('inbound_need_per_week', 'Bet 5 Inbound sponsor page', 'Need: new inbound brands per week', 1, 'count', 'average of the last 2 weeks', 60),
-  ('inbound_stop_below', 'Bet 5 Inbound sponsor page', 'Stop if fewer inbound brands than this in total by the stop week', 3, 'count', null, 61),
-  ('inbound_stop_by_week', 'Bet 5 Inbound sponsor page', 'Stop check applies from season week', 6, 'week', null, 62),
+  ('min_sample', 'All bets', 'Insufficient data below this many cases (proposals, deals)', 10, 'count', 'A rate on fewer cases shows "insufficient data"', 1),
+  ('min_weeks', 'All bets', 'Insufficient data before this season week', 3, 'week', 'Weekly KPIs need 3 weeks of data', 2),
+  ('pace_target_total', 'Whole target', '2026 target: confirmed partnerships', 28, 'count', 'Pace = 2025 confirmation curve x target / 2025 total', 10),
+  ('pace_base_total', 'Whole target', '2025 deals signed (curve total)', 25, 'count', '25 deals were ever confirmed in 2025', 11),
+  ('pace_change_below', 'Whole target', 'Change if below this share of pace (deals and cash plan)', 0.80, 'ratio', '>= 100% scale; 80% to < 100% on target', 12),
+  ('pace_stop_below', 'Whole target', 'Stop the stretch if below this share at T-30', 0.60, 'ratio', null, 13),
+  ('pace_stop_days_before', 'Whole target', 'Stop check applies from this many days before the event', 30, 'days', 'T-30', 14),
+  ('upfront_need', 'Bet 1 Payment terms', 'Need: share of cash signed by T-35 received by T-7', 0.85, 'ratio', '>= 85% scale', 20),
+  ('upfront_stop_below', 'Bet 1 Payment terms', 'Stop if below this share at T-30', 0.70, 'ratio', '70% to < 85% change', 21),
+  ('upfront_measure_days', 'Bet 1 Payment terms', 'Measure cash received this many days before the event', 7, 'days', 'T-7', 22),
+  ('upfront_stop_days_before', 'Bet 1 Payment terms', 'Stop check applies from this many days before the event', 30, 'days', 'T-30', 23),
+  ('sla_days', 'Bet 2 7-day rule', 'Window: days from qualified to proposal sent', 7, 'days', 'Also the escalation day for idle brands', 30),
+  ('sla_need', 'Bet 2 7-day rule', 'Need: share of qualified brands with a proposal within the window', 0.90, 'ratio', '>= 90% scale', 31),
+  ('sla_escalate_below', 'Bet 2 7-day rule', 'Escalate if below this share two weeks running', 0.70, 'ratio', '70% to < 90% change', 32),
+  ('warm_need_per_week', 'Bet 3 Warm-intro engine', 'Need: new warm brands per week', 2, 'count', '>= 2 for 2 weeks = scale', 40),
+  ('warm_stop_below', 'Bet 3 Warm-intro engine', 'Stop if below this many per week', 1, 'count', '1 to < 2 = change', 41),
+  ('warm_stop_by_week', 'Bet 3 Warm-intro engine', 'Stop check applies from season week', 4, 'week', null, 42),
+  ('addon_need', 'Bet 4 Outcome add-ons', 'Need: share of proposals with an add-on (attach rate)', 0.25, 'ratio', '>= 25% scale', 50),
+  ('addon_stop_below', 'Bet 4 Outcome add-ons', 'Stop if the attach rate is below this', 0.10, 'ratio', '10% to < 25% change', 51),
+  ('addon_avg_deal_floor', 'Bet 4 Outcome add-ons', 'Guardrail: average cash deal at least (INR)', 100000, 'inr', 'Below it = change', 52),
+  ('inbound_need_per_week', 'Bet 5 Inbound sponsor page', 'Need: new inbound brands per week', 1, 'count', 'average of the last 2 weeks; 1 to < 2 on target', 60),
+  ('inbound_scale_per_week', 'Bet 5 Inbound sponsor page', 'Scale at this many inbound brands per week', 2, 'count', '>= 2 scale', 61),
+  ('inbound_stop_below', 'Bet 5 Inbound sponsor page', 'Stop if fewer inbound brands than this in total by the stop week', 3, 'count', null, 62),
+  ('inbound_stop_by_week', 'Bet 5 Inbound sponsor page', 'Stop check applies from season week', 6, 'week', null, 63),
   ('deadline_last_proposal_days', 'Deadlines', 'Last proposal date: days before the event (T-40)', 40, 'days', 'Red if still prospecting or contacted', 70),
-  ('deadline_mou_lock_days', 'Deadlines', 'MoU lock: days before the event (T-30)', 30, 'days', 'Red if not confirmed', 71),
-  ('deadline_cash_chase_days', 'Deadlines', 'Cash chase: days before the event (T-7)', 7, 'days', 'Red if confirmed cash is unpaid (simulated payments)', 72);
+  ('deadline_sign_by_days', 'Deadlines', 'Sign-by date for payment terms: days before the event (T-35)', 35, 'days', 'Red if not confirmed (net-14 must fall due before T-7)', 71),
+  ('deadline_mou_lock_days', 'Deadlines', 'MoU lock: days before the event (T-30)', 30, 'days', 'Red if not confirmed', 72),
+  ('deadline_cash_chase_days', 'Deadlines', 'Cash chase: days before the event (T-7)', 7, 'days', 'Red if confirmed cash is unpaid (simulated payments)', 73);
   perform set_config('sgc.skip_log', 'off', true);
 end $$;
 
@@ -509,39 +724,53 @@ begin
   return r;
 end $$;
 
--- ---------- initiatives (the five bets) ----------
+-- ---------- initiatives (the deck's five bets, in the brief's order) ----------
+-- Owner = a role on the team of 10 [A] plus a named person from the data, so tasks can be assigned. Scores and hours come from plan_bets().
 create or replace function seed_initiatives() returns void language plpgsql as $$
 begin
   perform skip_edit_log();
   delete from initiatives where true;
   delete from considered_bets where true;
   insert into initiatives (id, bet_no, name, description, score_lakh, confidence, hours_budget, owner_id, owner_name, flag_key, kpi, need,
-                           flag_key2, kpi2, need2, stop_rule) values
-  ('B1', 1, 'Warm-intro engine', 'Alumni, faculty and past sponsors; 2 intro asks per signed sponsor', 0, 'high (1.0)', 0, 'T01',
-     (select owner_name from list_owners() where owner_id = 'T01'), 'warm_intros', 'New warm brands per week', '2 per week',
-     null, null, null, 'Under 1 a week for 2 weeks from week 4 = stop'),
-  ('B2', 2, 'Upfront terms', 'Bonus deliverable for 100% upfront; MoU and invoice on signing', 0, 'medium (0.7)', 0, 'T02',
-     (select owner_name from list_owners() where owner_id = 'T02'), 'upfront_terms', 'Signed cash received before T-7', '85%',
-     null, null, null, 'Under 70% at T-30 = drop the bonus, chase 50% advances'),
-  ('B3', 3, '7-day rule', 'Open an opportunity within 7 days of qualifying; proposal soon after', 0, 'high (1.0)', 0, 'T05',
-     (select owner_name from list_owners() where owner_id = 'T05'), 'seven_day_opp', 'Opportunity within 7 days of qualifying (2025: 70%)', '90%',
-     'seven_day_median', 'Median days from qualified to proposal (2025: 10)', '7 days', 'Under 70% two weeks running = escalate'),
-  ('B4', 4, 'Tier ladder', 'Bronze / Silver / Gold packages; Gold adds an activation', 0, 'low (0.4)', 0, 'T03',
-     (select owner_name from list_owners() where owner_id = 'T03'), 'tier_ladder', 'Share of deals choosing Gold', '25%',
-     null, null, null, 'Record the tier on every proposal; review at T-30'),
-  ('B5', 5, 'Inbound sponsor page', 'A sponsor page with an interest form (2025 form: 13 of 17 brands qualified)', 0, 'medium (0.5)', 0, 'T02',
-     (select owner_name from list_owners() where owner_id = 'T02'), 'inbound_page', 'Inbound brands per week', '1 per week',
-     null, null, null, 'Under 3 inbound brands by week 6 = stop');
-  update initiatives i set score_lakh = round(p.score, 1), hours_budget = round(p.hours)
+                           flag_key2, kpi2, need2, stop_rule, owner_role, mechanism) values
+  ('B1', 1, 'Payment terms', 'Net-14 terms with a sign-by date of T-35; bonus deliverable for 100% paid within 7 days of the MoU; invoice the day the MoU is signed', 0, 'medium (0.7)', 0, 'T03',
+     (select owner_name from list_owners() where owner_id = 'T03'), 'payment_terms', 'Signed by T-35 -> cash RECEIVED by T-7', '85%',
+     null, null, null, 'Under 70% at T-30: drop the bonus, chase 50% advances', 'Contracts',
+     '9 of 25 deals in 2025 came in the last 30 days. Net-14 on 2025 signing dates would have landed 87% of cash before the fest (21 days: 71%)'),
+  ('B2', 2, '7-day rule', 'Every qualified brand gets a proposal within 7 days of qualifying', 0, 'high (1.0)', 0, 'T05',
+     (select owner_name from list_owners() where owner_id = 'T05'), 'seven_day', 'Proposal sent within 7 days of qualifying (2025: 1 of 60)', '90%',
+     'idle_qualified', 'Idle qualified brands (qualified, no opportunity)', '0', 'Under 70% two weeks running: the head clears the backlog', 'Account owners',
+     'Auto-assign each newly qualified brand to the owner with the fewest open opportunities; escalate to the head on day 7'),
+  ('B3', 3, 'Warm-intro engine', 'Renewals of the 24 2025 sponsors first, then alumni and faculty intros', 0, 'high (1.0)', 0, 'T01',
+     (select owner_name from list_owners() where owner_id = 'T01'), 'warm_intros', 'Warm brands per week -> decision-maker meetings', '2 per week',
+     null, null, null, 'Under 1 a week from week 4: people back to in-kind', 'Intro lead',
+     'Sourcing: 24 sponsors x 2 intro asks x 30% = about 15 new warm brands (14.4)'),
+  ('B4', 4, 'Outcome add-ons', '+₹50,000 add-on tied to a sponsor goal (trial, stall sales, app installs, student leads)', 0, 'low (0.4)', 0, 'T02',
+     (select owner_name from list_owners() where owner_id = 'T02'), 'addons', 'Attach rate (proposals with an add-on)', '25%',
+     null, 'Guardrail: average cash deal', '>= ₹1.0L', 'Under 10%: drop the add-on', 'Offer lead',
+     'Delivery ~₹10,000 per add-on [A], charged against add-on revenue. Untested: 2025''s one upsell (Beardo''s add-on) was lost'),
+  ('B5', 5, 'Inbound sponsor page', 'Public sponsor page with "from" prices and an interest form (2025 form: 13 of 17 brands qualified)', 0, 'low-medium (0.5)', 0, 'T02',
+     (select owner_name from list_owners() where owner_id = 'T02'), 'inbound_page', 'Inbound brands per week -> meeting rate', '1 per week',
+     null, null, null, 'Under 3 inbound brands by week 6: stop promoting it', 'Offer lead',
+     'Leads qualified within 7 days, as bet 2'),
+  ('TARGET', 0, 'Whole target', 'Cash received before the fest vs the weekly plan; deal pace 8 by T-45 and 18 by T-30 (2025 curve scaled)', 0, null, 0, 'T01',
+     (select owner_name from list_owners() where owner_id = 'T01'), 'cash_plan', 'Cash received vs weekly plan (simulated)', '100% of plan',
+     'pace', 'Deals vs pace', '8 by T-45, 18 by T-30', 'Under 60% of pace at T-30: protect the base, drop the stretch', 'Head',
+     'Monday review of every flag; stale deals (14+ days) become owner tasks');
+  update initiatives i set score_lakh = p.score, hours_budget = round(p.hours)
   from plan_bets() p where p.id = i.id;
   insert into considered_bets (id, name, score, evidence, reason, sort_order) values
-  ('X1', 'F&B package', (select round(score, 2) from plan_bets() where id = 'X1'),
+  ('X1', 'Mass cold mailing', null, '[D] 2025: ~396 team-hours of cold outreach for 1 deal, later withdrawn; 166 follow-ups, 0 positive',
+     'Not chosen. Keep a 20-brand test; stop it if it has 0 meetings by week 4', 1),
+  ('X2', 'Decoy pricing', null, '[D] No tiers in 2025; the one upsell (Beardo''s add-on) was lost',
+     'Not chosen: a decoy tier is untestable with this data. Tiers are priced on value instead (Associate, Partner, Gold, Title)', 2),
+  ('X3', 'CSR track', null, 'No evidence: the 2025 data records no CSR budgets or CSR conversations',
+     'Not scored: nothing in the data or GHC deals to size it. Revisit if a 2026 brand asks for CSR terms', 3),
+  ('X4', 'F&B package', (select score from plan_bets() where id = 'X1'),
      '[D] 16 engaged F&B brands; [A] 4 of 16 would qualify',
-     'Lowest score of the six (0.40): +₹1.0L at 0.4 confidence for 65 h and ₹20,000', 1),
-  ('X2', 'CSR track', null, 'No evidence: the 2025 data records no CSR budgets or CSR conversations',
-     'Not scored: nothing in the data to size it. Revisit if a 2026 brand asks for CSR terms', 2),
-  ('X3', 'Cold outreach', null, '[D] 2025: SC01, SC03 and SC06 touched 148 brands and confirmed 0 deals',
-     'Stopped: cold campaigns produced no partnerships. The 7-day cold stop rule ends follow-ups after touch 2', 3);
+     'Lowest score (0.40): +₹1.0L at low (0.4) confidence for 65 h and ₹20,000, about half of the inbound page', 4),
+  ('X5', 'In-kind counted as cash', null, '[D] 4 of 24 2025 deals were in-kind (₹2.4L reported value)',
+     'Never: in-kind does not count toward the cash target. Move 5 of the ~10 in-kind people to warm sourcing [G]', 5);
   perform set_config('sgc.skip_log', 'off', true);
 end $$;
 
@@ -556,6 +785,7 @@ begin
   update initiatives set
     owner_id = case when p_patch ? 'owner_id' then nullif(p_patch->>'owner_id','') else owner_id end,
     owner_name = case when p_patch ? 'owner_id' then v_name else owner_name end,
+    owner_role = case when p_patch ? 'owner_role' then nullif(p_patch->>'owner_role','') else owner_role end,
     hours_budget = case when p_patch ? 'hours_budget' then (p_patch->>'hours_budget')::numeric else hours_budget end,
     score_lakh = case when p_patch ? 'score_lakh' then (p_patch->>'score_lakh')::numeric else score_lakh end
   where id = p_id returning * into r;
@@ -563,7 +793,9 @@ begin
   return r;
 end $$;
 
--- ---------- budgets and costs (SIMULATED placeholders; editable) ----------
+-- ---------- budgets and costs ----------
+-- Bet budgets are [A] from the deck: acquisition ₹15,000 = warm intros ₹10,000 + inbound page ₹5,000; payment terms, 7-day rule and
+-- add-ons ₹0 (add-on delivery, ~₹10,000 each, is charged against add-on revenue). Campaign budgets and cost lines are SIMULATED.
 create or replace function seed_budgets_costs() returns void language plpgsql as $$
 begin
   perform skip_edit_log();
@@ -573,9 +805,10 @@ begin
   ('campaign', 'SC01', 25000, true, 'Simulated budget'), ('campaign', 'SC02', 40000, true, 'Simulated budget'),
   ('campaign', 'SC03', 20000, true, 'Simulated budget'), ('campaign', 'SC04', 15000, true, 'Simulated budget'),
   ('campaign', 'SC05', 50000, true, 'Simulated budget'), ('campaign', 'SC06', 10000, true, 'Simulated budget'),
-  ('initiative', 'B1', 10000, false, '[A] sponsor_model_v4.py'), ('initiative', 'B2', 0, false, '[A] sponsor_model_v4.py'),
-  ('initiative', 'B3', 0, false, '[A] sponsor_model_v4.py'), ('initiative', 'B4', 80000, false, '[A] sponsor_model_v4.py'),
-  ('initiative', 'B5', 5000, false, '[A] sponsor_model_v4.py');
+  ('initiative', 'B1', 0, false, '[A] deck: bonus deliverable, ~₹0'), ('initiative', 'B2', 0, false, '[A] deck: existing owners'),
+  ('initiative', 'B3', 10000, false, '[A] deck: travel for intro meetings'),
+  ('initiative', 'B4', 0, false, '[A] deck: delivery ~₹10,000 per add-on is charged against add-on revenue'),
+  ('initiative', 'B5', 5000, false, '[A] deck: sponsor page and form');
   update budgets set source = 'assumption' where scope = 'initiative';
   insert into costs (scope, scope_id, category, amount_inr, simulated, note) values
   ('campaign', 'SC01', 'collateral', 12000, true, 'Simulated: email templates and deck'),
@@ -586,9 +819,7 @@ begin
   ('campaign', 'SC05', 'activation delivery', 22000, true, 'Simulated: creator content'),
   ('campaign', 'SC05', 'travel', 9000, true, 'Simulated: creator meetups'),
   ('campaign', 'SC06', 'collateral', 4000, true, 'Simulated: revival emails'),
-  ('initiative', 'B1', 'travel', 6000, true, 'Simulated: alumni and faculty meetups'),
-  ('initiative', 'B4', 'activation delivery', 15000, true, 'Simulated: Gold activation delivery'),
-  ('initiative', 'B4', 'collateral', 5000, true, 'Simulated: tier brochure'),
+  ('initiative', 'B3', 'travel', 6000, true, 'Simulated: alumni and faculty meetups'),
   ('initiative', 'B5', 'collateral', 3000, true, 'Simulated: sponsor landing page and form');
   perform set_config('sgc.skip_log', 'off', true);
 end $$;
@@ -714,7 +945,7 @@ begin
       insert into edit_log (actor, action, entity, entity_id, field, old_value, new_value, as_of, note)
       values (v_actor, 'qualification change', 'brand', n->>'brand_id', 'qualification_status', prev, n->>'qualification_status',
               coalesce(v_asof, ist_date((n->>'effective_at')::timestamptz)), 'new history row ' || (n->>'history_id') || ' (' || (n->>'brand_name') || ')');
-    elsif TG_TABLE_NAME = 'sponsor_campaigns' and not coalesce((n->>'created_in_app')::boolean, false) then
+    elsif TG_TABLE_NAME in ('sponsor_campaigns', 'partner_opportunities') and not coalesce((n->>'created_in_app')::boolean, false) then
       return new;
     else
       insert into edit_log (actor, action, entity, entity_id, field, old_value, new_value, as_of, note)
@@ -751,6 +982,8 @@ create trigger log_costs after insert or update or delete on costs for each row 
 create trigger log_campaigns after insert or update on sponsor_campaigns for each row execute function log_edit('sponsor_campaign_id');
 create trigger log_renewals after update on renewals for each row execute function log_edit('brand_id');
 create trigger log_deliverables after update on deliverables for each row execute function log_edit('id');
+create trigger log_opp_tiers after insert or update or delete on opportunity_tiers for each row execute function log_edit('opportunity_id');
+create trigger log_opps after insert on partner_opportunities for each row execute function log_edit('opportunity_id');
 create trigger log_opp_history after insert on opportunity_history for each row execute function log_edit('history_id');
 create trigger log_qualification after insert on brand_qualification for each row execute function log_edit('history_id');
 
@@ -785,7 +1018,7 @@ language sql stable as $$ select * from import_log order by table_name $$;
 create or replace function clear_all_data() returns void language plpgsql as $$
 begin
   perform skip_edit_log();
-  delete from deliverables where true; delete from renewals where true;
+  delete from deliverables where true; delete from renewals where true; delete from opportunity_tiers where true;
   delete from tasks where true; delete from payments where true; delete from costs where true; delete from budgets where true;
   delete from initiatives where true; delete from sponsor_activations where true; delete from opportunity_history where true;
   delete from partner_opportunities where true; delete from brand_qualification where true; delete from sponsor_interactions where true;
@@ -890,6 +1123,8 @@ begin
   perform seed_settings();
   perform seed_assumptions();
   perform seed_flag_thresholds();
+  perform seed_tiers();
+  perform seed_team_roles();
   perform seed_initiatives();
   perform seed_budgets_costs();
   perform seed_renewals();
@@ -905,7 +1140,10 @@ declare n int; v_actor text := edit_actor(); v_asof date := edit_as_of();
 begin
   perform skip_edit_log();
   delete from tasks where true;
+  delete from opportunity_tiers where true;
   delete from opportunity_history where recorded_by = 'app';
+  delete from payments where opportunity_id in (select opportunity_id from partner_opportunities where created_in_app);
+  delete from partner_opportunities where created_in_app;
   delete from brand_qualification where recorded_by = 'app';
   delete from costs where true; delete from budgets where true;
   delete from sponsor_campaigns where created_in_app;
@@ -919,3 +1157,7 @@ begin
   values (v_actor, 'reset', 'all app data', 'Demo data reset: app edits, tasks and campaign changes removed; settings, assumptions, thresholds, initiatives, budgets and simulated payments re-seeded', v_asof);
   return n;
 end $$;
+
+create or replace function list_opportunity_tiers()
+returns table (opportunity_id text, tier text, addon boolean, price_inr numeric)
+language sql stable as $$ select t.opportunity_id, t.tier, t.addon, ti.price_inr from opportunity_tiers t join tiers ti using (tier) $$;
