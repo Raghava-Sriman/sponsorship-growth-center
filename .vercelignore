@@ -1,0 +1,6 @@
+.env*
+node_modules
+.next
+/Sponsor Dataset.xlsx
+*.pdf
+__pycache__

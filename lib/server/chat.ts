@@ -7,6 +7,9 @@ import { DEFAULT_AS_OF } from '../format';
 // every number comes from a tool that runs a SQL function.
 
 export const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+// Used only when the primary model is overloaded (503) or rate-limited (429). One model per turn.
+const FALLBACK_MODELS = (process.env.GEMINI_FALLBACK_MODELS || 'gemini-flash-latest,gemini-2.5-flash')
+  .split(',').map((m) => m.trim()).filter((m) => m && m !== GEMINI_MODEL);
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 type Part = { text?: string; functionCall?: { name: string; args?: Record<string, unknown> }; functionResponse?: unknown; thoughtSignature?: string; thought?: boolean };
@@ -143,22 +146,25 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: { asOf:
   }
 }
 
-async function callGemini(body: unknown) {
+class RetryableError extends Error {}
+
+async function callGemini(model: string, body: unknown) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error('GEMINI_API_KEY is not set');
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const res = await fetch(`${API}/${GEMINI_MODEL}:generateContent`, {
+  let last = '';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetch(`${API}/${model}:generateContent`, {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
     });
     if (res.ok) return res.json();
-    const text = await res.text();
-    if ((res.status === 429 || res.status >= 500) && attempt < 2) {
-      await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
-      continue;
+    last = `Gemini ${model} ${res.status}: ${(await res.text()).slice(0, 300)}`;
+    if (res.status === 429 || res.status >= 500) {
+      if (attempt === 0) { await new Promise((r) => setTimeout(r, 1200)); continue; }
+      throw new RetryableError(last);
     }
-    throw new Error(`Gemini ${res.status}: ${text.slice(0, 300)}`);
+    throw new Error(last);
   }
-  throw new Error('Gemini unavailable');
+  throw new RetryableError(last);
 }
 
 export async function chat({ contents, message, asOf }: { contents: Content[]; message: string; asOf?: string }) {
@@ -170,13 +176,25 @@ export async function chat({ contents, message, asOf }: { contents: Content[]; m
 
   const ctx = { asOf: day, drafts: [] as Draft[] };
   const toolCalls: ToolCallLog[] = [];
+  const candidates = [GEMINI_MODEL, ...FALLBACK_MODELS];
+  let modelIdx = 0;
+  const callAny = async (body: unknown) => {
+    for (;;) {
+      try { return await callGemini(candidates[modelIdx], body); }
+      catch (e) {
+        // Switch models only before any tool round has used the current one (keeps thought signatures consistent).
+        if (e instanceof RetryableError && modelIdx < candidates.length - 1 && toolCalls.length === 0) { modelIdx++; continue; }
+        throw e;
+      }
+    }
+  };
   for (let round = 0; round < 8; round++) {
-    const out = await callGemini({
+    const out = await callAny({
       systemInstruction: { parts: [{ text: systemPrompt(day) }] },
       contents: history,
       tools: [{ functionDeclarations: DECLARATIONS }],
       toolConfig: { functionCallingConfig: { mode: 'AUTO' } },
-      generationConfig: { temperature: 0.2 },
+      generationConfig: { temperature: 0.2, thinkingConfig: { thinkingLevel: 'low' } },
     });
     const cand = out.candidates?.[0];
     const parts: Part[] = cand?.content?.parts ?? [];
@@ -207,5 +225,5 @@ export async function chat({ contents, message, asOf }: { contents: Content[]; m
   const last = [...history].reverse().find((c) => c.role === 'model');
   const reply = (last?.parts ?? []).filter((p) => p.text && !p.thought).map((p) => p.text).join('\n').trim()
     || 'I could not produce an answer. Please try rephrasing.';
-  return { reply, contents: history, toolCalls, drafts: ctx.drafts, model: GEMINI_MODEL, asOf: day };
+  return { reply, contents: history, toolCalls, drafts: ctx.drafts, model: candidates[modelIdx], asOf: day };
 }

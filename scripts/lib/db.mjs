@@ -6,7 +6,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readDataset } from './dataset.mjs';
 
-export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+// Project root: next to this file when run with node; the working directory when bundled (e.g. on Vercel).
+function findRoot() {
+  const candidates = [];
+  try { candidates.push(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')); } catch { /* bundled */ }
+  candidates.push(process.cwd());
+  return candidates.find((c) => fs.existsSync(path.join(c, 'data', 'Sponsor_Dataset.xlsx'))) ?? process.cwd();
+}
+export const ROOT = findRoot();
 export const DATASET = path.join(ROOT, 'data', 'Sponsor_Dataset.xlsx');
 
 export async function connect(target = 'local') {

@@ -8,3 +8,6 @@ out/
 next-env.d.ts
 /Sponsor Dataset.xlsx
 __pycache__/
+
+.vercel
+.env*

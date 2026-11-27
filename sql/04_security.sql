@@ -11,6 +11,12 @@ begin
   end loop;
 end $$;
 
+-- Newer Supabase projects do not auto-grant table privileges. Grant only the server role (service_role).
+grant usage on schema public to service_role;
+grant select, insert, update, delete on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
+revoke all on all tables in schema public from anon, authenticated;
+
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on all functions in schema public to service_role;
 grant usage on sequence app_history_seq to service_role;

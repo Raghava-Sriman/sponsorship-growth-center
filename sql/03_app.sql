@@ -2,7 +2,7 @@
 
 -- ---------- assumptions ----------
 create or replace function seed_assumptions() returns void language sql as $$
-  delete from assumptions;
+  delete from assumptions where true;  -- explicit WHERE: Supabase blocks unqualified DELETE over the API
   insert into assumptions (key, label, value, display, unit, source, note, sort_order) values
   ('warm_brands_base', 'Warm brands worked (base)', 44, '44', 'count', 'dataset',
      '2025 distinct brands touched by warm campaigns SC02, SC04, SC05', 10),
@@ -116,7 +116,7 @@ $$;
 create or replace function seed_payments() returns int language plpgsql as $$
 declare n int;
 begin
-  delete from payments;
+  delete from payments where true;
   insert into payments (opportunity_id, invoice_amount_inr, invoice_date, due_date, received_amount_inr, received_at, note)
   select o.opportunity_id, o.confirmed_value_inr, ist_date(o.first_confirmed_at), ist_date(o.first_confirmed_at) + 21,
          case when o.first_confirmed_at <= event_start() - interval '30 days' then o.confirmed_value_inr end,
