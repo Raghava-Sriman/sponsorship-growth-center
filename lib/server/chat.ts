@@ -90,12 +90,13 @@ function systemPrompt(asOf: string) {
   return `You are the analyst inside the Sponsorship Growth Center, a command center for the CampusFest sponsorship team.
 The data is CampusFest 2025 (history): synthetic records 15 Jan - 20 Apr 2025; the event ran 12-13 Apr 2025 (start 10:00 IST). All times IST.
 The user has selected as-of date ${asOf}. Use it for every tool call unless the user names another date (resolve "1 Mar" etc. to 2025 dates).
-${review ? `REVIEW MODE: ${asOf} is after the event (13 Apr 2025). Report results only (final partnerships vs target, value, pipeline that never closed, cash received before the event). Do NOT recommend actions, do NOT say what the team should do, and do NOT draft tasks.` : ''}
+${review ? `REVIEW MODE: ${asOf} is after the event (13 Apr 2025). Report results only: final partnerships vs target, confirmed value, the open pipeline that never closed (never_closed_pipeline_inr, always quote it), and cash received before the event (simulated). Do NOT recommend actions, do NOT say what the team should do, and do NOT draft tasks.` : ''}
 
 RULES
 1. Answer only from tool results. Call tools first; never guess or use outside knowledge about brands. Prefer ONE composite tool (diagnose_partnership_gap, get_monday_brief, explain_change) over several small ones; call independent tools in the same turn.
 2. Do not do arithmetic. Quote numbers exactly as tools return them (gaps, deltas, rates, averages and totals are already computed). Money in Indian style with ₹: ₹91,667; ₹22.4L (lakh). Rates are fractions: 0.4111 = 41%.
-3. State the as-of date and quote the numbers you used. When you quote a target, name the plan in force (the "launch plan" 40/20 before 15 Mar 2025, the "revised plan" 55/28 from 15 Mar). For plan what-ifs, give both base and stretch.
+3. A follow-up such as "and by value?" asks for the same measure on the same date expressed as confirmed value (the total, e.g. confirmed_value_inr from get_targets), not the value of that day's changes.
+3b. State the as-of date and quote the numbers you used. When you quote a target, name the plan in force (the "launch plan" 40/20 before 15 Mar 2025, the "revised plan" 55/28 from 15 Mar). For plan what-ifs, give both base and stretch.
 4. EVIDENCE TAGS: put a tag right after every number: [D] = from the dataset, [A] = an assumption from the assumptions table or a plan/what-if output (name the assumption and its source), [S] = simulated (payments, cash received, budgets, costs). Example: "24 [D] of 28 [D] confirmed; ₹14.2L [S] received before the event".
 5. End every answer with one line starting "More certain with:" naming the data that would make it more certain (e.g. bank receipts, tier choices, 2026 actuals).
 6. If no field supports the question (marketing budgets, demographics, why a brand said no, ROI or causal effect of activations, whether a sponsor actually paid / bank receipts), call describe_schema, then say plainly "The data can't answer this", why, and what data would. Do not estimate. Simulated payments are not evidence that anyone paid.
@@ -151,7 +152,13 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
     }
     case 'get_targets': {
       const [t, f] = await Promise.all([q('get_targets', { as_of: asOf }), q('get_funnel', { as_of: asOf })]);
-      return { evidence: '[D]', ...t[0], confirmed_value_inr: f[0]?.confirmed_value_inr, confirmed_cash_inr: f[0]?.confirmed_cash_inr, open_opportunities: f[0]?.open_opportunities };
+      return {
+        evidence: '[D]', ...t[0], confirmed_value_inr: f[0]?.confirmed_value_inr, confirmed_cash_inr: f[0]?.confirmed_cash_inr,
+        confirmed_in_kind_inr: f[0]?.confirmed_in_kind_inr, open_opportunities: f[0]?.open_opportunities,
+        ...(isReviewMode(asOf)
+          ? { review_mode: true, never_closed_pipeline_inr: f[0]?.open_pipeline_inr, never_closed_deals: f[0]?.open_opportunities }
+          : { open_pipeline_inr: f[0]?.open_pipeline_inr }),
+      };
     }
     case 'get_funnel': return { evidence: '[D]', ...compact(await q('get_funnel', { as_of: asOf, campaign_id: s(args.campaign_id), p_channel: s(args.channel), p_kind: s(args.kind) })) };
     case 'compare_campaigns': {

@@ -75,3 +75,26 @@ Judgment calls made while building, with the reason for each. Corrections from t
    - Tool calls in a round run in parallel.
    - `diagnose_partnership_gap` bundles the gap, pace, warm/cold, idle, 7-day, follow-up, workload and flags into one call.
 44. **₹ everywhere** in Indian format (₹11,80,000 / ₹11.8L), in the UI, SQL text and chatbot prompt.
+
+## Round 2, group B: brief gaps
+45. **Forecast** uses 2025 stage-to-confirmed rates from the **final** 2025 outcomes (of opportunities that ever reached the stage, the share standing confirmed at data end: 24/58, 24/52, 24/46, 24/39). Early as-of dates therefore see a 2025 benchmark, not a true forecast; this is labelled on the card. Projected cash before the event = simulated invoices already due before the event, plus open cash deals × rate, but only if a deal confirmed today would fall due before the event under the current payment terms.
+46. **Initiatives:** scores (3.1, 2.4, 2.1, 0.8, 0.4) and hour budgets (170, 30, 84, 25, 65) are stored as given in the deck. The default owners were chosen from each owner's book: B1 warm intros → Riya Kapoor (owns SC02 Warm Partner Introductions); B2 upfront terms and B5 F&B → Kabir Shah (largest book, 126 brands); B3 7-day rule → Nisha Rao; B4 tier ladder → Meera Iyer. All are editable. Tasks link through `tasks.initiative_id`.
+47. **Campaign management** edits the `sponsor_campaigns` row in place, because campaign definitions have no version history in the source. Every change goes to the edit log, an untouched copy (`sponsor_campaigns_original`) lets Reset restore the originals, and new campaigns are flagged `created_in_app`.
+48. **Edit log** comes from database triggers, so every write path is covered, including the chatbot confirm, the reset and a dataset upload.
+   - "Who" is the channel, sent as a request header: web user, chatbot draft confirmed by a web user, or system. There is no login.
+   - Stage and qualification changes log the previous version's value as the old value.
+   - Seed functions switch logging off only for their own statements, so bulk re-seeds don't flood the log.
+49. **RLS:** a `read_only` select policy for anon and authenticated on every table, insert/update/delete revoked, and functions executable only by `service_role`. Tested live: anon reads 180 brands, and its insert, update and function call are refused. `npm run check:bundle` scans `.next/static` for the secret names and values.
+50. **Chatbot test bank:** 28 cases. A quota-limited case is "skipped", not "passed". The first model round must call a tool (function-calling mode ANY) after a fallback model answered review mode from memory. Tool descriptions never contain expected answers.
+
+## Round 2, group C: polish
+51. ₹ in Indian format everywhere. The warm/cold overlap footnote numbers come from `get_kind_overlap` (no sums in React). The "15 of 33 cold opportunities for never-qualified brands" finding comes from `get_cold_unqualified`.
+52. **Keep-alive cron:** Vercel Hobby allows a daily cron, so `/api/cron/ping` runs `get_targets` at 03:30 UTC. That is well within Supabase's 7-day inactivity pause.
+
+## Round 2, group D: differentiators
+53. **Data checks** compare live SQL with hand-verified constants written into `get_data_checks()`. After an upload with different data, the checks are expected to fail; that's how the page shows what moved.
+54. **Upload** re-seeds through the same loader (`scripts/lib/dataset.mjs`): it clears all tables, loads the workbook, records the import, seeds the app tables, and diffs key metrics before and after. If the load fails, the original dataset is restored. It sits behind a "type REPLACE" dialog, with a 5 MB limit and .xlsx only.
+55. **Backtest:** "fired" means the first weekly snapshot (20 Jan, then every Monday to 7 Apr, plus 12 Apr) with an amber (change) or red (stop/escalate) flag; red is reported separately. Hours saved are claimed only for the cold-follow-up stop rule, because the other rules add work. The estimate is 1 h per cold brand touched after the firing week, plus 7.5 h per cold opportunity opened after it and lost: 103 + 3 × 7.5 = 125.5 h.
+56. **Budgets** are simulated placeholders (flagged per row). An edited row becomes "entered". Cost per ₹ raised = total cost ÷ confirmed value, shown as "nothing raised" when the value is 0.
+57. **Evidence tags:** every tool result carries an evidence label ([D], [A] or [S], per field where they differ, e.g. signed cash [D] vs received [S]), and the prompt requires a tag after every number and a closing "More certain with:" line. The chat panel renders the tags as small labelled pills.
+58. **Monday brief:** `get_monday_brief` picks one action per type first: idle warm brands per owner, stale deals for the owner with the most, warm-intro asks when that flag is amber or red, and upfront terms when that flag is amber or red. Each action is due as-of + 7 days and becomes a task only after Confirm. In review mode the brief shows results only.

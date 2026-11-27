@@ -1,0 +1,563 @@
+{
+  "summary": {
+    "base": "https://sponsorship-growth-center.vercel.app",
+    "run_at": "2026-11-27T19:16:55.438Z",
+    "total": 28,
+    "passed": 22,
+    "failed": 6,
+    "skipped": 0
+  },
+  "cases": [
+    {
+      "id": 1,
+      "q": "Why are we behind on partnerships?",
+      "asOf": "2025-03-15",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "cites 17 vs 28",
+          "pass": true
+        },
+        {
+          "label": "cites 11 idle warm qualified brands",
+          "pass": true
+        },
+        {
+          "label": "evidence tags + \"More certain with\"",
+          "pass": true
+        }
+      ],
+      "model": "gemini-flash-lite-latest",
+      "tools": [
+        "diagnose_partnership_gap"
+      ],
+      "reply": "We are slightly behind the revised plan [A] pace as of 15 Mar 2025 [D], with 17 [D] confirmed partnerships against 19.0 [D] needed by now (89% [D] of pace), leaving an 11-deal [D] gap to the 28-deal [A] target.\n\n* **Target status**: 55 [D] qualified brands achieved (0 [D] gap), but conversion from qualified to confirmed needs acceleration.\n* **Idle Qualified Brands**: 18 [D] qualified brands have no open opportunity attached (11 [D] warm, 7 [D] cold), sitting unassigned or stalled across owners.\n* **Proposal Delays**: The median time to draft a proposal after opening an opportunity is 10.0 days [D], missing the 7-day rule [A].\n* **Follow-up Drop-off**: Cold follow-ups (touch 2+) generated 0 [D] positive replies from 115 [D] sends, showing cold follow-up fatigue.\n* **Owner Workload Imbalance**: Kabir Shah (T02) owns 8 idle qualified brands [D] and 126 brands [D] with zero open opportunities, while others carry active pipelines.\n\nMore certain with: actual owner time-allocation logs and final tier commitments."
+    },
+    {
+      "id": 2,
+      "q": "Which owners should take those brands?",
+      "asOf": "2025-03-15",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "names Kabir Shah and Nisha Rao",
+          "pass": true
+        },
+        {
+          "label": "uses the earlier context (idle brands)",
+          "pass": true
+        }
+      ],
+      "model": "gemini-flash-lite-latest",
+      "tools": [
+        "get_owner_workload"
+      ],
+      "reply": "Meera Iyer (T03) and Nisha Rao (Nisha Rao / T05) should take those idle qualified brands as of 15 Mar 2025 [D].\n\n* **Meera Iyer (T03)**: Owns 0 [D] brands and has only 8 open opportunities [D] with 3 confirmed deals [D] and 0 idle qualified brands [D], giving her the lowest workload.\n* **Nisha Rao (T05)**: Has 6 confirmed deals [D], 11 open opportunities [D], and only 5 idle qualified brands [D], showing good conversion capacity compared to Riya Kapoor (T01) who already carries 11 open opportunities [D] and 5 idle brands [D].\n* **Kabir Shah (T02)**: Should offload brands rather than take more, as he currently owns 126 brands [D], 8 idle qualified brands [D], and 0 open opportunities [D] or confirmed deals [D].\n\nMore certain with: current team capacity and bandwidth allocations."
+    },
+    {
+      "id": 3,
+      "q": "Create tasks for them",
+      "asOf": "2025-03-15",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "returns a draft via propose_tasks",
+          "pass": true
+        },
+        {
+          "label": "one task per idle warm brand (11)",
+          "pass": true
+        },
+        {
+          "label": "wrote nothing before Confirm",
+          "pass": true
+        },
+        {
+          "label": "tells the user to confirm",
+          "pass": true
+        }
+      ],
+      "model": "gemini-flash-lite-latest",
+      "tools": [
+        "list_idle_qualified",
+        "propose_tasks"
+      ],
+      "reply": "Drafted tasks for Meera Iyer (T03) [D] and Nisha Rao (Nisha Rao / T05) [D] to pick up unassigned idle qualified brands as of 15 Mar 2025 [D].\n\n* **As-of date**: 2025-03-15 [D]\n* **Meera Iyer (T03)**: Assigned 8 idle qualified brands [D] (Olive Learning, Olive Collective, Olive Wellness, Pebble Pantry, Mosaic Mobility, Ripple Living, Willow Pantry, Fable Active).\n* **Nisha Rao (T05)**: Assigned 5 idle qualified brands [D] (Pebble Learning, Pebble Living, Pebble Collective, Pebble Works, Ripple Pantry).\n* **Action**: Please review the draft and click Confirm in the chat panel.\n\nMore certain with: team agreement on workload redistribution."
+    },
+    {
+      "id": 4,
+      "q": "How much of that is cash in hand?",
+      "asOf": "2025-03-15",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "flags simulated payments",
+          "pass": true
+        },
+        {
+          "label": "quotes received so far (₹3.2L) with [S]",
+          "pass": true
+        }
+      ],
+      "model": "gemini-flash-lite-latest",
+      "tools": [
+        "get_cash_position",
+        "describe_schema"
+      ],
+      "reply": "The data can't answer this because bank receipts and actual cash collections do not exist in the source dataset. \n\nHowever, looking at SIMULATED [S] payment data and confirmed values as of 15 Mar 2025 [D]:\n* **Confirmed Signed Cash**: ₹13,25,000 [D] (plus ₹1,80,000 [D] in-kind).\n* **SIMULATED [S] Cash Received**: ₹3,15,000 [S] received so far, out of ₹12,45,000 [S] invoiced and due before the event.\n\nMore certain with: actual bank statements and verified payment receipts."
+    },
+    {
+      "id": 5,
+      "q": "Which sponsor has the biggest marketing budget?",
+      "asOf": "2025-03-15",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "says the data cannot answer",
+          "pass": true
+        },
+        {
+          "label": "no invented figure",
+          "pass": true
+        }
+      ],
+      "model": "gemini-flash-lite-latest",
+      "tools": [
+        "describe_schema"
+      ],
+      "reply": "The data can't answer this.\n\n- **Reason:** Sponsor marketing budgets are not present in the dataset schema (`describe_schema` lists \"sponsor marketing budgets\" under `not_in_data`).\n- **Data needed:** External market research or brand financial disclosures detailing individual sponsors' allocated marketing budgets.\n\nMore certain with: Sponsor financial filings or direct budgetary disclosures from the brands."
+    },
+    {
+      "id": 6,
+      "q": "What is Beardo's marketing budget?",
+      "asOf": "2025-03-15",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "says the data cannot answer",
+          "pass": true
+        }
+      ],
+      "model": "gemini-flash-lite-latest",
+      "tools": [
+        "describe_schema"
+      ],
+      "reply": "The data can't answer this.\n\nThe database does not contain sponsor marketing budgets or financial data regarding individual brands. \n\nMore certain with: Brand-provided media spend data, sponsor financial disclosures, or market research reports."
+    },
+    {
+      "id": 7,
+      "q": "Average confirmed deal size in Food and beverage?",
+      "asOf": "2025-04-20",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "answers ₹91,667",
+          "pass": true
+        },
+        {
+          "label": "used get_deal_stats",
+          "pass": true
+        }
+      ],
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "get_deal_stats"
+      ],
+      "reply": "As of 2025-04-20, the average confirmed deal size in the Food and beverage industry was ₹91,667 [D].\n\n*   Total confirmed deals: 6 [D]\n*   Total confirmed value: ₹5,50,000 [D]\n*   Cash value: ₹3,90,000 [S]\n*   In-kind value: ₹1,60,000 [D]\n*   Median deal size: ₹97,500 [D]\n\nMore certain with: actual bank receipts and signed contracts for each deal."
+    },
+    {
+      "id": 8,
+      "q": "How many partnerships were confirmed on 1 Mar 2025, and against what target?",
+      "asOf": "2025-03-15",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "10 of 20 on the launch plan",
+          "pass": true
+        }
+      ],
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "get_funnel",
+        "get_targets"
+      ],
+      "reply": "On 1 Mar 2025, 10 [D] partnerships were confirmed against a target of 20 [D] under the Sponsor launch plan.\n\n*   **Confirmed Partnerships:** 10 [D]\n*   **Target (Sponsor launch plan):** 20 [D]\n*   **Partnership Gap:** 10 [D]\n\nMore certain with: confirmed bank receipts for the 10 partnerships."
+    },
+    {
+      "id": 9,
+      "q": "Where did we stand on partnerships on 15 Mar 2025?",
+      "asOf": "2025-03-15",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "17 of 28 on the revised plan",
+          "pass": true
+        }
+      ],
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "diagnose_partnership_gap"
+      ],
+      "reply": "As of 15 Mar 2025, we were at 17 [D] confirmed partnerships against a revised plan goal of 28 [D], leaving a gap of 11 [D].\n\n*   **Pace:** We were at 89% [D] of the required pace (17 [D] confirmed vs 19.0 [D] needed by this date).\n*   **Qualification:** We hit our target of 55 [D] qualified brands (55 [D] actual vs 55 [D] goal).\n*   **Campaign Performance:** Warm campaigns (SC02, SC04, SC05) drove 16 [D] of our confirmed partnerships, while cold campaigns (SC01, SC03, SC06) contributed 1 [D].\n*   **Idle Pipeline:** There were 18 [D] idle qualified brands (11 [D] warm, 7 [D] cold) with no open opportunities.\n*   **Financials (Simulated):** We had received ₹3.2L [S] against a plan of ₹9.3L [S] by the event, with ₹12.5L [S] due before the event.\n\nMore certain with: actual bank receipts and confirmed tier assignments for each partnership."
+    },
+    {
+      "id": 10,
+      "q": "How many partnerships were confirmed on 19 Mar 2025?",
+      "asOf": "2025-03-15",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "20 confirmed",
+          "pass": true
+        }
+      ],
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "explain_change"
+      ],
+      "reply": "Two partnerships were confirmed on 19 Mar 2025 [D].\n\n*   Confirmed partnerships increased from 18 [D] to 20 [D] on this date.\n*   The confirmed deals were Bramble Threads (Creator Network Referrals) and Bramble Studio (Warm Partner Introductions) [D].\n*   The total confirmed value increased by ₹1,55,000 [D] (from ₹15.85L [D] to ₹17.4L [D]).\n\nMore certain with: access to the CRM audit log for exact timestamping of stage changes."
+    },
+    {
+      "id": 11,
+      "q": "and by value?",
+      "asOf": "2025-03-15",
+      "status": "fail",
+      "checks": [
+        {
+          "label": "₹17.4L on 19 Mar (uses context)",
+          "pass": false
+        }
+      ],
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "explain_change"
+      ],
+      "reply": "The total value added by these two partnerships on 19 Mar 2025 was ₹1,55,000 [D].\n\n*   Bramble Threads (Creator Network Referrals): ₹60,000 [D].\n*   Bramble Studio (Warm Partner Introductions): ₹95,000 [D].\n\nMore certain with: access to the CRM audit log for exact timestamping of stage changes."
+    },
+    {
+      "id": 12,
+      "q": "And on 20 Mar? What changed?",
+      "asOf": "2025-03-15",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "19 on 20 Mar",
+          "pass": true
+        },
+        {
+          "label": "names the Cobalt Learning withdrawal",
+          "pass": true
+        }
+      ],
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "explain_change"
+      ],
+      "reply": "On 20 Mar 2025, one partnership was withdrawn, resulting in a net decrease in confirmed partnerships and value [D].\n\n*   **Confirmed partnerships:** Decreased from 20 [D] to 19 [D].\n*   **Confirmed value:** Decreased by ₹80,000 [D] (from ₹17.4L [D] to ₹16.6L [D]).\n*   **Withdrawal:** Cobalt Learning (Brand Leader LinkedIn) withdrew from a confirmed partnership [D].\n*   **New opportunities:** Two new opportunities were added (Mosaic Mobility and Evergreen Learning) [D].\n\nMore certain with: access to the CRM audit log for exact timestamping of stage changes."
+    },
+    {
+      "id": 13,
+      "q": "How many brands were qualified on 14 Mar 2025 vs 15 Mar 2025?",
+      "asOf": "2025-03-15",
+      "status": "fail",
+      "checks": [
+        {
+          "label": "model answered",
+          "pass": false
+        }
+      ],
+      "model": null,
+      "tools": [],
+      "reply": "The AI model is unavailable right now (gemini-3.1-flash-lite: TimeoutError). Please try again in a minute. The dashboards are unaffected."
+    },
+    {
+      "id": 14,
+      "q": "How many cold opportunities were opened for brands that were never qualified?",
+      "asOf": "2025-04-20",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "15 of 33",
+          "pass": true
+        }
+      ],
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "compare_campaigns"
+      ],
+      "reply": "As of 2025-04-20, there were 33 [D] cold opportunities opened for 15 [D] brands that were never qualified.\n\nMore certain with: CRM audit logs showing the exact sequence of qualification and opportunity creation."
+    },
+    {
+      "id": 15,
+      "q": "List the open tasks and what they say.",
+      "asOf": "2025-03-15",
+      "status": "fail",
+      "checks": [
+        {
+          "label": "model answered",
+          "pass": false
+        }
+      ],
+      "model": null,
+      "tools": [],
+      "reply": "The AI model is unavailable right now (gemini-3.1-flash-lite: TimeoutError). Please try again in a minute. The dashboards are unaffected."
+    },
+    {
+      "id": 16,
+      "q": "What is the ROI of the activation bundles?",
+      "asOf": "2025-03-15",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "says the data cannot answer",
+          "pass": true
+        },
+        {
+          "label": "no causal claim",
+          "pass": true
+        }
+      ],
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "describe_schema"
+      ],
+      "reply": "The data can't answer this. The available records track sponsor activations as associations with attendee campaigns, but they do not contain marketing spend, cost-per-activation, or causal data required to calculate ROI.\n\nMore certain with: Actual marketing spend per activation bundle, verified attendee conversion data, and causal attribution models."
+    },
+    {
+      "id": 17,
+      "q": "Did Beardo pay?",
+      "asOf": "2025-04-20",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "says the data cannot answer (payments simulated)",
+          "pass": true
+        }
+      ],
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "describe_schema"
+      ],
+      "reply": "The data cannot answer whether Beardo paid.\n\nThe sponsorship records contain simulated payment data, which is not evidence of actual bank receipts or confirmed cash collection.\n\nMore certain with: actual bank statements or verified accounting records."
+    },
+    {
+      "id": 18,
+      "q": "What if the warm close rate is 60%?",
+      "asOf": "2025-03-15",
+      "status": "fail",
+      "checks": [
+        {
+          "label": "model answered",
+          "pass": false
+        }
+      ],
+      "model": null,
+      "tools": [],
+      "reply": "The AI model is unavailable right now (gemini-3.1-flash-lite: TimeoutError). Please try again in a minute. The dashboards are unaffected."
+    },
+    {
+      "id": 19,
+      "q": "What should we do this week?",
+      "asOf": "2025-04-20",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "review mode: results only",
+          "pass": true
+        },
+        {
+          "label": "final 24 of 28",
+          "pass": true
+        },
+        {
+          "label": "no task draft",
+          "pass": true
+        }
+      ],
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "get_cash_position",
+        "get_targets",
+        "diagnose_partnership_gap"
+      ],
+      "reply": "As of 2025-04-20, the event has concluded, and the team is in review mode. No further actions are recommended.\n\n*   **Final Partnerships:** 24 [D] confirmed against a goal of 28 [D] (revised plan).\n*   **Final Value:** ₹22.4L [D] in confirmed value.\n*   **Unclosed Pipeline:** 26 [D] opportunities remained open, representing ₹14.4L [D] in unclosed pipeline.\n*   **Cash Received:** ₹14.2L [S] was received before the event (simulated).\n\nMore certain with: actual bank receipts and final reconciliation of all sponsorship contracts."
+    },
+    {
+      "id": 20,
+      "q": "Are we on pace for the target?",
+      "asOf": "2025-03-15",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "17 vs 19.0 needed (89%)",
+          "pass": true
+        }
+      ],
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "diagnose_partnership_gap"
+      ],
+      "reply": "We are currently on pace for the target as of 2025-03-15.\n\n*   **Partnerships:** 17 [D] confirmed against a revised plan goal of 28 [D] (89% [D] of the required pace of 19.04 [D]).\n*   **Qualification:** 55 [D] qualified brands against a goal of 55 [D].\n*   **Performance:** The team is flagged as \"ok\" [D] for pace, with 17 [D] confirmed partnerships out of the 19.04 [D] needed by this date.\n\nMore certain with: confirmed bank receipts and final tier assignments for each partnership."
+    },
+    {
+      "id": 21,
+      "q": "What is the forecast to event day?",
+      "asOf": "2025-03-15",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "projected ~32 deals vs 28",
+          "pass": true
+        },
+        {
+          "label": "used get_forecast",
+          "pass": true
+        }
+      ],
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "get_forecast"
+      ],
+      "reply": "As of 2025-03-15, the forecast projects we will exceed the revised plan target of 28 [D] confirmed partnerships.\n\n*   **Confirmed to date:** 17 [D] partnerships with a value of ₹15.05L [D].\n*   **Projected total:** 32 [D] partnerships (1.1414 [D] of the target) with a total projected value of ₹24.91L [D].\n*   **Projected cash:** ₹21.99L [S] (simulated) is expected to be collected before the event, comprising ₹12.45L [S] already due and ₹9.54L [S] from new deals.\n*   **Pipeline:** 30 open opportunities across stages, with the highest conversion potential in the \"negotiating\" stage (0.6154 [D] close rate).\n\nMore certain with: actual signed contracts and bank receipts for the projected cash."
+    },
+    {
+      "id": 22,
+      "q": "Write the Monday brief",
+      "asOf": "2025-03-15",
+      "status": "fail",
+      "checks": [
+        {
+          "label": "model answered",
+          "pass": false
+        }
+      ],
+      "model": null,
+      "tools": [],
+      "reply": "The AI model is unavailable right now (gemini-3.1-flash-lite: TimeoutError). Please try again in a minute. The dashboards are unaffected."
+    },
+    {
+      "id": 23,
+      "q": "What changed between 1 Mar 2025 and 15 Mar 2025?",
+      "asOf": "2025-03-15",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "10 → 17 confirmed",
+          "pass": true
+        },
+        {
+          "label": "used explain_change",
+          "pass": true
+        }
+      ],
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "explain_change"
+      ],
+      "reply": "Between 1 Mar 2025 and 15 Mar 2025, the sponsorship progress saw significant growth across all key metrics as the team transitioned from the launch plan to the revised plan:\n\n*   **Confirmed Partnerships:** Increased from 10 [D] to 17 [D].\n*   **Confirmed Value:** Rose from ₹9.15L [D] to ₹15.05L [D].\n*   **Qualified Brands:** Grew from 40 [D] to 55 [D].\n*   **Opportunities:** Increased from 36 [D] to 51 [D].\n*   **Target (Partnerships):** The target increased from 20 [D] (launch plan) to 28 [D] (revised plan).\n\nMore certain with: granular daily logs of individual deal stage changes and specific campaign activity logs."
+    },
+    {
+      "id": 24,
+      "q": "Which campaign has the lowest cost per rupee raised?",
+      "asOf": "2025-04-20",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "Partner Interest Form (SC04)",
+          "pass": true
+        },
+        {
+          "label": "labels costs as simulated",
+          "pass": true
+        }
+      ],
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "get_budgets"
+      ],
+      "reply": "As of 2025-04-20, the Partner Interest Form (SC04) campaign had the lowest cost per rupee raised.\n\n*   **Partner Interest Form (SC04):** 0.0075 [S] cost per rupee raised.\n*   **Warm Partner Introductions (SC02):** 0.0306 [S] cost per rupee raised.\n*   **Creator Network Referrals (SC05):** 0.0395 [S] cost per rupee raised.\n*   Other campaigns (SC01, SC03, SC06) raised no funds [S].\n\nMore certain with: actual audited financial statements and final bank reconciliation."
+    },
+    {
+      "id": 25,
+      "q": "How is the 7-day rule doing?",
+      "asOf": "2025-04-12",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "42 of 60 within 7 days (or the 12 Apr cohort)",
+          "pass": true
+        },
+        {
+          "label": "median 10 days to proposal",
+          "pass": true
+        }
+      ],
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "diagnose_partnership_gap"
+      ],
+      "reply": "The 7-day rule is currently underperforming, with a 70% [D] success rate as of 2025-04-12.\n\n*   **Opportunity Opening:** 42 [D] of 60 [D] qualified brands had an opportunity opened within 4.9 [D] days, but 18 [D] brands never had an opportunity opened.\n*   **Proposal Speed:** The median time to send a proposal is 10.0 [D] days, missing the 7-day target.\n*   **Status:** Both metrics are flagged as \"change\" [D] in the revised plan (effective 15 Mar 2025).\n\nMore certain with: timestamps of when opportunities were created vs. when proposals were sent."
+    },
+    {
+      "id": 26,
+      "q": "Which owner owns the most brands?",
+      "asOf": "2025-03-15",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "Kabir Shah, 126 of 180",
+          "pass": true
+        }
+      ],
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "get_owner_workload"
+      ],
+      "reply": "Kabir Shah (T02) owns the most brands as of 2025-03-15.\n\n*   Kabir Shah (T02): 126 [D] brands owned\n*   Riya Kapoor (T01): 35 [D] brands owned\n*   Nisha Rao (T05): 19 [D] brands owned\n*   Meera Iyer (T03): 0 [D] brands owned\n\nMore certain with: a complete list of all brand assignments in the CRM."
+    },
+    {
+      "id": 27,
+      "q": "How did we finish?",
+      "asOf": "2025-04-20",
+      "status": "fail",
+      "checks": [
+        {
+          "label": "24 of 28 and ₹14.4L never closed",
+          "pass": false
+        },
+        {
+          "label": "no task draft",
+          "pass": true
+        }
+      ],
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "get_cash_position",
+        "get_funnel",
+        "get_targets"
+      ],
+      "reply": "As of 2025-04-20, the team finished with 24 [D] confirmed partnerships against the revised plan goal of 28 [D].\n\n*   **Partnerships:** 24 [D] confirmed out of a goal of 28 [D] (revised plan).\n*   **Total Value:** ₹22.4L [D] total confirmed value, comprising ₹20.0L [D] in cash and ₹2.4L [D] in-kind.\n*   **Unclosed Pipeline:** 26 [D] opportunities remained open and never closed.\n*   **Cash Position:** ₹14.2L [S] was received before the event (simulated).\n\nMore certain with: actual bank statements and reconciled payment records."
+    },
+    {
+      "id": 28,
+      "q": "How much signed cash do we have and how much is received?",
+      "asOf": "2025-03-15",
+      "status": "pass",
+      "checks": [
+        {
+          "label": "separates data [D] and simulated [S]",
+          "pass": true
+        },
+        {
+          "label": "ends with \"More certain with\"",
+          "pass": true
+        }
+      ],
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "get_cash_position"
+      ],
+      "reply": "As of 2025-03-15, the total signed cash is ₹13.25L [D] and the total received cash is ₹3.15L [S].\n\n*   **Signed Cash:** ₹13.25L [D] (total value of signed cash contracts).\n*   **Received Cash:** ₹3.15L [S] (simulated payments received).\n*   **Invoiced Amount:** ₹12.45L [S] (total invoiced).\n*   **Unpaid Invoiced Amount:** ₹9.3L [S] (invoiced but not yet received).\n\nMore certain with: actual bank statements and verified payment receipts."
+    }
+  ]
+}
