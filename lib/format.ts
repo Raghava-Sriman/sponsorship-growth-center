@@ -1,0 +1,47 @@
+// Display formatting only. No metric arithmetic happens here: values arrive computed from SQL functions.
+
+export const DEFAULT_AS_OF = '2025-04-20';
+export const DATA_LABEL = 'CampusFest 2025 (history)';
+
+export function parseAsOf(v: string | string[] | undefined): string {
+  const s = Array.isArray(v) ? v[0] : v;
+  return s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : DEFAULT_AS_OF;
+}
+
+const inrFmt = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+export function inr(v: unknown): string {
+  if (v === null || v === undefined || v === '') return '–';
+  return 'Rs ' + inrFmt.format(Number(v));
+}
+// Unit conversion to lakh for display (1 lakh = 1,00,000)
+export function lakh(v: unknown, digits = 1): string {
+  if (v === null || v === undefined || v === '') return '–';
+  return 'Rs ' + (Number(v) / 100000).toFixed(digits) + 'L';
+}
+export function n(v: unknown): string {
+  if (v === null || v === undefined || v === '') return '–';
+  return inrFmt.format(Number(v));
+}
+export function pct(v: unknown, digits = 0): string {
+  if (v === null || v === undefined || v === '') return '–';
+  return (Number(v) * 100).toFixed(digits) + '%';
+}
+export function istDate(v: unknown): string {
+  if (!v) return '–';
+  const s = String(v);
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(s + 'T00:00:00+05:30') : new Date(s);
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+}
+export function istDateTime(v: unknown): string {
+  if (!v) return '–';
+  return new Date(String(v)).toLocaleString('en-IN', {
+    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata',
+  });
+}
+export function label(s: unknown): string {
+  return String(s ?? '').replace(/_/g, ' ');
+}
+export function withAsOf(href: string, asOf: string): string {
+  if (asOf === DEFAULT_AS_OF) return href;
+  return href + (href.includes('?') ? '&' : '?') + 'asof=' + asOf;
+}

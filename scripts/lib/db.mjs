@@ -12,7 +12,15 @@ export const DATASET = path.join(ROOT, 'data', 'Sponsor_Dataset.xlsx');
 export async function connect(target = 'local') {
   if (target === 'local') {
     const { PGlite } = await import('@electric-sql/pglite');
-    const db = new PGlite();
+    // Match what PostgREST returns: numerics/int8 as numbers, dates as 'YYYY-MM-DD', timestamps as ISO strings.
+    const db = new PGlite({
+      parsers: {
+        1700: (v) => Number(v),
+        20: (v) => Number(v),
+        1082: (v) => v,
+        1184: (v) => new Date(v.replace(' ', 'T')).toISOString(),
+      },
+    });
     await db.exec(`set timezone = 'Asia/Kolkata'`);
     return {
       target,

@@ -1,0 +1,174 @@
+'use client';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { act } from '@/lib/client';
+import { istDate, parseAsOf } from '@/lib/format';
+
+type ToolCall = { name: string; args: Record<string, unknown>; rows: number; error?: string };
+type DraftTask = { title: string; description?: string | null; owner_id: string | null; owner_name: string | null; due_date: string;
+  related_brand_id?: string | null; related_opportunity_id?: string | null; related_campaign_id?: string | null };
+type Draft = { draft_id: string; tasks: DraftTask[]; state?: 'pending' | 'saving' | 'confirmed' | 'discarded'; error?: string };
+type Msg = { role: 'user' | 'assistant'; text: string; toolCalls?: ToolCall[]; drafts?: Draft[]; error?: boolean };
+
+const SUGGESTIONS = [
+  'Why are we behind on partnerships?',
+  'What should we do this week?',
+  'How much of that is cash in hand?',
+  'Which sponsor has the biggest marketing budget?',
+];
+const STORE = 'sgc-chat-v1';
+
+function inline(text: string): ReactNode[] {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((s, i) => (s.startsWith('**') && s.endsWith('**') ? <b key={i}>{s.slice(2, -2)}</b> : <Fragment key={i}>{s}</Fragment>));
+}
+function Markdown({ text }: { text: string }) {
+  const blocks: ReactNode[] = [];
+  let list: string[] = [];
+  const flush = () => { if (list.length) { blocks.push(<ul key={blocks.length} className="my-1 list-disc space-y-0.5 pl-4">{list.map((l, i) => <li key={i}>{inline(l)}</li>)}</ul>); list = []; } };
+  for (const raw of text.split('\n')) {
+    const line = raw.trimEnd();
+    const m = line.match(/^\s*(?:[-*•]|\d+\.)\s+(.*)$/);
+    if (m) { list.push(m[1]); continue; }
+    flush();
+    if (!line.trim()) continue;
+    const h = line.match(/^#{1,4}\s+(.*)$/);
+    blocks.push(h ? <p key={blocks.length} className="mt-2 font-semibold">{inline(h[1])}</p> : <p key={blocks.length} className="my-1">{inline(line)}</p>);
+  }
+  flush();
+  return <div className="text-[13px] leading-relaxed">{blocks}</div>;
+}
+
+export default function ChatPanel() {
+  const router = useRouter();
+  const sp = useSearchParams();
+  const asOf = parseAsOf(sp.get('asof') ?? undefined);
+  const [open, setOpen] = useState(false);
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [contents, setContents] = useState<unknown[]>([]);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    try {
+      const s = sessionStorage.getItem(STORE);
+      if (s) { const j = JSON.parse(s); setMsgs(j.msgs ?? []); setContents(j.contents ?? []); }
+    } catch { /* storage unavailable */ }
+  }, []);
+  useEffect(() => {
+    try { sessionStorage.setItem(STORE, JSON.stringify({ msgs, contents })); } catch { /* ignore */ }
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [msgs, contents]);
+
+  async function send(text: string) {
+    if (!text.trim() || busy) return;
+    setInput('');
+    setMsgs((m) => [...m, { role: 'user', text }]);
+    setBusy(true);
+    const message = note ? `[App note: ${note}]\n${text}` : text;
+    setNote(null);
+    try {
+      const res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message, contents, asOf }) });
+      const j = await res.json();
+      if (!res.ok || j.error) throw new Error(j.error || `HTTP ${res.status}`);
+      setContents(j.contents);
+      setMsgs((m) => [...m, { role: 'assistant', text: j.reply, toolCalls: j.toolCalls, drafts: (j.drafts ?? []).map((d: Draft) => ({ ...d, state: 'pending' })) }]);
+    } catch (e) {
+      setMsgs((m) => [...m, { role: 'assistant', text: `Error: ${e instanceof Error ? e.message : String(e)}`, error: true }]);
+    } finally { setBusy(false); }
+  }
+
+  async function confirm(mi: number, di: number) {
+    const d = msgs[mi].drafts![di];
+    const update = (patch: Partial<Draft>) => setMsgs((m) => m.map((x, i) => i !== mi ? x : { ...x, drafts: x.drafts!.map((y, j) => j !== di ? y : { ...y, ...patch }) }));
+    update({ state: 'saving', error: undefined });
+    try {
+      await act('create_tasks', { tasks: d.tasks, created_by: 'chatbot' });
+      update({ state: 'confirmed' });
+      setNote(`the user confirmed ${d.draft_id}; ${d.tasks.length} tasks were saved to the Tasks page`);
+      router.refresh();
+    } catch (e) { update({ state: 'pending', error: e instanceof Error ? e.message : String(e) }); }
+  }
+
+  return (
+    <>
+      {!open && (
+        <button onClick={() => setOpen(true)} aria-label="Open AI analyst"
+          className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-accent-strong px-4 py-3 text-sm font-semibold text-white shadow-lg">
+          <span aria-hidden>✦</span> Ask the analyst
+        </button>
+      )}
+      {open && (
+        <aside className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[30rem] flex-col border-l border-line bg-surface shadow-2xl" aria-label="AI analyst">
+          <div className="flex items-center justify-between border-b border-line px-4 py-3">
+            <div>
+              <div className="text-sm font-semibold">AI analyst</div>
+              <div className="text-[11px] text-muted">Answers from the app&apos;s SQL functions only · as of {istDate(asOf)}</div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button className="text-xs text-muted hover:text-ink" onClick={() => { setMsgs([]); setContents([]); setNote(null); }}>New chat</button>
+              <button className="rounded-md px-2 py-1 text-lg leading-none text-muted hover:bg-surface-2" onClick={() => setOpen(false)} aria-label="Close">×</button>
+            </div>
+          </div>
+          <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
+            {msgs.length === 0 && (
+              <div className="space-y-2">
+                <p className="text-xs text-muted">Ask about the funnel, campaigns, pipeline, cash or what to do next. The analyst only uses this app&apos;s data and says when the data can&apos;t answer.</p>
+                {SUGGESTIONS.map((s) => (
+                  <button key={s} onClick={() => send(s)} className="block w-full rounded-lg border border-line px-3 py-2 text-left text-xs hover:bg-surface-2">{s}</button>
+                ))}
+              </div>
+            )}
+            {msgs.map((m, mi) => (
+              <div key={mi} className={m.role === 'user' ? 'ml-8 rounded-lg bg-info-bg px-3 py-2 text-[13px]' : ''}>
+                {m.role === 'user' ? m.text : (
+                  <div className={m.error ? 'text-bad' : ''}>
+                    <Markdown text={m.text} />
+                    {m.toolCalls && m.toolCalls.length > 0 && (
+                      <details className="mt-1 text-[11px] text-muted">
+                        <summary className="cursor-pointer">Numbers from {m.toolCalls.length} tool call{m.toolCalls.length > 1 ? 's' : ''}</summary>
+                        <ul className="mt-1 space-y-0.5">
+                          {m.toolCalls.map((t, i) => (
+                            <li key={i} className="font-mono">{t.name}({Object.entries(t.args).filter(([k]) => k !== 'tasks').map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(', ')}) → {t.error ? `error: ${t.error}` : `${t.rows} row${t.rows === 1 ? '' : 's'}`}</li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                    {m.drafts?.map((d, di) => (
+                      <div key={d.draft_id} className="mt-2 rounded-lg border border-line bg-surface-2 p-2">
+                        <div className="mb-1 text-xs font-semibold">
+                          {d.state === 'confirmed' ? `✓ ${d.tasks.length} tasks saved` : d.state === 'discarded' ? 'Draft discarded' : `Draft: ${d.tasks.length} tasks (not saved)`}
+                        </div>
+                        <ul className="max-h-48 space-y-1 overflow-y-auto text-xs">
+                          {d.tasks.map((t, i) => (
+                            <li key={i} className="rounded bg-surface px-2 py-1"><b>{t.title}</b><div className="text-[11px] text-muted">{t.owner_name ?? 'unassigned'} · due {t.due_date}</div></li>
+                          ))}
+                        </ul>
+                        {(d.state === 'pending' || d.state === 'saving') && (
+                          <div className="mt-2 flex gap-2">
+                            <button disabled={d.state === 'saving'} onClick={() => confirm(mi, di)} className="rounded-md bg-accent-strong px-3 py-1 text-xs font-semibold text-white">
+                              {d.state === 'saving' ? 'Saving…' : 'Confirm'}</button>
+                            <button onClick={() => setMsgs((ms) => ms.map((x, i) => i !== mi ? x : { ...x, drafts: x.drafts!.map((y, j) => j !== di ? y : { ...y, state: 'discarded' }) }))}
+                              className="rounded-md border border-line px-3 py-1 text-xs">Discard</button>
+                          </div>
+                        )}
+                        {d.error && <div className="mt-1 text-xs text-bad">{d.error}</div>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+            {busy && <div className="text-xs text-muted">Thinking… calling tools</div>}
+            <div ref={endRef} />
+          </div>
+          <form className="flex gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); send(input); }}>
+            <input className="flex-1" placeholder="Ask a question…" value={input} onChange={(e) => setInput(e.target.value)} aria-label="Message" />
+            <button disabled={busy || !input.trim()} className="rounded-md bg-accent-strong px-3 py-1.5 text-sm font-semibold text-white">Send</button>
+          </form>
+        </aside>
+      )}
+    </>
+  );
+}

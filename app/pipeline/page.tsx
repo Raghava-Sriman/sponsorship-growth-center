@@ -1,0 +1,151 @@
+import { rpc } from '@/lib/server/db';
+import { parseAsOf, inr, lakh, pct, istDate, label } from '@/lib/format';
+import { addDays } from '@/lib/dates';
+import { Card, ErrorBox, KindPill, Note, PageHeader, Pill, TableWrap } from '@/components/ui';
+import { QualificationChanger, StageChanger, TaskDraftButton } from '@/components/pipeline';
+
+export const dynamic = 'force-dynamic';
+type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+const STAGE_ORDER = ['negotiating', 'proposal_sent', 'contacted', 'prospecting', 'partner_confirmed', 'lost', 'withdrawn'];
+
+export default async function Pipeline({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams;
+  const asOf = parseAsOf(sp.asof);
+  const show = sp.show === 'all' ? 'all' : 'open';
+  let d;
+  try {
+    const [opps, idle, stale, workload, projection] = await Promise.all([
+      rpc<R>('opportunities_asof', { as_of: asOf }),
+      rpc<R>('list_idle_qualified', { as_of: asOf }),
+      rpc<R>('list_stale_opportunities', { as_of: asOf, days: 14 }),
+      rpc<R>('get_owner_workload', { as_of: asOf }),
+      rpc<R>('get_projection', { as_of: asOf }),
+    ]);
+    d = { opps, idle, stale, workload, projection };
+  } catch (e) {
+    return <ErrorBox error={e} />;
+  }
+  const { opps, idle, stale, workload, projection } = d;
+  const rows = opps
+    .filter((o) => show === 'all' || o.is_open)
+    .sort((a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage) || b.days_since_change - a.days_since_change);
+  const due = addDays(asOf, 7);
+  const idleTasks = idle.map((b) => ({
+    title: `Send proposal to ${b.brand_name}`,
+    description: `Qualified on ${istDate(b.qualified_at)} via ${b.campaign_name} (${b.kind}); no opportunity yet.`,
+    owner_id: b.owner_id, owner_name: b.owner_name, related_brand_id: b.brand_id, related_campaign_id: b.sponsor_campaign_id, due_date: due,
+  }));
+  const staleTasks = stale.filter((s) => !s.has_open_task).map((s) => ({
+    title: `Move ${s.opportunity_name} (${label(s.stage)}, ${s.days_since_change} days idle)`,
+    description: `No stage change since ${istDate(s.last_change_at)}. Decide: advance, or close as lost.`,
+    owner_id: s.owner_id, owner_name: s.owner_name, related_opportunity_id: s.opportunity_id, related_brand_id: s.brand_id,
+    related_campaign_id: s.sponsor_campaign_id, due_date: addDays(asOf, 3),
+  }));
+
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Pipeline"
+        subtitle={<>Opportunities as of {istDate(asOf)}. Changing a stage inserts a new history row effective at the end of {istDate(asOf)} (IST);
+          earlier snapshots stay unchanged.</>} />
+
+      <div className="grid gap-4 xl:grid-cols-[1fr_27rem]">
+        <Card title={`${show === 'open' ? 'Open' : 'All'} opportunities (${rows.length})`}
+          right={<a className="text-xs font-semibold text-accent" href={`?${new URLSearchParams({ ...(asOf !== '2025-04-20' ? { asof: asOf } : {}), ...(show === 'open' ? { show: 'all' } : {}) })}`}>
+            {show === 'open' ? 'Show closed too' : 'Open only'}</a>}>
+          <TableWrap maxH="38rem">
+            <table className="data">
+              <thead><tr><th>Opportunity</th><th>Source</th><th>Support</th><th className="r">Proposed</th><th className="r">Confirmed</th>
+                <th>Owner</th><th className="r">Days since change</th><th>Stage</th></tr></thead>
+              <tbody>
+                {rows.map((o) => (
+                  <tr key={o.opportunity_id}>
+                    <td><div className="font-medium">{o.opportunity_name}</div><div className="text-xs text-muted">{o.opportunity_id} · {o.industry}</div></td>
+                    <td><div className="flex items-center gap-1"><KindPill kind={o.kind} /><span className="text-xs">{o.sponsor_campaign_id}</span></div></td>
+                    <td>{o.support_type === 'cash' ? 'cash' : <Pill>in-kind</Pill>}</td>
+                    <td className="r">{inr(o.proposed_value_inr)}</td><td className="r">{o.confirmed_value_inr ? inr(o.confirmed_value_inr) : '–'}</td>
+                    <td className="whitespace-nowrap">{o.owner_name}</td>
+                    <td className={`r ${o.is_open && o.days_since_change >= 14 ? 'font-semibold text-bad' : ''}`}>{o.days_since_change}</td>
+                    <td><StageChanger opportunityId={o.opportunity_id} stage={o.stage} asOf={asOf} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+        </Card>
+
+        <div className="space-y-4">
+          <Card title="Owner workload" subtitle="Open opportunities and open tasks per owner (owners come from the data).">
+            <table className="data">
+              <thead><tr><th>Owner</th><th className="r">Open opps</th><th className="r">Stale</th><th className="r">Idle brands</th><th className="r">Open tasks</th></tr></thead>
+              <tbody>
+                {workload.map((w) => (
+                  <tr key={w.owner_id}><td>{w.owner_name}<div className="text-[11px] text-muted">{w.owner_id}</div></td>
+                    <td className="r">{w.open_opportunities}</td><td className="r">{w.stale_opportunities}</td>
+                    <td className="r">{w.idle_qualified_brands_owned}</td>
+                    <td className="r">{w.open_tasks}{w.overdue_tasks ? <span className="text-bad"> ({w.overdue_tasks} late)</span> : ''}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+          <Card title="Projection" subtitle="Open value × historical close rate for that stage and source (closed deals only).">
+            <table className="data">
+              <thead><tr><th>Stage</th><th className="r">Open</th><th className="r">Rate used</th><th className="r">Expected</th></tr></thead>
+              <tbody>
+                {projection.filter((p) => p.open_opportunities > 0).map((p) => (
+                  <tr key={p.kind + p.stage}>
+                    <td><KindPill kind={p.kind} /> {label(p.stage)}</td>
+                    <td className="r">{p.open_opportunities} · {lakh(p.open_value_inr)}</td>
+                    <td className="r" title={`${p.confirmed_basis} of ${p.closed_basis} ${p.rate_basis}`}>{pct(p.close_rate)}<div className="text-[10px] text-muted">{p.confirmed_basis}/{p.closed_basis}</div></td>
+                    <td className="r font-semibold">{lakh(p.expected_value_inr)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-2 text-[11px] text-muted">Warm rates for reference: {projection.filter((p) => p.kind === 'warm').map((p) => `${label(p.stage)} ${pct(p.close_rate)}`).join(', ')}. Rate = confirmed ÷ closed deals from the same source (warm or cold) that reached the stage; the basis is shown under each rate.</p>
+          </Card>
+        </div>
+      </div>
+
+      <Card title={`Idle qualified brands (${idle.length})`}
+        subtitle="Latest qualification is 'qualified' but the brand has no opportunity. Warm ones first."
+        right={<TaskDraftButton label={`Draft proposal tasks for all ${idle.length}`} tasks={idleTasks} />}>
+        <TableWrap>
+          <table className="data">
+            <thead><tr><th>Brand</th><th>Source</th><th>Industry</th><th>Owner</th><th>Qualified on</th><th className="r">Days idle</th><th>Task</th><th>Qualification</th></tr></thead>
+            <tbody>
+              {idle.map((b, i) => (
+                <tr key={b.brand_id}>
+                  <td className="font-medium">{b.brand_name}<div className="text-xs text-muted">{b.brand_id}</div></td>
+                  <td><div className="flex items-center gap-1"><KindPill kind={b.kind} /><span className="text-xs">{b.sponsor_campaign_id} {b.campaign_name}</span></div></td>
+                  <td>{b.industry}</td><td>{b.owner_name}</td><td>{istDate(b.qualified_at)}</td>
+                  <td className="r">{b.days_since_qualified}</td>
+                  <td><TaskDraftButton small label="Task" tasks={[idleTasks[i]]} /></td>
+                  <td><QualificationChanger brandId={b.brand_id} asOf={asOf} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
+      </Card>
+
+      <Card title={`Stale opportunities (${stale.length})`} subtitle="Open stage with no change in 14+ days. Rule: each becomes a task for its owner."
+        right={<TaskDraftButton label={`Draft tasks for ${staleTasks.length} without a task`} tasks={staleTasks} />}>
+        {stale.length === 0 ? <Note>No stale opportunities on this date.</Note> : (
+          <TableWrap maxH="24rem">
+            <table className="data">
+              <thead><tr><th>Opportunity</th><th>Stage</th><th>Owner</th><th>Last change</th><th className="r">Days</th><th className="r">Proposed</th><th>Open task</th></tr></thead>
+              <tbody>
+                {stale.map((s) => (
+                  <tr key={s.opportunity_id}><td>{s.opportunity_name}</td><td>{label(s.stage)}</td><td>{s.owner_name}</td>
+                    <td>{istDate(s.last_change_at)}</td><td className="r font-semibold">{s.days_since_change}</td>
+                    <td className="r">{inr(s.proposed_value_inr)}</td><td>{s.has_open_task ? <Pill tone="good">yes</Pill> : <Pill tone="bad">no</Pill>}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+        )}
+      </Card>
+    </div>
+  );
+}

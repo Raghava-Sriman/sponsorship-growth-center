@@ -2,6 +2,19 @@
 -- Source tables keep the dataset's original column names. All timestamps are timestamptz (source is IST +05:30).
 -- History tables get two extra app columns (recorded_by, recorded_at) so in-app edits are distinguishable.
 
+-- Drop every function this app defined earlier (return types may have changed). Extension functions are kept.
+do $$
+declare r record;
+begin
+  for r in select p.oid::regprocedure as sig
+           from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = current_schema() and p.prokind = 'f'
+             and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+  loop
+    execute 'drop function if exists ' || r.sig || ' cascade';
+  end loop;
+end $$;
+
 drop table if exists tasks, payments, assumptions cascade;
 drop table if exists sponsor_activations, opportunity_history, partner_opportunities, brand_qualification,
   sponsor_interactions, sponsor_campaigns, sponsor_contacts, brands, targets, event, field_guide, read_me cascade;

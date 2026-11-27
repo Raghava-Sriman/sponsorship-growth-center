@@ -142,6 +142,8 @@ language sql stable as $$
       (select count(distinct brand_id) from ix where outcome = 'positive')::int as positive,
       (select count(distinct brand_id) from ix where event_type = 'meeting_held')::int as meetings,
       (select count(*) from q where qualification_status = 'qualified')::int as qualified,
+      (select count(*) from q where qualification_status = 'qualified'
+         and exists (select 1 from opportunities_asof(as_of) oo where oo.brand_id = q.brand_id))::int as qualified_with_opp,
       (select count(*) from o)::int as opps,
       (select count(*) from o where ever_proposal)::int as proposals,
       (select count(*) from o where stage = 'partner_confirmed')::int as confirmed,
@@ -161,7 +163,7 @@ language sql stable as $$
          cv, cash, inkind, pipe, attempts, contacts,
          round(positive::numeric / nullif(prospects,0), 4),
          round(qualified::numeric / nullif(positive,0), 4),
-         round(opps::numeric / nullif(qualified,0), 4),
+         round(qualified_with_opp::numeric / nullif(qualified,0), 4),
          round(proposals::numeric / nullif(opps,0), 4),
          round(confirmed::numeric / nullif(proposals,0), 4),
          round(confirmed::numeric / nullif(prospects,0), 4)
@@ -274,7 +276,8 @@ $$;
 create or replace function get_cash_position(as_of date)
 returns table (as_of_date date, simulated boolean, signed_cash_inr numeric, signed_in_kind_inr numeric,
                invoices int, invoiced_inr numeric, received_inr numeric, received_before_event_inr numeric,
-               invoiced_unpaid_inr numeric, overdue_unpaid_inr numeric, prefest_collection_rate numeric,
+               invoiced_unpaid_inr numeric, overdue_unpaid_inr numeric, paid_invoices int, paid_before_event_invoices int,
+               prefest_collection_rate numeric,
                planned_prefest_collection_inr numeric, collected_vs_plan numeric, note text)
 language sql stable as $$
   with o as (select * from opportunities_asof(as_of) where stage = 'partner_confirmed'),
@@ -289,9 +292,11 @@ language sql stable as $$
       (select coalesce(sum(received_amount_inr),0) from p where received_at < cutoff(as_of)) rec,
       (select coalesce(sum(received_amount_inr),0) from p where received_at < cutoff(as_of) and received_at <= event_start()) recb,
       (select coalesce(sum(invoice_amount_inr - coalesce(case when received_at < cutoff(as_of) then received_amount_inr end,0)),0) from p) unpaid,
-      (select coalesce(sum(invoice_amount_inr - coalesce(case when received_at < cutoff(as_of) then received_amount_inr end,0)),0) from p where due_date < as_of) overdue
+      (select coalesce(sum(invoice_amount_inr - coalesce(case when received_at < cutoff(as_of) then received_amount_inr end,0)),0) from p where due_date < as_of) overdue,
+      (select count(*) from p where received_at < cutoff(as_of))::int npaid,
+      (select count(*) from p where received_at < cutoff(as_of) and received_at <= event_start())::int npaidb
   )
-  select as_of, true, sc, sk, n, inv, rec, recb, unpaid, overdue, r.v, round(sc * r.v, 2),
+  select as_of, true, sc, sk, n, inv, rec, recb, unpaid, overdue, npaid, npaidb, r.v, round(sc * r.v, 2),
          round(recb / nullif(sc * r.v, 0), 4),
          'Payments are SIMULATED (deterministic seed rule), not source data. confirmed_value_inr is a reported value, not cash received.'
   from x, r
@@ -365,22 +370,29 @@ $$;
 -- Qualified -> proposal within 7 days. Cohort: brands whose first 'qualified' version is at least 7 days before the as-of
 -- cutoff. Success: the brand has an opportunity with a proposal_sent version within 7 days after it was qualified.
 create or replace function get_proposal_sla(as_of date, campaign_id text default null)
-returns table (scope text, cohort int, proposed_within_7d int, rate numeric, flag text)
+returns table (scope text, cohort int, proposed_within_7d int, rate numeric, with_any_proposal int,
+               median_days_to_proposal numeric, flag text)
 language sql stable as $$
   with q as (
     select * from qualification_asof(as_of)
-    where first_qualified_at is not null and first_qualified_at <= cutoff(as_of) - interval '7 days'
+    where qualification_status = 'qualified' and first_qualified_at <= cutoff(as_of) - interval '7 days'
       and (get_proposal_sla.campaign_id is null or sponsor_campaign_id = get_proposal_sla.campaign_id)
   ),
   s as (
-    select q.brand_id, exists (
-      select 1 from opportunity_history h join partner_opportunities po on po.opportunity_id = h.opportunity_id
-      where po.brand_id = q.brand_id and h.stage = 'proposal_sent'
-        and h.effective_at < cutoff(as_of) and h.effective_at <= q.first_qualified_at + interval '7 days'
-    ) ok from q
+    select q.brand_id, fp.first_proposal,
+      fp.first_proposal is not null and fp.first_proposal <= q.first_qualified_at + interval '7 days' as ok,
+      extract(epoch from (fp.first_proposal - q.first_qualified_at)) / 86400 as days
+    from q
+    left join lateral (
+      select min(h.effective_at) first_proposal
+      from opportunity_history h join partner_opportunities po on po.opportunity_id = h.opportunity_id
+      where po.brand_id = q.brand_id and h.stage = 'proposal_sent' and h.effective_at < cutoff(as_of)
+    ) fp on true
   )
   select coalesce(get_proposal_sla.campaign_id, 'all'), count(*)::int, count(*) filter (where ok)::int,
          round(count(*) filter (where ok)::numeric / nullif(count(*),0), 4),
+         count(first_proposal)::int,
+         round((percentile_cont(0.5) within group (order by days))::numeric, 1),
          case when count(*) = 0 then 'no data'
               when count(*) filter (where ok)::numeric / count(*) >= 0.8 then 'scale'
               when count(*) filter (where ok)::numeric / count(*) >= 0.5 then 'change'
@@ -405,51 +417,39 @@ language sql stable as $$
   group by w order by w desc
 $$;
 
-create or replace function get_decision_flags(as_of date)
-returns table (rule text, scope text, metric text, threshold text, flag text, action text)
+-- Activations link confirmed deals to attendee campaigns. Association only, never causal uplift.
+create or replace function list_activations(as_of date)
+returns table (activation_id text, brand_id text, brand_name text, opportunity_id text, opportunity_name text,
+               attendee_campaign_id text, attendee_campaign_name text, linked_at timestamptz, stage text,
+               confirmed_value_inr numeric, note text)
 language sql stable as $$
-  -- 1. Qualified -> proposal within 7 days
-  select 'Qualified to proposal in 7 days', s.scope,
-         s.proposed_within_7d || ' of ' || s.cohort || ' (' || round(coalesce(s.rate,0) * 100) || '%)',
-         '>=80% scale; 50-80% change; <50% escalate', s.flag,
-         case s.flag when 'scale' then 'Keep the proposal SLA; add volume'
-                     when 'change' then 'Tighten the proposal SLA'
-                     when 'escalate' then 'Escalate: qualified brands are not getting proposals within 7 days'
-                     else 'Not enough qualified brands yet' end
-  from get_proposal_sla(as_of) s
-  union all
-  -- 2. Warm intake
-  select 'Warm intros per week', 'warm campaigns',
-         string_agg(to_char(w.week_ending, 'DD Mon') || ': ' || w.new_warm_brands, ', ' order by w.week_ending),
-         'target ~2/week; <1/week for 2 weeks -> change sourcing',
-         case when max(w.new_warm_brands) < 1 then 'change sourcing'
-              when min(w.new_warm_brands) >= 2 then 'on target' else 'watch' end,
-         case when max(w.new_warm_brands) < 1 then 'Change sourcing: fewer than 1 new warm brand per week for 2 weeks'
-              else 'Keep warm intake at ~2 new brands per week' end
-  from (select * from get_warm_intake(as_of) order by week_ending desc limit 2) w
-  union all
-  -- 3. Cold follow-ups (per cold campaign)
-  select 'Cold follow-ups after touch 2', c.sponsor_campaign_id || ' ' || c.campaign_name,
-         f.follow_up_sends || ' follow-up sends, ' || f.follow_up_positive || ' positive replies',
-         'stop if 0 positive after 30 follow-up sends',
-         case when f.follow_up_positive > 0 then 'keep'
-              when f.follow_up_sends >= 30 then 'stop'
-              else 'watch' end,
-         case when f.follow_up_positive > 0 then 'Follow-ups are producing positive replies'
-              when f.follow_up_sends >= 30 then 'Stop follow-ups after touch 2'
-              else 'Below 30 follow-up sends; keep watching' end
-  from sponsor_campaigns c, lateral get_follow_up_summary(as_of, c.sponsor_campaign_id) f
-  where campaign_kind(c.channel) = 'cold'
-  union all
-  -- 4. Cash: at event - 30 days, >=70% of signed cash invoiced with due date before the event
-  select 'Cash invoiced before event', 'all cash deals', x.metric, '>=70% of signed cash invoiced, due before event, by event - 30 days',
-         x.flag, x.action
+  select a.activation_id, a.brand_id, b.brand_name, a.opportunity_id, o.opportunity_name, a.attendee_campaign_id,
+         a.attendee_campaign_name, a.linked_at, o.stage, o.confirmed_value_inr,
+         'Association only: the link records that a sponsor supported an attendee campaign, not that it caused extra visitors.'
+  from sponsor_activations a
+  join brands b on b.brand_id = a.brand_id
+  left join opportunities_asof(as_of) o on o.opportunity_id = a.opportunity_id
+  where a.linked_at < cutoff(as_of)
+$$;
+
+-- Decision flags: Slide 3 of the deck + CLAUDE.md thresholds.
+-- flag: scale | change | stop | escalate | ok | watch | no data
+create or replace function get_decision_flags(as_of date)
+returns table (bet text, rule text, scope text, metric text, threshold text, flag text, action text)
+language sql stable as $$
+  -- Bet 1: upfront terms. Share of signed cash invoiced with a due date before the fest, checked at T-30
+  -- (or at the as-of date if that is earlier). CLAUDE.md: >=70% else push the advance-payment offer;
+  -- slide 3 splits the passing band: >=85% scale, 70-85% change.
+  select '1 Upfront terms', 'Signed cash due before the fest (at T-30)', 'all cash deals', x.metric,
+         '>=85% scale; 70-85% change; <70% stop (push advance payment)', x.flag, x.action
   from (
     select
-      coalesce(round(100 * inv / nullif(sc,0)) || '% (Rs ' || inv || ' of Rs ' || sc || ', checked at ' || to_char(chk, 'DD Mon YYYY') || ')', 'no signed cash'),
-      case when sc = 0 then 'no data' when inv / sc >= 0.7 then 'on track' else 'push advance payment' end,
-      case when sc = 0 then 'No signed cash yet' when inv / sc >= 0.7 then 'Invoicing is on track'
-           else 'Push the advance-payment offer' end
+      coalesce(round(100 * inv / nullif(sc,0)) || '% (Rs ' || to_char(inv / 100000.0, 'FM990.00') || 'L of Rs ' || to_char(sc / 100000.0, 'FM990.00') || 'L signed cash, checked ' || to_char(chk, 'DD Mon YYYY') || '; simulated payments)', 'no signed cash'),
+      case when sc = 0 then 'no data' when inv / sc >= 0.85 then 'scale' when inv / sc >= 0.70 then 'change' else 'stop' end,
+      case when sc = 0 then 'No signed cash yet'
+           when inv / sc >= 0.85 then 'Offer upfront terms to every sponsor'
+           when inv / sc >= 0.70 then 'Bigger bonus deliverable for late signers'
+           else 'Push the advance-payment offer: chase 50% advances' end
     from (
       select chk,
         (select coalesce(sum(confirmed_value_inr),0) from opportunities_asof(chk) where stage = 'partner_confirmed' and support_type = 'cash') sc,
@@ -460,13 +460,60 @@ language sql stable as $$
     ) y
   ) x(metric, flag, action)
   union all
-  -- 5. Stale opportunities
-  select 'Stale opportunities (14+ days)', 'all open opportunities',
+  -- Bet 2: proposal within 7 days of qualifying
+  select '2 7-day proposals', 'Qualified brands with a proposal within 7 days', s.scope,
+         s.proposed_within_7d || ' of ' || s.cohort || ' (' || round(coalesce(s.rate,0) * 100) || '%); median '
+           || coalesce(s.median_days_to_proposal::text, '-') || ' days to first proposal; '
+           || (s.cohort - s.with_any_proposal) || ' never got one',
+         '>=80% scale; 50-80% change; <50% escalate', s.flag,
+         case s.flag when 'scale' then 'Give owners more brands'
+                     when 'change' then 'Move brands to owners with fewer open deals'
+                     when 'escalate' then 'Escalate: team heads clear the proposal backlog'
+                     else 'Not enough qualified brands yet' end
+  from get_proposal_sla(as_of) s
+  union all
+  -- Bet 3: warm intros per week (two most recent 7-day windows)
+  select '3 Warm intros', 'New warm brands per week', 'warm campaigns',
+         string_agg('week to ' || to_char(w.week_ending, 'DD Mon') || ': ' || w.new_warm_brands, ', ' order by w.week_ending),
+         '>=2/week for 2 weeks scale; 1-2 change; <1/week for 2 weeks stop (change sourcing)',
+         case when max(w.new_warm_brands) < 1 then 'stop'
+              when min(w.new_warm_brands) >= 2 then 'scale' else 'change' end,
+         case when max(w.new_warm_brands) < 1 then 'Below 1 new warm brand a week for 2 weeks: change sourcing'
+              when min(w.new_warm_brands) >= 2 then 'Move 2 more people into warm intros'
+              else 'Switch source: alumni or past sponsors' end
+  from (select * from get_warm_intake(as_of) order by week_ending desc limit 2) w
+  union all
+  -- Cold follow-ups (stop doing): per cold campaign
+  select 'Stop doing', 'Cold follow-ups after touch 2', c.sponsor_campaign_id || ' ' || c.campaign_name,
+         f.follow_up_sends || ' follow-up sends, ' || f.follow_up_replies || ' replies, ' || f.follow_up_positive || ' positive',
+         'stop if 0 positive after 30 follow-up sends',
+         case when f.follow_up_positive > 0 then 'ok'
+              when f.follow_up_sends >= 30 then 'stop'
+              else 'watch' end,
+         case when f.follow_up_positive > 0 then 'Follow-ups are producing positive replies'
+              when f.follow_up_sends >= 30 then 'Stop follow-ups after touch 2 (first touch only)'
+              else 'Below 30 follow-up sends; keep watching' end
+  from sponsor_campaigns c, lateral get_follow_up_summary(as_of, c.sponsor_campaign_id) f
+  where campaign_kind(c.channel) = 'cold'
+  union all
+  -- Stale opportunities -> tasks
+  select 'Execution', 'Open opportunities with no stage change in 14+ days', 'all open opportunities',
          count(*) || ' stale, ' || count(*) filter (where not has_open_task) || ' without an open task',
-         'any open opportunity with no stage change in 14 days -> task for owner',
-         case when count(*) filter (where not has_open_task) > 0 then 'create tasks' else 'ok' end,
-         case when count(*) filter (where not has_open_task) > 0 then 'Create a follow-up task for each owner' else 'All stale deals have tasks' end
+         'any stale opportunity becomes a task for its owner',
+         case when count(*) filter (where not has_open_task) > 0 then 'escalate' else 'ok' end,
+         case when count(*) filter (where not has_open_task) > 0 then 'Create a follow-up task for each owner (Pipeline page)'
+              else 'All stale opportunities have open tasks' end
   from list_stale_opportunities(as_of, 14)
+  union all
+  select '4 Activation bundles', 'Attach rate; close rate bundled vs not', 'n/a',
+         (select count(*) from list_activations(as_of)) || ' activation links in 2025 (association only, not causal uplift)',
+         '>=25% attach scale; <15% after 8 offers change; bundled close rate 15 pts lower stop',
+         'no data', 'Bundles are a 2026 bet; the 2025 dataset has no bundle offers to measure'
+  union all
+  select '5 CSR / hiring track', 'CSR and HR meetings booked; proposals sent', 'n/a',
+         'No CSR or HR budget field in the dataset',
+         '1+ signed by week 6 scale; <3 meetings by week 4 stop',
+         'no data', 'Track CSR/HR meetings as tasks or a new campaign once the 2026 test starts'
 $$;
 
 -- One row per sponsor campaign with every stage count, conversion, value, reply rate by touch, and a decision flag.

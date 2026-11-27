@@ -255,16 +255,76 @@ language sql stable as $$
     c.table_name::text), c.ordinal_position
 $$;
 
-create or replace function list_activations(as_of date)
-returns table (activation_id text, brand_id text, brand_name text, opportunity_id text, opportunity_name text,
-               attendee_campaign_id text, attendee_campaign_name text, linked_at timestamptz, stage text,
-               confirmed_value_inr numeric, note text)
+-- ---------- targets vs actual over time ----------
+create or replace function get_target_trend(p_from date default null, p_to date default null, step_days int default 7)
+returns table (as_of_date date, qualified_goal numeric, qualified_actual int, partnerships_goal numeric,
+               partnerships_actual int, confirmed_value_inr numeric)
 language sql stable as $$
-  select a.activation_id, a.brand_id, b.brand_name, a.opportunity_id, o.opportunity_name, a.attendee_campaign_id,
-         a.attendee_campaign_name, a.linked_at, o.stage, o.confirmed_value_inr,
-         'Association only: the link records that a sponsor supported an attendee campaign, not that it caused extra visitors.'
-  from sponsor_activations a
-  join brands b on b.brand_id = a.brand_id
-  left join opportunities_asof(as_of) o on o.opportunity_id = a.opportunity_id
-  where a.linked_at < cutoff(as_of)
+  with bounds as (
+    select coalesce(p_from, (select min(history_start) from event)) f, coalesce(p_to, default_as_of()) t
+  ),
+  dates as (
+    select d::date as d from bounds, generate_series(t, f, -(step_days || ' days')::interval) d
+  )
+  select dates.d, g.qualified_goal, g.qualified_actual, g.partnerships_goal, g.partnerships_actual,
+         (select coalesce(sum(o.confirmed_value_inr),0) from opportunities_asof(dates.d) o where o.stage = 'partner_confirmed')
+  from dates cross join lateral get_targets(dates.d) g
+  order by dates.d
 $$;
+
+-- ---------- payments (SIMULATED) list + edits ----------
+create or replace function list_payments(as_of date default null)
+returns table (id bigint, opportunity_id text, opportunity_name text, brand_name text, owner_name text, stage text,
+               invoice_amount_inr numeric, invoice_date date, due_date date, received_amount_inr numeric,
+               received_at timestamptz, status text, note text)
+language sql stable as $$
+  select p.id, p.opportunity_id, po.opportunity_name, b.brand_name, o.owner_name, o.stage,
+         p.invoice_amount_inr, p.invoice_date, p.due_date, p.received_amount_inr, p.received_at,
+         case when p.received_at is not null and p.received_at < cutoff(coalesce(as_of, default_as_of())) then
+                case when coalesce(p.received_amount_inr,0) >= p.invoice_amount_inr then 'received' else 'part paid' end
+              when p.invoice_date > coalesce(as_of, default_as_of()) then 'not yet invoiced'
+              when p.due_date < coalesce(as_of, default_as_of()) then 'overdue'
+              else 'due' end,
+         p.note
+  from payments p
+  join partner_opportunities po on po.opportunity_id = p.opportunity_id
+  left join brands b on b.brand_id = po.brand_id
+  left join opportunities_asof(greatest(coalesce(as_of, default_as_of()), default_as_of())) o on o.opportunity_id = p.opportunity_id
+  order by p.invoice_date, p.id
+$$;
+
+create or replace function update_payment(p_id bigint, p_patch jsonb) returns payments
+language plpgsql as $$
+declare r payments;
+begin
+  update payments set
+    invoice_amount_inr = case when p_patch ? 'invoice_amount_inr' then (p_patch->>'invoice_amount_inr')::numeric else invoice_amount_inr end,
+    due_date = case when p_patch ? 'due_date' then (p_patch->>'due_date')::date else due_date end,
+    received_amount_inr = case when p_patch ? 'received_amount_inr' then nullif(p_patch->>'received_amount_inr','')::numeric else received_amount_inr end,
+    received_at = case when p_patch ? 'received_at' then nullif(p_patch->>'received_at','')::timestamptz else received_at end,
+    note = case when p_patch ? 'note' then p_patch->>'note' else note end
+  where id = p_id returning * into r;
+  if r.id is null then raise exception 'Unknown payment %', p_id; end if;
+  return r;
+end $$;
+
+-- ---------- task edits ----------
+create or replace function update_task(p_id bigint, p_patch jsonb) returns tasks
+language plpgsql as $$
+declare r tasks; v_name text;
+begin
+  if p_patch ? 'owner_id' and nullif(p_patch->>'owner_id','') is not null then
+    select owner_name into v_name from list_owners() where owner_id = p_patch->>'owner_id';
+    if v_name is null then raise exception 'Unknown owner %', p_patch->>'owner_id'; end if;
+  end if;
+  update tasks set
+    title = case when p_patch ? 'title' then p_patch->>'title' else title end,
+    description = case when p_patch ? 'description' then p_patch->>'description' else description end,
+    owner_id = case when p_patch ? 'owner_id' then nullif(p_patch->>'owner_id','') else owner_id end,
+    owner_name = case when p_patch ? 'owner_id' then v_name else owner_name end,
+    due_date = case when p_patch ? 'due_date' then nullif(p_patch->>'due_date','')::date else due_date end,
+    status = case when p_patch ? 'status' then p_patch->>'status' else status end
+  where id = p_id returning * into r;
+  if r.id is null then raise exception 'Unknown task %', p_id; end if;
+  return r;
+end $$;
