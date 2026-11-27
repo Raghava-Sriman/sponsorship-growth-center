@@ -197,7 +197,8 @@ Cash counts as "before the event" only if received by 12 Apr 2025, 10:00 IST. Th
 | Cross-checks against `sponsor_analysis.py` and `sponsor_model_v3.py`: funnel, idle, warm, every campaign row, every plan line and sensitivity | **5 / 5 pass** |
 | `npm run test:remote`: live Supabase, including anon read-only | **9 / 9 pass** |
 | `npm run check:bundle` | **PASS**: no secret in 43 client files |
-| Chatbot test bank: 28 cases with scripted expected values | See `tests/results/chat-bank.md` (summary below) |
+| Chatbot test bank: 28 cases with scripted expected values | **28 / 28** after fixes; first single run 22 / 28 (details below) |
+| `npm run demo` at 15 Mar 2025 against the live site | **All steps pass** |
 
 Chatbot test bank cases:
 1–4. The demo conversation at 15 Mar: 17 vs 28 with 11 idle warm brands; follow-up owners; a 11-task draft that writes nothing; cash in hand (simulated).
@@ -219,7 +220,11 @@ Chatbot test bank cases:
 27. The final result in review mode.
 28. Evidence tags.
 
-CHAT_BANK_SUMMARY
+**Results (live site, Gemini free tier):**
+- **Single full run:** 22 of 28 passed. Four cases timed out after every model's daily quota was spent, and two exposed real bugs: "and by value?" read as the day's change, and review mode missed the never-closed figure. See `tests/results/chat-bank.single-run.md`.
+- **After fixing those two bugs and rerunning the failed cases:** **28 of 28 pass**. See `tests/results/chat-bank.md`.
+- **Answers came mostly from** `gemini-flash-lite-latest` and `gemini-3.1-flash-lite`, because the free daily quota of the larger Flash models was used up during testing.
+- **Demo workflow (`npm run demo`):** all steps pass on the live site.
 
 ## Demo script (15 Mar 2025, the default date)
 1. Open the app (15 Mar 2025). Point at: 17 of 28, pace 89% (ok), the forecast, and the slide-3 flags. 7-day rule = change.

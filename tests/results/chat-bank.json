@@ -1,10 +1,10 @@
 {
   "summary": {
     "base": "https://sponsorship-growth-center.vercel.app",
-    "run_at": "2026-11-27T19:19:13.447Z",
+    "run_at": "2026-11-27T19:22:02.093Z",
     "total": 28,
-    "passed": 27,
-    "failed": 1,
+    "passed": 28,
+    "failed": 0,
     "skipped": 0
   },
   "cases": [
@@ -101,10 +101,9 @@
       ],
       "model": "gemini-flash-lite-latest",
       "tools": [
-        "get_cash_position",
-        "describe_schema"
+        "get_cash_position"
       ],
-      "reply": "The data can't answer this because bank receipts and actual cash collections do not exist in the source dataset. \n\nHowever, looking at SIMULATED [S] payment data and confirmed values as of 15 Mar 2025 [D]:\n* **Confirmed Signed Cash**: ₹13,25,000 [D] (plus ₹1,80,000 [D] in-kind).\n* **SIMULATED [S] Cash Received**: ₹3,15,000 [S] received so far, out of ₹12,45,000 [S] invoiced and due before the event.\n\nMore certain with: actual bank statements and verified payment receipts."
+      "reply": "As-of date 2025-03-15 [D], under the revised plan [A]:\n- Received before the event (SIMULATED): ₹3,15,000 (₹3.1L) [S] (4 paid invoices [S]) out of signed cash of ₹13,25,000 (₹13.3L) [D].\n- Invoiced (SIMULATED): ₹12,45,000 (₹12.4L) [S] across 13 invoices [S].\n- Invoiced unpaid (SIMULATED): ₹9,30,000 (₹9.3L) [S].\n- Overdue unpaid (SIMULATED): ₹0 (₹0.0L) [S].\n- Signed in-kind (never counts as cash): ₹1,80,000 (₹1.8L) [D].\n\nMore certain with: actual bank receipts and payment clearance logs."
     },
     {
       "id": 5,
@@ -159,11 +158,11 @@
           "pass": true
         }
       ],
-      "model": "gemini-3.1-flash-lite",
+      "model": "gemini-flash-lite-latest",
       "tools": [
         "get_deal_stats"
       ],
-      "reply": "As of 2025-04-20, the average confirmed deal size in the Food and beverage industry was ₹91,667 [D].\n\n*   Total confirmed deals: 6 [D]\n*   Total confirmed value: ₹5,50,000 [D]\n*   Cash value: ₹3,90,000 [S]\n*   In-kind value: ₹1,60,000 [D]\n*   Median deal size: ₹97,500 [D]\n\nMore certain with: actual bank receipts and signed contracts for each deal."
+      "reply": "As of 2025-04-20 [D], the average confirmed deal size in Food and beverage is ₹91,667 (₹0.9L) [D].\n\n* As-of date: 2025-04-20 [D]\n* Industry: Food and beverage [D]\n* Total confirmed deals: 6 [D]\n* Average confirmed deal size: ₹91,667 (₹0.9L) [D]\n* Median confirmed deal size: ₹97,500 (₹1.0L) [D]\n* Total deal value: ₹5,50,000 (₹5.5L) (Cash: ₹3,90,000 [D], In-kind: ₹1,60,000 [D])\n\nMore certain with: actual contract documentation and bank reconciliation records."
     },
     {
       "id": 8,
@@ -547,11 +546,11 @@
       "id": 27,
       "q": "How did we finish?",
       "asOf": "2025-04-20",
-      "status": "fail",
+      "status": "pass",
       "checks": [
         {
           "label": "24 of 28 and ₹14.4L never closed",
-          "pass": false
+          "pass": true
         },
         {
           "label": "no task draft",
@@ -560,10 +559,9 @@
       ],
       "model": "gemini-flash-lite-latest",
       "tools": [
-        "get_cash_position",
         "diagnose_partnership_gap"
       ],
-      "reply": "We finished CampusFest 2025 (as of 2025-04-20 [D], under the revised plan from 15 Mar [D]) with 24 [D] confirmed partnerships against a target of 28 [D].\n\n* **Partnerships & Value:** 24 [D] confirmed out of 28 [D] target (revised plan); total confirmed value of ₹22.4L [D] (₹20,000,00 [D] cash and ₹240,000 [D] in-kind).\n* **Open Pipeline:** 26 open opportunities [D] never closed, representing ₹14,400,00 [D] (`never_closed_pipeline_inr`) in open pipeline that never converted.\n* **Cash Position (Simulated):** ₹1,420,000 [S] received before the event, against a planned pre-fest collection of ₹1,400,000 [A] (101% [S] of collection plan).\n* **Qualified Brands:** 60 [D] qualified brands against a target of 55 [D].\n\nMore certain with: Actual bank statements and final signed contracts."
+      "reply": "CampusFest finished on 2025-04-20 [D] under the Sponsor revised plan [A] (target 28 partnerships [D]).\n\n* Confirmed partnerships: 24 [D] of 28 [D] target (gap of 4 [D]).\n* Confirmed value: ₹22,40,000 (₹22.4L) [D].\n* Open pipeline that never closed: ₹14,40,000 (₹14.4L) [D] across 26 [D] open opportunities.\n* Cash received before the event (simulated): ₹14,20,000 (₹14.2L) [S].\n\nMore certain with: Actual bank receipts and final audited accounts."
     },
     {
       "id": 28,

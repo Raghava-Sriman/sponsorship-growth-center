@@ -1,6 +1,6 @@
 # Chatbot test bank results
 
-Run 2026-11-27T19:19:13.447Z against https://sponsorship-growth-center.vercel.app: **27 passed, 1 failed, 0 skipped (quota)** of 28.
+Run 2026-11-27T19:22:02.093Z against https://sponsorship-growth-center.vercel.app: **28 passed, 0 failed, 0 skipped (quota)** of 28.
 
 | # | As of | Question | Result | Model | Checks |
 |---|---|---|---|---|---|
@@ -10,7 +10,7 @@ Run 2026-11-27T19:19:13.447Z against https://sponsorship-growth-center.vercel.ap
 | 4 | 2025-03-15 | How much of that is cash in hand? | pass | gemini-flash-lite-latest | ✔ flags simulated payments<br>✔ quotes received so far (₹3.2L) with [S] |
 | 5 | 2025-03-15 | Which sponsor has the biggest marketing budget? | pass | gemini-flash-lite-latest | ✔ says the data cannot answer<br>✔ no invented figure |
 | 6 | 2025-03-15 | What is Beardo's marketing budget? | pass | gemini-flash-lite-latest | ✔ says the data cannot answer |
-| 7 | 2025-04-20 | Average confirmed deal size in Food and beverage? | pass | gemini-3.1-flash-lite | ✔ answers ₹91,667<br>✔ used get_deal_stats |
+| 7 | 2025-04-20 | Average confirmed deal size in Food and beverage? | pass | gemini-flash-lite-latest | ✔ answers ₹91,667<br>✔ used get_deal_stats |
 | 8 | 2025-03-15 | How many partnerships were confirmed on 1 Mar 2025, and against what target? | pass | gemini-3.1-flash-lite | ✔ 10 of 20 on the launch plan |
 | 9 | 2025-03-15 | Where did we stand on partnerships on 15 Mar 2025? | pass | gemini-3.1-flash-lite | ✔ 17 of 28 on the revised plan |
 | 10 | 2025-03-15 | How many partnerships were confirmed on 19 Mar 2025? | pass | gemini-flash-lite-latest | ✔ 20 confirmed |
@@ -30,5 +30,5 @@ Run 2026-11-27T19:19:13.447Z against https://sponsorship-growth-center.vercel.ap
 | 24 | 2025-04-20 | Which campaign has the lowest cost per rupee raised? | pass | gemini-3.1-flash-lite | ✔ Partner Interest Form (SC04)<br>✔ labels costs as simulated |
 | 25 | 2025-04-12 | How is the 7-day rule doing? | pass | gemini-3.1-flash-lite | ✔ 42 of 60 within 7 days (or the 12 Apr cohort)<br>✔ median 10 days to proposal |
 | 26 | 2025-03-15 | Which owner owns the most brands? | pass | gemini-3.1-flash-lite | ✔ Kabir Shah, 126 of 180 |
-| 27 | 2025-04-20 | How did we finish? | fail | gemini-flash-lite-latest | ✖ 24 of 28 and ₹14.4L never closed<br>✔ no task draft |
+| 27 | 2025-04-20 | How did we finish? | pass | gemini-flash-lite-latest | ✔ 24 of 28 and ₹14.4L never closed<br>✔ no task draft |
 | 28 | 2025-03-15 | How much signed cash do we have and how much is received? | pass | gemini-3.1-flash-lite | ✔ separates data [D] and simulated [S]<br>✔ ends with "More certain with" |
