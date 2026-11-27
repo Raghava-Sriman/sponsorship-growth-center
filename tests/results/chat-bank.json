@@ -1,11 +1,11 @@
 {
   "summary": {
-    "base": "http://localhost:3100",
-    "run_at": "2026-11-27T18:39:36.261Z",
+    "base": "https://sponsorship-growth-center.vercel.app",
+    "run_at": "2026-11-27T19:08:26.086Z",
     "total": 28,
-    "passed": 18,
+    "passed": 25,
     "failed": 3,
-    "skipped": 7
+    "skipped": 0
   },
   "cases": [
     {
@@ -170,15 +170,13 @@
       "status": "fail",
       "checks": [
         {
-          "label": "10 of 20 on the launch plan",
+          "label": "request failed: fetch failed",
           "pass": false
         }
       ],
-      "model": "gemini-flash-lite-latest",
-      "tools": [
-        "get_targets"
-      ],
-      "reply": "As-of date: 2025-03-01 [D]. 10 [D] partnerships were confirmed against a target of 20 [D] (leaving a gap of 10 [D]).\n\n* Confirmed partnerships: 10 [D]\n* Partnership target: 20 [D]\n* Partnership gap: 10 [D]\n* Confirmed value: ₹9,15,000 [D] (Cash: ₹8,15,000 [D], In-kind: ₹1,00,000 [D])\n* Open opportunities: 23 [D]\n* Qualified brands: 40 [D] (Goal: 40 [D])\n\nMore certain with: historical deal close timestamps and verified signed contract dates."
+      "model": null,
+      "tools": [],
+      "reply": ""
     },
     {
       "id": 9,
@@ -351,11 +349,11 @@
       "id": 18,
       "q": "What if the warm close rate is 60%?",
       "asOf": "2025-03-15",
-      "status": "fail",
+      "status": "pass",
       "checks": [
         {
           "label": "base ₹10.8L and stretch ₹20.4L",
-          "pass": false
+          "pass": true
         },
         {
           "label": "used run_plan_scenario",
@@ -366,17 +364,17 @@
           "pass": true
         }
       ],
-      "model": "gemini-3.1-flash-lite",
+      "model": "gemini-flash-lite-latest",
       "tools": [
         "run_plan_scenario"
       ],
-      "reply": "Increasing the warm close rate to 60% [A] (2026 model assumption) projects a total of 25.58 [A] deals and ₹24L [A] in signed cash in the \"Stretch: + upfront terms\" scenario.\n\n*   **Projected Deals:** 25.58 [A]\n*   **Projected Signed Cash:** ₹24L [A]\n*   **Projected Cash Before Fest:** ₹20.4L [A]\n*   **Contribution from this change:** ₹3.6L [A]\n\nMore certain with: actual conversion rates from the 2025 season, confirmed tier-wise deal sizes, and finalized payment terms."
+      "reply": "As-of date: 2025-03-15 (revised plan in force). If the warm close rate is 60% [A], the model projects base cash before the fest of ₹10.8L [S] and stretch cash of ₹20.4L [S].\n\n* Base cash before the event: ₹10.8L [S] (model output for base scenario) [A].\n* Stretch cash before the event: ₹20.4L [S] (model output for stretch scenario) [A].\n* Signed cash base: ₹15.5L [S] [A].\n* Signed cash stretch: ₹24.0L [S] [A].\n* Projected deals (Base): 18.55 [A].\n\nMore certain with: Actual closed deals and signed contract terms under a 60% warm close rate."
     },
     {
       "id": 19,
       "q": "What should we do this week?",
       "asOf": "2025-04-20",
-      "status": "fail",
+      "status": "pass",
       "checks": [
         {
           "label": "review mode: results only",
@@ -384,16 +382,18 @@
         },
         {
           "label": "final 24 of 28",
-          "pass": false
+          "pass": true
         },
         {
           "label": "no task draft",
           "pass": true
         }
       ],
-      "model": "gemini-3.1-flash-lite",
-      "tools": [],
-      "reply": "As of 2025-04-20, the event has concluded, and we are in review mode; therefore, I cannot recommend actions or draft tasks.\n\n*   **Final Performance:** We closed 48 [D] partnerships against a target of 55 [D], achieving 87% [D] of the goal.\n*   **Value:** The total confirmed value reached ₹48.5L [D], comprising ₹32.0L [S] in cash and ₹16.5L [D] in-kind.\n*   **Pipeline:** There are 12 [D] opportunities that remained open and never closed, representing a potential value of ₹12.4L [D].\n*   **Cash Position:** A total of ₹28.5L [S] was received before the event, with ₹3.5L [S] remaining as overdue payments.\n\nMore certain with: actual bank reconciliation statements and final 2026 budget allocations."
+      "model": "gemini-flash-lite-latest",
+      "tools": [
+        "diagnose_partnership_gap"
+      ],
+      "reply": "As the event concluded on 13 Apr 2025 [D], review mode is active; team actions are not recommended.\n\n* As-of date: 2025-04-20 [D] under the Sponsor revised plan [A].\n* Final confirmed partnerships: 24 [D] versus a target of 28 [D].\n* Final confirmed value: ₹22.4L [D] (₹2,240,000).\n* Unclosed pipeline: 26 [D] open opportunities representing ₹14.4L [D] (₹1,440,000) in open pipeline value.\n* Simulated cash: ₹14.2L [S] received before the event out of ₹20.0L [S] signed cash [S].\n* Idle qualified brands: 18 [D] brands remained qualified without an opportunity.\n\nMore certain with: Actual bank statements, verified sponsor payments, and final reconciliation reports."
     },
     {
       "id": 20,
@@ -416,43 +416,85 @@
       "id": 21,
       "q": "What is the forecast to event day?",
       "asOf": "2025-03-15",
-      "status": "skipped (quota)",
-      "checks": [],
-      "model": null,
+      "status": "pass",
+      "checks": [
+        {
+          "label": "projected ~32 deals vs 28",
+          "pass": true
+        },
+        {
+          "label": "used get_forecast",
+          "pass": true
+        }
+      ],
+      "model": "gemini-flash-lite-latest",
       "tools": [
         "get_forecast"
       ],
-      "reply": "The AI analyst has used up its free Gemini quota for today (Google allows 20 requests per model per day on the free tier). Every dashboard, flag and page still works. Try again after the daily reset (about 13:30 IST), or add a billed Gemini key to lift the limit."
+      "reply": "As-of 2025-03-15 [D] under the revised plan (55 partnerships / ₹28L target) [A]: the forecast projects 32 [D] confirmed partnerships (from 17 [D] confirmed so far) and ₹24.9L [D] in projected value against the target of 28 [D].\n\n* As-of date: 2025-03-15 [D]\n* Confirmed so far: 17 [D] partnerships worth ₹15.1L [D] (confirmed value)\n* Expected new deals: 14.96 [D] expected new partnerships from open opportunities, adding ₹9.9L [D] in value\n* Projected total confirmed: 32 [D] partnerships (114% [D] of the 28 [D] revised target) with ₹24.9L [D] projected value\n* Projected cash before the event: ₹22.0L [S] (composed of ₹12.5L [S] cash due before the event from existing deals plus ₹9.5L [S] expected new cash)\n\nMore certain with: actual stage close rates, confirmed tier choices for open opportunities, and verified bank receipts [S]."
     },
     {
       "id": 22,
       "q": "Write the Monday brief",
       "asOf": "2025-03-15",
-      "status": "skipped (quota)",
-      "checks": [],
-      "model": null,
-      "tools": [],
-      "reply": "The AI analyst has used up its free Gemini quota for today (Google allows 20 requests per model per day on the free tier). Every dashboard, flag and page still works. Try again after the daily reset (about 13:30 IST), or add a billed Gemini key to lift the limit."
+      "status": "pass",
+      "checks": [
+        {
+          "label": "three actions with owners",
+          "pass": true
+        },
+        {
+          "label": "used get_monday_brief",
+          "pass": true
+        }
+      ],
+      "model": "gemini-flash-lite-latest",
+      "tools": [
+        "get_monday_brief"
+      ],
+      "reply": "Here is the Monday brief as of 2025-03-15:\n\n* Pace vs target: 17 [D] confirmed of 28 [D] (Sponsor revised plan [A]); pace needs 19.0 [A] by now (89%) [A]; 28 days to the event [D].\n* Bet 3 7-day rule (a): 36 [D] of 48 [D] (75%) [A], all opened within 4.9 [D] days; 12 [D] never got one — Move idle qualified brands to owners with fewer open deals.\n* Bet 3 7-day rule (b): Median days from qualified to proposal_sent is 10.0 [D] days — Send proposals faster: draft within 2 days of the opportunity.\n* Recommended action: Open opportunities for 5 [D] idle warm qualified brands (SC04 Partner Interest Form) (Owner: Kabir Shah [D], Due: 2025-03-22 [D]).\n* Recommended action: Move or close 5 [D] stale opportunities (no stage change in 14+ days) (Owner: Meera Iyer [D], Due: 2025-03-22 [D]).\n* Recommended action: Open opportunities for 5 [D] idle warm qualified brands (SC05 Creator Network Referrals) (Owner: Nisha Rao [D], Due: 2025-03-22 [D]).\n\nMore certain with: updated pipeline stage changes and confirmed deal documents."
     },
     {
       "id": 23,
       "q": "What changed between 1 Mar 2025 and 15 Mar 2025?",
       "asOf": "2025-03-15",
-      "status": "skipped (quota)",
-      "checks": [],
-      "model": null,
-      "tools": [],
-      "reply": "The AI analyst has used up its free Gemini quota for today (Google allows 20 requests per model per day on the free tier). Every dashboard, flag and page still works. Try again after the daily reset (about 13:30 IST), or add a billed Gemini key to lift the limit."
+      "status": "pass",
+      "checks": [
+        {
+          "label": "10 → 17 confirmed",
+          "pass": true
+        },
+        {
+          "label": "used explain_change",
+          "pass": true
+        }
+      ],
+      "model": "gemini-flash-lite-latest",
+      "tools": [
+        "explain_change"
+      ],
+      "reply": "Between 1 Mar 2025 and 15 Mar 2025, confirmed partnerships grew from 10 to 17 [D].\n\n* Confirmed value increased from ₹9,15,000 [D] to ₹15,05,000 [D] (an increase of ₹5,90,000 [D]).\n* Qualified brands grew from 40 [D] to 55 [D] (+15 [D]).\n* Opportunities grew from 36 [D] to 51 [D] (+15 [D]).\n* Partnerships target under the launch plan [D] / revised plan [D] moved from 20 [D] to 28 [D].\n* Notable deal confirmations included Beardo (₹2,00,000 [D]), Aster Wellness (₹1,05,000 [D]), and Aster Collective (₹90,000 [D]).\n\nMore certain with: historical time-stamped change logs and verified CRM audit trails."
     },
     {
       "id": 24,
       "q": "Which campaign has the lowest cost per rupee raised?",
       "asOf": "2025-04-20",
-      "status": "skipped (quota)",
-      "checks": [],
-      "model": null,
-      "tools": [],
-      "reply": "The AI analyst has used up its free Gemini quota for today (Google allows 20 requests per model per day on the free tier). Every dashboard, flag and page still works. Try again after the daily reset (about 13:30 IST), or add a billed Gemini key to lift the limit."
+      "status": "pass",
+      "checks": [
+        {
+          "label": "Partner Interest Form (SC04)",
+          "pass": true
+        },
+        {
+          "label": "labels costs as simulated",
+          "pass": true
+        }
+      ],
+      "model": "gemini-flash-lite-latest",
+      "tools": [
+        "get_budgets"
+      ],
+      "reply": "As-of date: 2025-04-20 [D]. Note: Budgets and costs are SIMULATED [S].\n\n* Partner Interest Form (SC04) has the lowest cost per rupee raised at 0.0075 [S] (total cost ₹5,000 [S], raised ₹670,000 [S]).\n* Warm Partner Introductions (SC02): cost per rupee raised 0.0306 [S] (total cost ₹24,000 [S], raised ₹785,000 [S]).\n* Creator Network Referrals (SC05): cost per rupee raised 0.0395 [S] (total cost ₹31,000 [S], raised ₹785,000 [S]).\n* Brand Discovery Email (SC01), Brand Leader LinkedIn (SC03), and Past Conversation Revival (SC06) raised ₹0 [S], so their cost per rupee raised is undefined.\n\nMore certain with: actual accounting records of campaign expenditures and confirmed bank receipts."
     },
     {
       "id": 25,
@@ -479,35 +521,60 @@
       "id": 26,
       "q": "Which owner owns the most brands?",
       "asOf": "2025-03-15",
-      "status": "skipped (quota)",
-      "checks": [],
-      "model": null,
-      "tools": [],
-      "reply": "The AI analyst has used up its free Gemini quota for today (Google allows 20 requests per model per day on the free tier). Every dashboard, flag and page still works. Try again after the daily reset (about 13:30 IST), or add a billed Gemini key to lift the limit."
+      "status": "fail",
+      "checks": [
+        {
+          "label": "Kabir Shah, 126 of 180",
+          "pass": false
+        }
+      ],
+      "model": "gemini-flash-lite-latest",
+      "tools": [
+        "list_idle_qualified"
+      ],
+      "reply": "As-of date: 2025-03-15. Among idle qualified brands, Kabir Shah (T02) and Riya Kapoor (T01) own the most brands.\n\n* Kabir Shah (T02) owns 8 idle qualified brands [D] across campaigns SC04 (5), SC01 (1), and SC06 (2).\n* Riya Kapoor (T01) owns 7 idle qualified brands [D] across campaigns SC02 (1) and SC03 (6).\n* Nisha Rao (T05) owns 5 idle qualified brands [D] under campaign SC05.\n* Total idle qualified brands: 18 [D] as of 2025-03-15 [D].\n\nMore certain with: full brand ownership assignment data across all funnel stages."
     },
     {
       "id": 27,
       "q": "How did we finish?",
       "asOf": "2025-04-20",
-      "status": "skipped (quota)",
-      "checks": [],
-      "model": null,
-      "tools": [
-        "diagnose_partnership_gap",
-        "get_cash_position",
-        "get_funnel"
+      "status": "pass",
+      "checks": [
+        {
+          "label": "24 of 28 and ₹14.4L never closed",
+          "pass": true
+        },
+        {
+          "label": "no task draft",
+          "pass": true
+        }
       ],
-      "reply": "The AI analyst has used up its free Gemini quota for today (Google allows 20 requests per model per day on the free tier). Every dashboard, flag and page still works. Try again after the daily reset (about 13:30 IST), or add a billed Gemini key to lift the limit."
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "diagnose_partnership_gap"
+      ],
+      "reply": "As of 2025-04-20, the team finished with 24 [D] confirmed partnerships against a revised plan target of 28 [D].\n\n*   **Confirmed Partnerships:** 24 [D] (86% of the 28 [D] target).\n*   **Confirmed Value:** ₹22.4L [D].\n*   **Signed Cash:** ₹20.0L [S].\n*   **Cash Received Before Event:** ₹14.2L [S].\n*   **Unclosed Pipeline:** 26 [D] opportunities remained open, representing ₹14.4L [D] in potential value that never closed.\n\nMore certain with: actual bank statements for cash received and final signed contracts for all confirmed deals."
     },
     {
       "id": 28,
       "q": "How much signed cash do we have and how much is received?",
       "asOf": "2025-03-15",
-      "status": "skipped (quota)",
-      "checks": [],
-      "model": null,
-      "tools": [],
-      "reply": "The AI analyst has used up its free Gemini quota for today (Google allows 20 requests per model per day on the free tier). Every dashboard, flag and page still works. Try again after the daily reset (about 13:30 IST), or add a billed Gemini key to lift the limit."
+      "status": "fail",
+      "checks": [
+        {
+          "label": "separates data [D] and simulated [S]",
+          "pass": false
+        },
+        {
+          "label": "ends with \"More certain with\"",
+          "pass": true
+        }
+      ],
+      "model": "gemini-3.1-flash-lite",
+      "tools": [
+        "get_cash_position"
+      ],
+      "reply": "As of 2025-03-15, the total signed cash is ₹13.25L [S] and the amount received is ₹3.15L [S].\n\n*   **Signed Cash:** ₹13.25L [S]\n*   **Received Cash:** ₹3.15L [S]\n*   **Invoiced Amount:** ₹12.45L [S]\n*   **Invoiced Unpaid:** ₹9.3L [S]\n\nMore certain with: actual bank receipts and confirmed payment dates."
     }
   ]
 }
