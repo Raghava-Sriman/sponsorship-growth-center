@@ -54,11 +54,20 @@ describe('Supabase: expected values as of 20 Apr 2025', () => {
     assert.equal(fb.deals, 6);
     assert.equal(Math.round(fb.avg_deal_inr), 91667);
   });
-  test('2026 plan (v3) 14.0 / 16.1 / 27.6; 0.60 close rate -> 10.8 / 20.4', async () => {
+  test('2026 plan (v4) 14.0 / 16.1 / 28.3; 60% -> 10.8 / 21.1; 818 h vs 1,200 h; ceiling ₹37.7L', async () => {
     const p = await rpc('plan_2026');
-    assert.deepEqual([1, 2, 6].map((s) => Number(p.find((r) => r.step === s).collected_lakh)), [14.0, 16.1, 27.6]);
+    assert.deepEqual([1, 2, 6].map((s) => Number(p.find((r) => r.step === s).collected_lakh)), [14.0, 16.1, 28.3]);
     const w = await rpc('plan_2026', { p_overrides: { close_rate_existing: 0.6 } });
-    assert.deepEqual([2, 6].map((s) => Number(w.find((r) => r.step === s).collected_lakh)), [10.8, 20.4]);
+    assert.deepEqual([2, 6].map((s) => Number(w.find((r) => r.step === s).collected_lakh)), [10.8, 21.1]);
+    const [cap] = await rpc('plan_capacity');
+    assert.deepEqual([Math.round(cap.plan_hours), cap.capacity_hours, cap.ceiling_cash_lakh], [818, 1200, 37.7]);
+  });
+  test('round 3 live: audience 2,050 / 2,775 / 2,800 vs 2,200; 30 red deadlines at 15 Mar; 24 renewals', async () => {
+    const [a] = await rpc('get_audience', { as_of: D });
+    assert.deepEqual([a.unique_visitors, a.visitor_days, a.registered, Number(a.visitor_goal)], [2050, 2775, 2800, 2200]);
+    const dl = await rpc('get_deadlines', { as_of: '2025-03-15' });
+    assert.equal(dl.filter((r) => r.red_t30).length, 30);
+    assert.equal((await rpc('get_renewals')).length, 24);
   });
   test('15 Mar default: 17 of 28, 55 of 55; payments ₹14.2L before the event; all data checks pass', async () => {
     const [t] = await rpc('get_targets', { as_of: '2025-03-15' });
