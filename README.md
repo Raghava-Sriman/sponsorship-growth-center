@@ -63,7 +63,9 @@ npm run reset                                                         # remove a
 ```
 
 ### Deploy
-`vercel link`, add the four env vars (`vercel env add <NAME> production`), then `vercel deploy --prod`.
+The Vercel project is connected to this GitHub repo: **every push to `main` deploys to production**, and other branches and pull requests get preview deployments.
+The four env vars (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`) are set in the Vercel project for Production.
+For a fresh setup: `vercel link`, `vercel env add <NAME> production` for each, then `vercel git connect` (or `vercel deploy --prod` for a one-off deploy).
 
 ---
 
