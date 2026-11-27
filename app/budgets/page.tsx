@@ -1,6 +1,6 @@
 import { rpc } from '@/lib/server/db';
 import { parseAsOf, inr, istDate } from '@/lib/format';
-import { Card, ErrorBox, Note, PageHeader, SimulatedBadge, TableWrap } from '@/components/ui';
+import { Card, ErrorBox, Note, PageHeader, SimulatedBadge, Sim, TableWrap } from '@/components/ui';
 import { BudgetEdit, CostRow, NewCost } from '@/components/insights';
 
 export const dynamic = 'force-dynamic';
@@ -30,7 +30,7 @@ export default async function Budgets({ searchParams }: { searchParams: Promise<
               <td className="font-medium">{r.scope_id} {r.name}</td>
               <td className="r"><BudgetEdit scope={r.scope} scopeId={r.scope_id} value={r.budget_inr} /></td>
               <td className="r">{inr(r.collateral_inr)}</td><td className="r">{inr(r.activation_inr)}</td><td className="r">{inr(r.stall_inr)}</td><td className="r">{inr(r.travel_inr)}</td>
-              <td className="r font-semibold">{inr(r.total_cost_inr)}</td>
+              <td className="r font-semibold">{inr(r.total_cost_inr)}{Number(r.total_cost_inr) > 0 && <Sim />}</td>
               <td className={`r ${Number(r.remaining_inr) < 0 ? 'font-semibold text-bad' : ''}`}>{r.remaining_inr !== null ? inr(r.remaining_inr) : '–'}</td>
               {showRaised && <><td className="r">{inr(r.raised_inr)}</td>
                 <td className="r font-semibold">{r.cost_per_rupee_raised !== null ? `₹${Number(r.cost_per_rupee_raised).toFixed(3)}` : 'nothing raised'}</td></>}

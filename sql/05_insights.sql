@@ -659,3 +659,61 @@ language sql stable as $$
   from get_owner_workload(as_of) w
   order by w.open_opportunities desc, w.owner_name
 $$;
+
+-- ---------- copilot: context for draft_outreach ----------
+-- Everything the analyst needs to draft an email and proposal outline for one brand (matched by id or name).
+-- Suggested tier [A]: Gold if the brand's 2025 deal (or, without one, its industry's median confirmed deal) is >= ₹1,50,000
+-- or it had an activation; Silver if >= ₹1,00,000; else Bronze. Prices [A]: Bronze ₹50,000, Silver ₹1,00,000, Gold ₹1,50,000.
+create or replace function get_outreach_context(p_brand text, as_of date)
+returns table (brand_id text, brand_name text, industry text, owner_id text, owner_name text, contact_name text, contact_title text,
+               qualification_status text, last_interaction_at timestamptz, last_interaction_type text, last_interaction_outcome text,
+               last_interaction_summary text, deal_2025_stage text, deal_2025_value_inr numeric, deal_2025_support_type text,
+               activation_linked boolean, renewal_status text, industry_median_deal_inr numeric, suggested_tier text,
+               tier_price_inr numeric, tier_basis text)
+language sql stable as $$
+  with b as (
+    select * from brands x
+    where x.brand_id = p_brand or x.brand_name ilike '%' || p_brand || '%'
+    order by (x.brand_id = p_brand) desc, (lower(x.brand_name) = lower(p_brand)) desc, length(x.brand_name)
+    limit 1
+  ),
+  o as (
+    select x.* from opportunities_asof(as_of) x, b where x.brand_id = b.brand_id
+    order by (x.stage = 'partner_confirmed') desc, x.created_at desc limit 1
+  ),
+  med as (
+    select percentile_cont(0.5) within group (order by x.confirmed_value_inr) m
+    from opportunities_asof(data_end_date()) x, b where x.stage = 'partner_confirmed' and x.industry = b.industry
+  ),
+  li as (
+    select i.* from interactions_asof(as_of) i, b where i.brand_id = b.brand_id order by i.occurred_at desc limit 1
+  ),
+  ct as (
+    select c.* from sponsor_contacts c, b where c.brand_id = b.brand_id
+    order by (c.contact_id = (select primary_contact_id from partner_opportunities p where p.opportunity_id = (select opportunity_id from o))) desc nulls last,
+             c.created_at limit 1
+  ),
+  v as (
+    select b.*, (select case when stage = 'partner_confirmed' then confirmed_value_inr else proposed_value_inr end from o) dv,
+           exists (select 1 from sponsor_activations a where a.brand_id = b.brand_id) act,
+           (select round(m) from med) mv
+    from b
+  ),
+  t as (
+    select v.*, coalesce(v.dv, v.mv, 0) basis_v,
+           case when v.act or coalesce(v.dv, v.mv, 0) >= 150000 then 'Gold'
+                when coalesce(v.dv, v.mv, 0) >= 100000 then 'Silver' else 'Bronze' end tier
+    from v
+  )
+  select t.brand_id, t.brand_name, t.industry, t.owner_id, t.owner_name, (select contact_name from ct), (select job_title from ct),
+         (select q.qualification_status from qualification_asof(as_of) q where q.brand_id = t.brand_id),
+         (select occurred_at from li), (select event_type from li), (select outcome from li), (select summary from li),
+         (select stage from o), t.dv, (select support_type from o), t.act,
+         coalesce((select r.status from renewals r where r.brand_id = t.brand_id), 'not a 2025 sponsor'), t.mv, t.tier,
+         case t.tier when 'Gold' then 150000 when 'Silver' then 100000 else 50000 end,
+         case when t.act then 'had an activation in 2025'
+              when t.dv is not null then '2025 deal value ' || t.dv
+              when t.mv is not null then 'median confirmed deal in ' || t.industry || ' = ' || t.mv
+              else 'no deal history; entry tier' end
+  from t
+$$;

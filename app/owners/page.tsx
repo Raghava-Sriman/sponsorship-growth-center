@@ -2,6 +2,7 @@ import { rpc } from '@/lib/server/db';
 import { parseAsOf, lakh, istDate } from '@/lib/format';
 import { Card, ErrorBox, Note, PageHeader, TableWrap } from '@/components/ui';
 import { CampaignRow, NewCampaign } from '@/components/admin';
+import { TeamTable } from '@/components/team';
 
 export const dynamic = 'force-dynamic';
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -13,14 +14,16 @@ export default async function Owners({ searchParams }: { searchParams: Promise<R
     const [workload, campaigns, owners] = await Promise.all([
       rpc<R>('get_owner_workload', { as_of: asOf }), rpc<R>('list_campaigns'), rpc<R>('list_owners'),
     ]);
-    d = { workload, campaigns, owners };
+    d = { workload, campaigns, owners, team: await rpc<R>('get_team', { as_of: asOf }) };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
-  const { workload, campaigns, owners } = d;
+  const { workload, campaigns, owners, team } = d;
   return (
     <div className="space-y-5">
-      <PageHeader title="Owners & campaigns" subtitle={<>Workload per owner as of {istDate(asOf)}. Owners come from the data (brands, campaigns, opportunity history).</>} />
+      <PageHeader title="Team" subtitle={<>Workload per owner as of {istDate(asOf)}, and sponsor campaign management. Owners come from the data (brands, campaigns, opportunity history).</>} />
+
+      <TeamTable rows={team} asOf={asOf} />
 
       <Card title="Owner workload" subtitle="Brands owned, open opportunities, open and overdue tasks (overdue = due before the as-of date).">
         <TableWrap>

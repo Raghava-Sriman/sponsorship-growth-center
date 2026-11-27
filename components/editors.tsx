@@ -1,4 +1,5 @@
 'use client';
+import { Sim } from '@/components/ui';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { act } from '@/lib/client';
@@ -46,7 +47,7 @@ export function PaymentRow({ p }: { p: Payment }) {
       <td className="r">{inr(p.invoice_amount_inr)}</td>
       <td>{istDate(p.invoice_date)}</td>
       <td>{edit ? <input type="date" value={f.due_date} onChange={(e) => setF({ ...f, due_date: e.target.value })} /> : istDate(p.due_date)}</td>
-      <td className="r">{edit ? <input className="w-28" inputMode="numeric" value={f.received_amount_inr} onChange={(e) => setF({ ...f, received_amount_inr: e.target.value })} /> : inr(p.received_amount_inr)}</td>
+      <td className="r">{edit ? <input className="w-28" inputMode="numeric" value={f.received_amount_inr} onChange={(e) => setF({ ...f, received_amount_inr: e.target.value })} /> : <>{inr(p.received_amount_inr)}{p.received_amount_inr !== null && <Sim />}</>}</td>
       <td>{edit ? <input type="date" value={f.received_on} onChange={(e) => setF({ ...f, received_on: e.target.value })} /> : istDate(p.received_at)}</td>
       <td><span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${STATUS_CLS[p.status] ?? ''}`}>{p.status}</span></td>
       <td className="max-w-[18rem] text-xs text-muted">{edit ? <input className="w-full" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /> : p.note}</td>

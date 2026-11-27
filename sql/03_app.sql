@@ -749,6 +749,8 @@ create trigger log_initiatives after update on initiatives for each row execute 
 create trigger log_budgets after insert or update on budgets for each row execute function log_edit('scope_id');
 create trigger log_costs after insert or update or delete on costs for each row execute function log_edit('id');
 create trigger log_campaigns after insert or update on sponsor_campaigns for each row execute function log_edit('sponsor_campaign_id');
+create trigger log_renewals after update on renewals for each row execute function log_edit('brand_id');
+create trigger log_deliverables after update on deliverables for each row execute function log_edit('id');
 create trigger log_opp_history after insert on opportunity_history for each row execute function log_edit('history_id');
 create trigger log_qualification after insert on brand_qualification for each row execute function log_edit('history_id');
 
@@ -783,6 +785,7 @@ language sql stable as $$ select * from import_log order by table_name $$;
 create or replace function clear_all_data() returns void language plpgsql as $$
 begin
   perform skip_edit_log();
+  delete from deliverables where true; delete from renewals where true;
   delete from tasks where true; delete from payments where true; delete from costs where true; delete from budgets where true;
   delete from initiatives where true; delete from sponsor_activations where true; delete from opportunity_history where true;
   delete from partner_opportunities where true; delete from brand_qualification where true; delete from sponsor_interactions where true;
@@ -790,6 +793,94 @@ begin
   delete from brands where true; delete from targets where true; delete from event where true;
   delete from field_guide where true; delete from read_me where true;
   perform set_config('sgc.skip_log', 'off', true);
+end $$;
+
+-- ---------- renewals and deliverables (post-launch) ----------
+-- Renewal list = brands whose opportunity stands confirmed at the end of the 2025 data (the 2025 sponsors).
+create or replace function seed_renewals() returns void language plpgsql as $$
+begin
+  perform skip_edit_log();
+  delete from renewals where true;
+  insert into renewals (brand_id, status, owner_id, owner_name, note)
+  select distinct on (o.brand_id) o.brand_id, 'not contacted', o.owner_id, o.owner_name, null
+  from opportunities_asof(data_end_date()) o where o.stage = 'partner_confirmed'
+  order by o.brand_id, o.confirmed_value_inr desc;
+  perform set_config('sgc.skip_log', 'off', true);
+end $$;
+
+create or replace function get_renewals()
+returns table (brand_id text, brand_name text, industry text, support_type text, value_2025_inr numeric, activation_linked boolean,
+               opportunity_id text, owner_id text, owner_name text, status text, note text, last_interaction_at timestamptz, updated_at timestamptz)
+language sql stable as $$
+  select r.brand_id, b.brand_name, b.industry, o.support_type, o.confirmed_value_inr,
+         exists (select 1 from sponsor_activations a where a.brand_id = r.brand_id),
+         o.opportunity_id, r.owner_id, r.owner_name, r.status, r.note,
+         (select max(i.occurred_at) from sponsor_interactions i where i.brand_id = r.brand_id), r.updated_at
+  from renewals r join brands b on b.brand_id = r.brand_id
+  left join lateral (select * from opportunities_asof(data_end_date()) x where x.brand_id = r.brand_id and x.stage = 'partner_confirmed'
+                     order by x.confirmed_value_inr desc limit 1) o on true
+  order by o.confirmed_value_inr desc nulls last, b.brand_name
+$$;
+
+create or replace function update_renewal(p_brand_id text, p_patch jsonb) returns renewals
+language plpgsql as $$
+declare r renewals;
+begin
+  update renewals set status = coalesce(p_patch->>'status', status),
+    note = case when p_patch ? 'note' then nullif(p_patch->>'note', '') else note end, updated_at = now()
+  where brand_id = p_brand_id returning * into r;
+  if r.brand_id is null then raise exception 'Brand % is not on the renewal list', p_brand_id; end if;
+  return r;
+end $$;
+
+-- Deliverables (SIMULATED): logo and social posts for every confirmed sponsor, plus an at-event stall for cash deals.
+-- Status is deterministic: every 5th item has no proof yet ('delivered'), every 7th is still 'pending'; the rest have proof logged.
+create or replace function seed_deliverables() returns int language plpgsql as $$
+declare n int;
+begin
+  perform skip_edit_log();
+  delete from deliverables where true;
+  insert into deliverables (opportunity_id, brand_id, item, due_date, status, proof_note, simulated)
+  select x.opportunity_id, x.brand_id, x.item, x.due,
+         case when x.rn % 7 = 0 then 'pending' when x.rn % 5 = 0 then 'delivered' else 'proof logged' end,
+         case when x.rn % 7 = 0 or x.rn % 5 = 0 then null else 'Simulated: ' || x.proof end, true
+  from (
+    select y.*, row_number() over (order by y.opportunity_id, y.due) rn from (
+      select o.opportunity_id, o.brand_id, 'Logo on banners and website' item, date '2025-04-05' due, 'banner photo and site screenshot' proof
+      from opportunities_asof(data_end_date()) o where o.stage = 'partner_confirmed'
+      union all
+      select o.opportunity_id, o.brand_id, 'Two social media posts', date '2025-04-10', 'post links'
+      from opportunities_asof(data_end_date()) o where o.stage = 'partner_confirmed'
+      union all
+      select o.opportunity_id, o.brand_id, 'Stall or activation at the event', date '2025-04-12', 'stall photo and footfall count'
+      from opportunities_asof(data_end_date()) o where o.stage = 'partner_confirmed' and o.support_type = 'cash'
+    ) y
+  ) x;
+  get diagnostics n = row_count;
+  perform set_config('sgc.skip_log', 'off', true);
+  return n;
+end $$;
+
+create or replace function list_deliverables(as_of date)
+returns table (id bigint, opportunity_id text, brand_id text, brand_name text, item text, due_date date, status text, shown_status text,
+               proof_note text, simulated boolean, owner_name text)
+language sql stable as $$
+  select d.id, d.opportunity_id, d.brand_id, b.brand_name, d.item, d.due_date, d.status,
+         case when d.due_date > as_of and d.status <> 'proof logged' then 'upcoming' else d.status end,
+         d.proof_note, d.simulated, r.owner_name
+  from deliverables d join brands b on b.brand_id = d.brand_id left join renewals r on r.brand_id = d.brand_id
+  order by d.due_date, b.brand_name, d.item
+$$;
+
+create or replace function update_deliverable(p_id bigint, p_patch jsonb) returns deliverables
+language plpgsql as $$
+declare r deliverables;
+begin
+  update deliverables set status = coalesce(p_patch->>'status', status),
+    proof_note = case when p_patch ? 'proof_note' then nullif(p_patch->>'proof_note', '') else proof_note end, simulated = false
+  where id = p_id returning * into r;
+  if r.id is null then raise exception 'Unknown deliverable %', p_id; end if;
+  return r;
 end $$;
 
 -- After the source tables are loaded: seed every app table.
@@ -801,6 +892,8 @@ begin
   perform seed_flag_thresholds();
   perform seed_initiatives();
   perform seed_budgets_costs();
+  perform seed_renewals();
+  perform seed_deliverables();
   perform snapshot_campaigns();
   n := seed_payments();
   return n;

@@ -16,6 +16,7 @@ begin
 end $$;
 
 drop table if exists att_checkins, att_registrations, att_people, att_targets cascade;
+drop table if exists renewals, deliverables cascade;
 drop table if exists edit_log, import_log, costs, budgets, tasks, considered_bets, initiatives, payments, assumptions, settings, flag_thresholds, sponsor_campaigns_original cascade;
 drop table if exists sponsor_activations, opportunity_history, partner_opportunities, brand_qualification,
   sponsor_interactions, sponsor_campaigns, sponsor_contacts, brands, targets, event, field_guide, read_me cascade;
@@ -204,4 +205,20 @@ create table att_registrations (
 create table att_checkins (
   person_name text, campaign_name text, owner_name text, occurred_at timestamptz, result text, verification text, source text,
   event_id text primary key, person_id text, registration_id text, campaign_id text, owner_id text
+);
+
+-- ---------- post-launch (app data) ----------
+-- Renewal list: one row per 2025 confirmed sponsor, with its 2026 status (editable; starts 'not contacted').
+create table renewals (
+  brand_id text primary key references brands(brand_id),
+  status text not null default 'not contacted' check (status in ('not contacted','contacted','in talks','renewed','declined')),
+  owner_id text, owner_name text, note text, updated_at timestamptz not null default now()
+);
+-- Deliverables proof log (SIMULATED): what each confirmed sponsor was promised and whether proof was logged.
+create table deliverables (
+  id bigint generated always as identity primary key,
+  opportunity_id text not null references partner_opportunities(opportunity_id), brand_id text,
+  item text not null, due_date date not null,
+  status text not null default 'pending' check (status in ('pending','delivered','proof logged')),
+  proof_note text, simulated boolean not null default true
 );

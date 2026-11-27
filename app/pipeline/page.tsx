@@ -3,6 +3,7 @@ import { parseAsOf, inr, lakh, pct, istDate, label } from '@/lib/format';
 import { addDays } from '@/lib/dates';
 import { Card, ErrorBox, KindPill, Note, PageHeader, Pill, TableWrap } from '@/components/ui';
 import { QualificationChanger, StageChanger, TaskDraftButton } from '@/components/pipeline';
+import { getRole } from '@/lib/server/role';
 
 export const dynamic = 'force-dynamic';
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -13,6 +14,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const asOf = parseAsOf(sp.asof);
   const show = sp.show === 'all' ? 'all' : 'open';
+  const { ownerId } = await getRole();
   let d;
   try {
     const [opps, idle, stale, workload, projection] = await Promise.all([
@@ -26,7 +28,9 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
   } catch (e) {
     return <ErrorBox error={e} />;
   }
-  const { opps, idle, stale, workload, projection } = d;
+  const mine = <T extends R>(xs: T[]) => (ownerId ? xs.filter((x) => x.owner_id === ownerId) : xs);
+  const { projection } = d;
+  const opps = mine(d.opps), idle = mine(d.idle), stale = mine(d.stale), workload = mine(d.workload);
   const rows = opps
     .filter((o) => show === 'all' || o.is_open)
     .sort((a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage) || b.days_since_change - a.days_since_change);

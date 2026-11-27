@@ -1,6 +1,6 @@
 import { rpc, rpcOne } from '@/lib/server/db';
 import { parseAsOf, inr, istDate, pct } from '@/lib/format';
-import { Card, ErrorBox, Note, PageHeader, SimulatedBadge, Stat, TableWrap } from '@/components/ui';
+import { Sim, Card, ErrorBox, Note, PageHeader, SimulatedBadge, Stat, TableWrap } from '@/components/ui';
 import { NumberEdit, PaymentRow } from '@/components/editors';
 
 export const dynamic = 'force-dynamic';
@@ -41,10 +41,10 @@ export default async function Payments({ searchParams }: { searchParams: Promise
       )}
       {c && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Invoiced" value={inr(c.invoiced_inr)} sub={`${c.invoices} invoices`} />
-          <Stat label="Received before event" value={inr(c.received_before_event_inr)} sub={`${c.paid_before_event_invoices} invoices · ${pct(c.collected_vs_plan)} of plan · due before event ${inr(c.due_before_event_inr)}`} />
-          <Stat label="Invoiced, unpaid" value={inr(c.invoiced_unpaid_inr)} tone="warn" />
-          <Stat label="Overdue" value={inr(c.overdue_unpaid_inr)} tone="bad" />
+          <Stat label="Invoiced" value={<>{inr(c.invoiced_inr)}<Sim /></>} sub={`${c.invoices} invoices`} />
+          <Stat label="Received before event" value={<>{inr(c.received_before_event_inr)}<Sim /></>} sub={`${c.paid_before_event_invoices} invoices · ${pct(c.collected_vs_plan)} of plan · due before event ${inr(c.due_before_event_inr)}`} />
+          <Stat label="Invoiced, unpaid" value={<>{inr(c.invoiced_unpaid_inr)}<Sim /></>} tone="warn" />
+          <Stat label="Overdue" value={<>{inr(c.overdue_unpaid_inr)}<Sim /></>} tone="bad" />
         </div>
       )}
       <Card title={`Invoices (${payments.length})`} right={<SimulatedBadge />}>

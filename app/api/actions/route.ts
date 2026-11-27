@@ -54,6 +54,16 @@ const ACTIONS: Record<string, (a: Args) => { fn: RpcName; args: Args }> = {
   },
   delete_cost: (a) => ({ fn: 'delete_cost', args: { p_id: num(a.id) } }),
   upsert_campaign: (a) => ({ fn: 'upsert_campaign', args: { p: a.campaign ?? {} } }),
+  update_renewal: (a) => {
+    const patch = (a.patch ?? {}) as Args;
+    if (patch.status !== undefined && !['not contacted', 'contacted', 'in talks', 'renewed', 'declined'].includes(String(patch.status))) throw new Error('Invalid renewal status');
+    return { fn: 'update_renewal', args: { p_brand_id: str(a.brand_id), p_patch: patch } };
+  },
+  update_deliverable: (a) => {
+    const patch = (a.patch ?? {}) as Args;
+    if (patch.status !== undefined && !['pending', 'delivered', 'proof logged'].includes(String(patch.status))) throw new Error('Invalid deliverable status');
+    return { fn: 'update_deliverable', args: { p_id: num(a.id), p_patch: patch } };
+  },
   reset_demo: (a) => {
     if (a.confirm !== 'RESET') throw new Error('Reset needs confirmation');
     return { fn: 'reset_demo_data', args: {} };

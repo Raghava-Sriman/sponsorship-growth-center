@@ -449,6 +449,49 @@ describe('group E: deadlines and team view', () => {
   });
 });
 
+describe('group E: post-launch (renewals, deliverables)', () => {
+  test('renewal list: every 2025 confirmed sponsor, starting "not contacted"; edits are logged', async () => {
+    const r = await all('select * from get_renewals()');
+    const confirmedBrands = await one(`select count(distinct brand_id) n from opportunities_asof('2025-04-20') where stage = 'partner_confirmed'`);
+    assert.equal(r.length, num(confirmedBrands.n));
+    assert.ok(r.every((x) => x.status === 'not contacted' && x.owner_name));
+    await db.query('begin');
+    try {
+      await db.query(`select update_renewal($1, '{"status":"in talks","note":"wants Gold"}'::jsonb)`, [r[0].brand_id]);
+      assert.equal((await one(`select status from renewals where brand_id = $1`, [r[0].brand_id])).status, 'in talks');
+      assert.equal((await one(`select entity from edit_log order by id desc limit 1`)).entity, 'renewals');
+    } finally {
+      await db.query('rollback');
+    }
+  });
+  test('deliverables proof log is simulated; items not yet due show as upcoming', async () => {
+    const d = await all(`select * from list_deliverables('2025-03-15')`);
+    assert.ok(d.length > 0 && d.every((x) => x.simulated));
+    assert.ok(d.filter((x) => x.status !== 'proof logged').every((x) => x.shown_status === 'upcoming'));
+    const after = await all(`select * from list_deliverables('2025-04-20')`);
+    assert.ok(after.some((x) => x.shown_status === 'pending'));
+  });
+});
+
+describe('group E: copilot outreach context', () => {
+  test('draft_outreach context: segment, contact, last interaction, 2025 deal, renewal status, suggested tier [A]', async () => {
+    const c = await one(`select * from get_outreach_context('Cedar Learning', '2025-03-15')`);
+    assert.equal(c.brand_name, 'Cedar Learning');
+    assert.ok(c.industry && c.contact_name && c.last_interaction_at && c.owner_name);
+    assert.ok(['Bronze', 'Silver', 'Gold'].includes(c.suggested_tier));
+    assert.equal(num(c.tier_price_inr), { Bronze: 50000, Silver: 100000, Gold: 150000 }[c.suggested_tier]);
+    assert.ok(c.renewal_status);
+    const none = await all(`select * from get_outreach_context('No Such Brand Zzz', '2025-03-15')`);
+    assert.equal(none.length, 0);
+  });
+  test('a 2025 sponsor shows its renewal status', async () => {
+    const r = await one('select brand_id, brand_name from get_renewals() limit 1');
+    const c = await one(`select * from get_outreach_context($1, '2025-04-20')`, [r.brand_name]);
+    assert.equal(c.renewal_status, 'not contacted');
+    assert.equal(c.deal_2025_stage, 'partner_confirmed');
+  });
+});
+
 describe('group B: forecast, initiatives, owners, campaigns, edit log, reset', () => {
   test('forecast: 2025 stage-to-confirmed rates shown; projection vs target and plan', async () => {
     const rates = await all('select * from get_stage_close_rates()');

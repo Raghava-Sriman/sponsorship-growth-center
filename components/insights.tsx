@@ -1,4 +1,5 @@
 'use client';
+import { Sim } from '@/components/ui';
 import { useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { act } from '@/lib/client';
@@ -115,7 +116,7 @@ export function CostRow({ c }: { c: Cost }) {
       <td className="text-xs">{c.scope} {c.scope_id}</td>
       <td><select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Category">{CATS.map((x) => <option key={x}>{x}</option>)}</select></td>
       <td className="r"><input className="w-28 text-right" value={amt} onChange={(e) => setAmt(e.target.value)} aria-label="Amount" /></td>
-      <td className="text-xs">{c.simulated ? <span className="font-semibold text-warn">simulated</span> : 'entered'}</td>
+      <td className="text-xs">{c.simulated ? <Sim /> : 'entered'}</td>
       <td className="text-xs text-muted">{c.note}</td>
       <td className="whitespace-nowrap">
         {dirty && <button className="mr-2 text-xs font-semibold text-accent" onClick={async () => {

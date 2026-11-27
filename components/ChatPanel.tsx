@@ -97,6 +97,15 @@ export default function ChatPanel() {
     } finally { setBusy(false); }
   }
 
+  const sendRef = useRef(send);
+  useEffect(() => { sendRef.current = send; });
+  useEffect(() => {
+    // The guided demo asks questions through this event.
+    const onAsk = (e: Event) => { setOpen(true); void sendRef.current(String((e as CustomEvent).detail ?? '')); };
+    window.addEventListener('sgc-ask', onAsk);
+    return () => window.removeEventListener('sgc-ask', onAsk);
+  }, []);
+
   async function confirm(mi: number, di: number) {
     const d = msgs[mi].drafts![di];
     const update = (patch: Partial<Draft>) => setMsgs((m) => m.map((x, i) => i !== mi ? x : { ...x, drafts: x.drafts!.map((y, j) => j !== di ? y : { ...y, ...patch }) }));

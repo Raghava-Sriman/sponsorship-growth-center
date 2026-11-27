@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { rpc, rpcOne } from '@/lib/server/db';
 import { parseAsOf, inr, lakh, pct, istDate, withAsOf, n, label, isReviewMode } from '@/lib/format';
-import { Card, ErrorBox, Flag, Note, PageHeader, SimulatedBadge, Stat, TableWrap } from '@/components/ui';
+import { Card, ErrorBox, Flag, Note, PageHeader, Sim, SimulatedBadge, Stat, TableWrap } from '@/components/ui';
 import { FunnelBars, TrendChart } from '@/components/charts';
 import { MyWork, TeamTable } from '@/components/team';
 import { getRole } from '@/lib/server/role';
@@ -61,14 +61,14 @@ export default async function Overview({ searchParams }: { searchParams: Promise
             <div className="text-xs font-semibold uppercase tracking-wide text-accent">North star</div><SimulatedBadge />
           </div>
           <div className="mt-1 text-sm font-medium">Cash received before the fest</div>
-          <div className="num mt-1 text-4xl font-semibold tracking-tight">{lakh(c.received_before_event_inr)}</div>
+          <div className="num mt-1 text-4xl font-semibold tracking-tight">{lakh(c.received_before_event_inr)}<Sim /></div>
           <div className="mt-1 text-xs text-muted">
             Received by {istDate(asOf)} [S] · due before the event {lakh(c.due_before_event_inr)} [S] · plan for signed deals {lakh(c.planned_prefest_collection_inr)} (×{c.prefest_collection_rate}) [A]
           </div>
           <div className="mt-2 text-xs">2026 plan [A]: base <b>{lakh(Number(fc.plan_base_lakh) * 1e5)}</b> · stretch <b>{lakh(Number(fc.plan_stretch_lakh) * 1e5)}</b> (2025 estimate {lakh(Number(fc.plan_2025_lakh) * 1e5)})</div>
         </section>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Cash received before fest [S]" value={lakh(c.received_before_event_inr)}
+          <Stat label="Cash received before fest [S]" value={<>{lakh(c.received_before_event_inr)}<Sim /></>}
             sub={<span className="flex flex-wrap items-center gap-1">{pct(c.collected_vs_plan)} of plan <SimulatedBadge /></span>} />
           <Stat label="Forecast to event day" value={<>{Number(fc.projected_confirmed).toFixed(1)} <span className="text-base font-normal text-muted">/ {fc.target}</span></>}
             sub={<>deals · {lakh(fc.projected_value_inr)} value · {lakh(fc.projected_cash_before_event_inr)} cash [S]</>} />
@@ -90,7 +90,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           sub={`${idleTotal} qualified brands have no opportunity (${idleWarm} warm)`} />
         <Stat label="Confirmed value (reported, not cash)" value={lakh(f.confirmed_value_inr)}
           sub={`Cash ${lakh(f.confirmed_cash_inr)} · In-kind ${lakh(f.confirmed_in_kind_inr)}`} />
-        <Stat label="Cash received before the event" value={lakh(c.received_before_event_inr)}
+        <Stat label="Cash received before the event" value={<>{lakh(c.received_before_event_inr)}<Sim /></>}
           tone={Number(c.collected_vs_plan) >= 1 ? 'good' : 'warn'}
           sub={<span className="flex flex-wrap items-center gap-1">due before event {lakh(c.due_before_event_inr)} · plan {lakh(c.planned_prefest_collection_inr)} <SimulatedBadge /></span>} />
       </div>
@@ -123,7 +123,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           <div className="grid grid-cols-3 gap-3 text-center">
             <div><div className="num text-2xl font-semibold">{Number(fc.projected_confirmed).toFixed(1)}</div><div className="text-xs text-muted">projected deals vs {fc.target} target</div></div>
             <div><div className="num text-2xl font-semibold">{lakh(fc.projected_value_inr)}</div><div className="text-xs text-muted">projected value (reported)</div></div>
-            <div><div className="num text-2xl font-semibold">{lakh(fc.projected_cash_before_event_inr)}</div><div className="text-xs text-muted">projected cash before event <SimulatedBadge /></div></div>
+            <div><div className="num text-2xl font-semibold">{lakh(fc.projected_cash_before_event_inr)}<Sim /></div><div className="text-xs text-muted">projected cash before event</div></div>
           </div>
           <table className="data mt-3">
             <thead><tr><th>Stage</th><th className="r">Open</th><th className="r">2025 close rate</th><th className="r">Expected deals</th><th className="r">Expected value</th></tr></thead>
@@ -164,17 +164,17 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           <table className="data">
             <thead><tr><th></th><th className="r">Due (scheduled)</th><th className="r">Received</th></tr></thead>
             <tbody>
-              <tr><td>Before the event (12 Apr 10:00)</td><td className="r">{inr(c.due_before_event_inr)}</td><td className="r font-semibold">{inr(c.received_before_event_inr)}</td></tr>
-              <tr><td>Before T-7 (5 Apr 10:00)</td><td className="r">{inr(c.due_before_t7_inr)}</td><td className="r">{inr(c.received_before_t7_inr)}</td></tr>
+              <tr><td>Before the event (12 Apr 10:00)</td><td className="r">{inr(c.due_before_event_inr)}<Sim /></td><td className="r font-semibold">{inr(c.received_before_event_inr)}<Sim /></td></tr>
+              <tr><td>Before T-7 (5 Apr 10:00)</td><td className="r">{inr(c.due_before_t7_inr)}<Sim /></td><td className="r">{inr(c.received_before_t7_inr)}<Sim /></td></tr>
             </tbody>
           </table>
           <table className="data mt-2">
             <tbody>
               <tr><td>Signed cash (confirmed cash deals)</td><td className="r">{inr(c.signed_cash_inr)}</td></tr>
-              <tr><td>Invoiced ({c.invoices} invoices)</td><td className="r">{inr(c.invoiced_inr)}</td></tr>
-              <tr><td>Invoiced but unpaid</td><td className="r">{inr(c.invoiced_unpaid_inr)}</td></tr>
+              <tr><td>Invoiced ({c.invoices} invoices)</td><td className="r">{inr(c.invoiced_inr)}<Sim /></td></tr>
+              <tr><td>Invoiced but unpaid</td><td className="r">{inr(c.invoiced_unpaid_inr)}<Sim /></td></tr>
               <tr><td>Plan: signed cash × {c.prefest_collection_rate} collected before the fest (GHC experience)</td><td className="r">{inr(c.planned_prefest_collection_inr)}</td></tr>
-              <tr><td>Received before the event vs plan</td><td className="r font-semibold">{pct(c.collected_vs_plan)}</td></tr>
+              <tr><td>Received before the event vs plan</td><td className="r font-semibold">{pct(c.collected_vs_plan)}<Sim /></td></tr>
               <tr><td>In-kind (never counts as cash)</td><td className="r text-muted">{inr(c.signed_in_kind_inr)}</td></tr>
             </tbody>
           </table>
