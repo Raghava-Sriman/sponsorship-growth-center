@@ -1,12 +1,16 @@
 import { NextResponse } from 'next/server';
 import { rpc, type RpcName } from '@/lib/server/db';
+import { DEFAULT_AS_OF } from '@/lib/format';
 
-// Writes from the UI. Stage/qualification edits INSERT history rows (SQL functions); nothing is overwritten.
+// Writes from the UI. Stage/qualification edits INSERT history rows (SQL functions); nothing in the source history is overwritten.
+// Every write is recorded in edit_log by database triggers, with the actor and the as-of date sent here.
 const STAGES = ['prospecting', 'contacted', 'proposal_sent', 'negotiating', 'partner_confirmed', 'lost', 'withdrawn'];
 const QUAL = ['unreviewed', 'engaged', 'qualified', 'unqualified', 'dormant'];
+const COST_CATEGORIES = ['collateral', 'activation delivery', 'stall', 'travel'];
 
 type Args = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === 'string' && v.length < 2000 ? v : undefined);
+const num = (v: unknown) => { const n = Number(v); if (!Number.isFinite(n)) throw new Error('value must be a number'); return n; };
 
 const ACTIONS: Record<string, (a: Args) => { fn: RpcName; args: Args }> = {
   change_stage: (a) => {
@@ -32,12 +36,27 @@ const ACTIONS: Record<string, (a: Args) => { fn: RpcName; args: Args }> = {
     const createdBy = a.created_by === 'chatbot' ? 'chatbot' : 'user';
     return { fn: 'create_tasks', args: { p_tasks: a.tasks, p_created_by: createdBy } };
   },
-  update_task: (a) => ({ fn: 'update_task', args: { p_id: Number(a.id), p_patch: a.patch ?? {} } }),
-  update_payment: (a) => ({ fn: 'update_payment', args: { p_id: Number(a.id), p_patch: a.patch ?? {} } }),
-  update_assumption: (a) => {
-    const v = Number(a.value);
-    if (!Number.isFinite(v)) throw new Error('value must be a number');
-    return { fn: 'update_assumption', args: { p_key: str(a.key), p_value: v } };
+  update_task: (a) => ({ fn: 'update_task', args: { p_id: num(a.id), p_patch: a.patch ?? {} } }),
+  update_payment: (a) => ({ fn: 'update_payment', args: { p_id: num(a.id), p_patch: a.patch ?? {} } }),
+  update_assumption: (a) => ({ fn: 'update_assumption', args: { p_key: str(a.key), p_value: num(a.value) } }),
+  update_setting: (a) => ({ fn: 'update_setting', args: { p_key: str(a.key), p_value: a.value === undefined ? null : num(a.value), p_value_text: str(a.value_text) ?? null } }),
+  update_threshold: (a) => ({ fn: 'update_flag_threshold', args: { p_key: str(a.key), p_value: num(a.value) } }),
+  update_initiative: (a) => ({ fn: 'update_initiative', args: { p_id: str(a.id), p_patch: a.patch ?? {} } }),
+  upsert_budget: (a) => {
+    if (!['campaign', 'initiative'].includes(String(a.scope))) throw new Error('scope must be campaign or initiative');
+    return { fn: 'upsert_budget', args: { p_scope: a.scope, p_scope_id: str(a.scope_id), p_budget_inr: num(a.budget_inr) } };
+  },
+  upsert_cost: (a) => {
+    const c = (a.cost ?? {}) as Args;
+    if (c.category !== undefined && !COST_CATEGORIES.includes(String(c.category))) throw new Error('Invalid cost category');
+    if (!c.id && !['campaign', 'initiative'].includes(String(c.scope))) throw new Error('scope must be campaign or initiative');
+    return { fn: 'upsert_cost', args: { p_cost: c } };
+  },
+  delete_cost: (a) => ({ fn: 'delete_cost', args: { p_id: num(a.id) } }),
+  upsert_campaign: (a) => ({ fn: 'upsert_campaign', args: { p: a.campaign ?? {} } }),
+  reset_demo: (a) => {
+    if (a.confirm !== 'RESET') throw new Error('Reset needs confirmation');
+    return { fn: 'reset_demo_data', args: {} };
   },
 };
 
@@ -47,7 +66,9 @@ export async function POST(req: Request) {
     const make = ACTIONS[body?.action];
     if (!make) return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
     const { fn, args } = make(body.args ?? {});
-    const rows = await rpc(fn, args);
+    const actor = body?.args?.created_by === 'chatbot' ? 'chatbot draft, confirmed by web user' : 'web user';
+    const asOf = typeof body?.asOf === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.asOf) ? body.asOf : DEFAULT_AS_OF;
+    const rows = await rpc(fn, args, { actor, asOf });
     return NextResponse.json({ ok: true, rows });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 400 });

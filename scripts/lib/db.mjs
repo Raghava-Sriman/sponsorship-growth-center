@@ -62,6 +62,7 @@ export async function seedDatabase(db, { log = () => {} } = {}) {
   await db.exec(sqlFile('01_schema.sql'));
   await db.exec(sqlFile('02_metrics.sql'));
   await db.exec(sqlFile('03_app.sql'));
+  await db.exec(sqlFile('05_insights.sql'));
   for (const t of LOAD_ORDER) {
     const { columns, rows } = tables[t];
     const cols = columns.map((c) => `"${c}"`).join(', ');
@@ -74,8 +75,8 @@ export async function seedDatabase(db, { log = () => {} } = {}) {
     }
     log(`${t}: ${rows.length} rows`);
   }
-  await db.query('select seed_assumptions()');
-  const { rows } = await db.query('select seed_payments() as n');
+  await db.query('select record_import($1::jsonb, $2)', [JSON.stringify(report), 'data/Sponsor_Dataset.xlsx']);
+  const { rows } = await db.query('select seed_app_data() as n');
   log(`payments (simulated): ${rows[0].n} invoices`);
   if (db.target === 'remote') {
     await db.exec(sqlFile('04_security.sql'));

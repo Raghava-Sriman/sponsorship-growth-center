@@ -57,3 +57,21 @@ Judgment calls made while building, with the reason for each. Corrections from t
 36. **Seed functions use `delete … where true`**: Supabase's safe-update guard rejects unqualified DELETEs made over the API.
 37. **Supabase quickstart helpers** (`utils/supabase/*`, `middleware.ts`) were added on request. They accept `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` or the existing `NEXT_PUBLIC_SUPABASE_ANON_KEY`. The example `todos` page was not copied, because it would replace the Overview. App data still goes through the server-only secret key, because RLS blocks the browser key.
 38. **Gemini free tier = 20 requests per day per model**, and models were often overloaded (503) on 27 Nov 2026. The chat uses `gemini-3.8-flash` first, then falls back through `gemini-flash-latest`, `gemini-3.7-flash`, `gemini-flash-lite-latest`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite` and `gemini-3.5-flash`. Each call has a 45 s timeout. Models whose daily quota is spent are skipped for an hour. Before any tool call in a turn, it switches models freely. Mid-turn, it retries the same model first, then switches and replaces that turn's thought signatures with Google's documented placeholder. The model that answered is returned with each reply.
+
+## Round 2, group A: credibility fixes
+39. **Default as-of date is 15 Mar 2025** (`settings.default_as_of`), the revised plan's start: 17 of 28 confirmed, 55 of 55 qualified, 30 open, 28 days to the event. Dates after 13 Apr 2025 (`settings.review_after`) are **review mode**: a banner shows the final result (24/28, ₹14.4L never closed), flags say "Review mode: results only", the Monday brief has no actions, and the chatbot's `propose_tasks` refuses.
+40. **Plan = exact port of `sponsor_model_v3.py`** (`plan_2026(p_overrides)`). `sponsor_model_2026.py` was removed. The close-rate input is the assumption `close_rate_existing`. As in v3's sensitivity run, new brands close at `min(close_rate_new, close_rate_existing)`, so 0.60 gives base ₹10.8L and stretch ₹20.4L. `p_overrides` runs what-ifs without saving (Plan page box, chatbot `run_plan_scenario`).
+41. **Payments (simulated), new rule:** invoice on confirmation, due after `settings.payment_terms_days` (21), received in full on the due date at 12:00 IST. "Before the event" means received by 12 Apr 10:00, which gives ₹14.2L of ₹20.0L. Changing the terms re-derives every simulated invoice. Deals confirmed in the app follow the same rule.
+42. **Slide-3 flags, every threshold an editable row (`flag_thresholds`):**
+   - *Pace* = deals first confirmed by the same number of days before the event in 2025 × 28/25. Dataset rows only, so it is a fixed benchmark: 8 by T-45, 18 by T-30.
+   - *Upfront terms:* before T-7 the share is the cash **scheduled** (due) before T-7; from T-7 on, it is the cash **received**. The text always shows received so far vs plan and due before the event side by side.
+   - *7-day rule (a):* cohort = currently qualified brands first qualified ≥ 7 days before the date; success = an opportunity created within 7 days. "Escalate" needs < 70% on the date and 7 days earlier.
+   - *F&B:* the 2025 replay counts F&B brands that were ever engaged and are now qualified (8 of 26 at 15 Mar). The text names the 2026 pool of 16.
+   - "By week N" counts season weeks from 15 Jan 2025.
+43. **Chatbot reliability:**
+   - Models come from the live `models` list, cached for 1 h: newest stable Flash → `gemini-flash-latest` → older Flash → Flash-Lite.
+   - Quota exhaustion or model failure returns a plain message (`status: quota | model_error`), never a blank reply.
+   - Identical SQL calls within a request share one run.
+   - Tool calls in a round run in parallel.
+   - `diagnose_partnership_gap` bundles the gap, pace, warm/cold, idle, 7-day, follow-up, workload and flags into one call.
+44. **₹ everywhere** in Indian format (₹11,80,000 / ₹11.8L), in the UI, SQL text and chatbot prompt.

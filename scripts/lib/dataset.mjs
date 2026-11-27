@@ -44,9 +44,11 @@ function cellValue(v) {
   return v;
 }
 
-export async function readDataset(path) {
+// source: a file path, or a Buffer/ArrayBuffer (uploaded workbook)
+export async function readDataset(source) {
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.readFile(path);
+  if (typeof source === 'string') await wb.xlsx.readFile(source);
+  else await wb.xlsx.load(source);
   const out = {};
   const report = [];
   for (const [sheetName, [table, idCols]] of Object.entries(SHEETS)) {
@@ -55,7 +57,9 @@ export async function readDataset(path) {
     const header = ws.getRow(1).values.slice(1).map((h) => String(h).trim());
     const rows = [];
     let raw = 0;
+    let nonEmpty = 0;
     ws.eachRow({ includeEmpty: false }, (row, n) => {
+      if (n > 1) nonEmpty++;
       if (n === 1) return;
       const obj = {};
       header.forEach((h, i) => (obj[h] = cellValue(row.getCell(i + 1).value)));
@@ -75,7 +79,11 @@ export async function readDataset(path) {
       seen.set(key, r);
     }
     out[table] = { columns: header, rows: [...seen.values()] };
-    report.push({ table, rows_with_id: raw, after_dedupe: seen.size });
+    const rowsInSheet = Math.max(ws.rowCount - 1, nonEmpty);
+    report.push({
+      table, sheet: sheetName, rows_in_sheet: rowsInSheet, blank_rows_dropped: rowsInSheet - raw,
+      rows_with_id: raw, duplicates_removed: raw - seen.size, after_dedupe: seen.size,
+    });
   }
   return { tables: out, report };
 }

@@ -1,7 +1,7 @@
 import { rpc, rpcOne } from '@/lib/server/db';
 import { parseAsOf, inr, istDate, pct } from '@/lib/format';
 import { Card, ErrorBox, Note, PageHeader, SimulatedBadge, Stat, TableWrap } from '@/components/ui';
-import { PaymentRow } from '@/components/editors';
+import { NumberEdit, PaymentRow } from '@/components/editors';
 
 export const dynamic = 'force-dynamic';
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -25,15 +25,24 @@ export default async function Payments({ searchParams }: { searchParams: Promise
         <SimulatedBadge />
       </PageHeader>
       <Note tone="warn">
-        <b>Simulated, not source data.</b> The dataset has no payments. Seed rule: one invoice per confirmed cash opportunity;
-        amount = confirmed_value_inr; invoice date = first confirmation date; due = invoice date + 21 days; marked received on the due date
-        only if the deal was confirmed 30+ days before the event start (12 Apr 2025, 10:00 IST), otherwise unpaid. In-kind deals get no invoice.
-        Deals confirmed in the app get an unpaid invoice automatically. Edit rows below to record receipts.
+        <b>Simulated, not source data.</b> The dataset has no payments. Rule: one invoice per confirmed cash opportunity, issued on the
+        confirmation date for the confirmed value; due after the payment terms below; assumed <b>received in full on the due date</b> (12:00 IST).
+        Cash counts as &ldquo;before the event&rdquo; only if received by 12 Apr 2025, 10:00 IST. In-kind deals get no invoice. Deals confirmed in the app get
+        an invoice under the same rule. Changing the terms re-derives every simulated invoice; edit rows below to record a different receipt.
       </Note>
+      {c && (
+        <Card title="Payment terms">
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span>Days from invoice to due date:</span>
+            <NumberEdit action="update_setting" keyName="payment_terms_days" value={Number(c.payment_terms_days)} width="w-16" suffix="days" />
+            <span className="text-xs text-muted">With {c.payment_terms_days} days: {inr(c.received_before_event_inr)} of {inr(c.signed_cash_inr)} signed cash is received before the event.</span>
+          </div>
+        </Card>
+      )}
       {c && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat label="Invoiced" value={inr(c.invoiced_inr)} sub={`${c.invoices} invoices`} />
-          <Stat label="Received before event" value={inr(c.received_before_event_inr)} sub={`${c.paid_before_event_invoices} invoices · ${pct(c.collected_vs_plan)} of plan`} />
+          <Stat label="Received before event" value={inr(c.received_before_event_inr)} sub={`${c.paid_before_event_invoices} invoices · ${pct(c.collected_vs_plan)} of plan · due before event ${inr(c.due_before_event_inr)}`} />
           <Stat label="Invoiced, unpaid" value={inr(c.invoiced_unpaid_inr)} tone="warn" />
           <Stat label="Overdue" value={inr(c.overdue_unpaid_inr)} tone="bad" />
         </div>

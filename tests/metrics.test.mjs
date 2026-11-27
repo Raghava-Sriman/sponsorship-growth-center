@@ -126,7 +126,7 @@ describe(`expected values as of ${D}`, () => {
     const rows = await all('select * from list_stale_opportunities($1, 14)', [D]);
     assert.equal(rows.length, 26);
   });
-  test('cash position uses simulated payments (20 invoices, Rs 20L invoiced)', async () => {
+  test('cash position uses simulated payments (20 invoices, ₹20L invoiced)', async () => {
     const c = await one('select * from get_cash_position($1)', [D]);
     assert.equal(c.simulated, true);
     assert.equal(num(c.invoices), 20);
@@ -188,7 +188,8 @@ describe('edits insert history rows; dashboards move; earlier snapshots stay', (
       assert.equal(num((await one('select count(*) n from opportunity_history')).n), rowsBefore + 1);
       const pay = await one('select * from payments where opportunity_id = $1', [opp.opportunity_id]);
       assert.ok(pay, 'simulated invoice created for the new cash confirmation');
-      assert.equal(pay.received_at, null);
+      assert.equal(pay.due_date, '2025-05-11'); // invoice 20 Apr + 21 days
+      assert.equal(pay.received_at, '2025-05-11T06:30:00.000Z'); // received on the due date, 12:00 IST
       // the original dataset rows are untouched
       assert.equal(num((await one(`select count(*) n from opportunity_history where recorded_by = 'dataset'`)).n), 228);
     } finally {
@@ -217,23 +218,29 @@ describe('edits insert history rows; dashboards move; earlier snapshots stay', (
   });
 });
 
-describe('2026 plan (port of sponsor_model_2026.py)', () => {
-  test('2025 estimate 14.0, base 16.1, stretch 28.5 (Rs lakh collected before the fest)', async () => {
+describe('2026 plan (exact port of sponsor_model_v3.py)', () => {
+  test('2025 ₹14.0L, base ₹16.1L, stretch ₹27.6L; signed cash 20.0 / 23.0 / 32.4', async () => {
     const rows = await all('select * from plan_2026()');
-    const by = Object.fromEntries(rows.map((r) => [num(r.step), num(r.collected_lakh)]));
-    assert.equal(by[1], 14.0);
-    assert.equal(by[2], 16.1);
-    assert.equal(by[3], 19.2);
-    assert.equal(by[4], 20.8);
-    assert.equal(by[5], 23.5);
-    assert.equal(by[6], 28.5);
+    const by = Object.fromEntries(rows.map((r) => [num(r.step), r]));
+    assert.deepEqual([1, 2, 6].map((s) => num(by[s].collected_lakh)), [14.0, 16.1, 27.6]);
+    assert.deepEqual([1, 2, 6].map((s) => num(by[s].signed_cash_lakh)), [20.0, 23.0, 32.4]);
   });
-  test('editing an assumption changes the plan (close rate 0.30 -> base 15.2, as in the script sensitivity)', async () => {
+  test('stacked contributions: 7-day +2.1, warm engine +3.1, F&B +1.0, tiers +2.5, upfront +4.9', async () => {
+    const rows = await all('select step, contribution_lakh from plan_2026() order by step');
+    assert.deepEqual(rows.slice(1).map((r) => num(r.contribution_lakh)), [2.1, 3.1, 1.0, 2.5, 4.9]);
+  });
+  test('close-rate input at 0.60: base 10.8, stretch 20.4 (what-if, nothing saved)', async () => {
+    const rows = await all(`select step, collected_lakh from plan_2026('{"close_rate_existing": 0.60}'::jsonb) where step in (2, 6) order by step`);
+    assert.deepEqual(rows.map((r) => num(r.collected_lakh)), [10.8, 20.4]);
+    const saved = await one(`select collected_lakh from plan_2026() where step = 2`);
+    assert.equal(num(saved.collected_lakh), 16.1);
+  });
+  test('editing the close-rate assumption updates the plan', async () => {
     await db.query('begin');
     try {
-      await db.query(`select update_assumption('close_rate_new', 0.30)`);
-      const base = await one('select collected_lakh from plan_2026() where step = 2');
-      assert.equal(num(base.collected_lakh), 15.2);
+      await db.query(`select update_assumption('close_rate_existing', 0.60)`);
+      const rows = await all('select step, collected_lakh from plan_2026() where step in (2, 6) order by step');
+      assert.deepEqual(rows.map((r) => num(r.collected_lakh)), [10.8, 20.4]);
     } finally {
       await db.query('rollback');
     }
@@ -246,10 +253,82 @@ describe('2026 plan (port of sponsor_model_2026.py)', () => {
     assert.ok(Math.abs(a.q_to_opp_2025 - num(warm.opportunities) / num(warm.qualified_brands)) < 1e-9); // 25/36
     assert.ok(Math.abs(a.cash_share - 20 / 24) < 1e-9);
     assert.equal(a.avg_cash_deal, 2000000 / 20);
-    for (const k of ['warm_brands_base', 'qualified_rate', 'q_to_opp_2025', 'close_rate_existing', 'withdrawal_rate', 'cash_share', 'avg_cash_deal']) {
+    const fnb = await one(`select count(*) n from qualification_asof($1) where industry = 'Food and beverage' and qualification_status = 'engaged'`, [D]);
+    assert.equal(a.fnb_engaged_brands, num(fnb.n)); // 16
+    for (const k of ['warm_brands_base', 'qualified_rate', 'q_to_opp_2025', 'close_rate_existing', 'withdrawal_rate', 'cash_share', 'avg_cash_deal', 'fnb_engaged_brands']) {
       assert.equal((await one('select source from assumptions where key = $1', [k])).source, 'dataset', k);
     }
     assert.equal((await one(`select source from assumptions where key = 'prefest_collection_base'`)).source, 'GHC experience');
+  });
+});
+
+describe('group A: credibility fixes', () => {
+  test('15 Mar 2025 (default date): 17 of 28 confirmed, 55 of 55 qualified, 30 open, 28 days to the event', async () => {
+    const t = await one(`select * from get_targets('2025-03-15')`);
+    assert.deepEqual([num(t.partnerships_actual), num(t.partnerships_goal), num(t.qualified_actual), num(t.qualified_goal)], [17, 28, 55, 55]);
+    assert.equal(num((await one(`select open_opportunities from get_funnel('2025-03-15')`)).open_opportunities), 30);
+    assert.equal(num((await one(`select days_to_event from get_pace('2025-03-15')`)).days_to_event), 28);
+    assert.equal((await one('select default_as_of()::text d')).d, '2025-03-15');
+  });
+  test('review mode only after 13 Apr; final 24/28 with ₹14.4L never closed', async () => {
+    assert.equal((await one(`select is_review_mode('2025-04-13') r`)).r, false);
+    assert.equal((await one(`select is_review_mode('2025-04-14') r`)).r, true);
+    const r = await one(`select * from get_review_summary('2025-04-20')`);
+    assert.deepEqual([num(r.confirmed), num(r.target), num(r.never_closed_inr)], [24, 28, 1440000]);
+    const flags = await all(`select * from get_decision_flags('2025-04-20')`);
+    assert.ok(flags.every((f) => f.review_mode && f.action === 'Review mode: results only'));
+    assert.equal((await all(`select * from get_top_action('2025-04-20')`)).length, 0);
+    assert.equal((await all(`select * from get_monday_brief('2025-04-20') where section = 'action'`)).length, 0);
+  });
+  test('payments: invoice on confirmation, due in 21 days, received on the due date: ₹14.2L of ₹20.0L before the event', async () => {
+    const c = await one(`select * from get_cash_position($1)`, [D]);
+    assert.equal(num(c.received_before_event_inr), 1420000);
+    assert.equal(num(c.signed_cash_inr), 2000000);
+    assert.equal(num(c.payment_terms_days), 21);
+  });
+  test('payment terms are a setting: 14 days moves more cash before the event', async () => {
+    await db.query('begin');
+    try {
+      await db.query(`select update_setting('payment_terms_days', 14)`);
+      const c = await one(`select * from get_cash_position($1)`, [D]);
+      assert.ok(num(c.received_before_event_inr) > 1420000);
+      assert.equal(num(c.payment_terms_days), 14);
+    } finally {
+      await db.query('rollback');
+    }
+  });
+  test('pace milestones: 8 by T-45, 18 by T-30 (2025 curve x 28/25)', async () => {
+    const p = await one(`select * from get_pace('2025-03-15')`);
+    assert.equal(Math.round(num(p.pace_t45)), 8);
+    assert.equal(Math.round(num(p.pace_t30)), 18);
+    assert.equal(p.flag, 'ok');
+  });
+  test('7-day rule: 42 of 60 with an opportunity within 7 days (all within 4.9), 18 never; median 10 days to proposal', async () => {
+    const s = await one(`select * from get_seven_day_rule($1)`, [D]);
+    assert.deepEqual([num(s.opened_within), num(s.cohort), num(s.never_opened)], [42, 60, 18]);
+    assert.ok(num(s.max_days_to_open) <= 5);
+    assert.equal(num(s.median_days_to_proposal), 10);
+    assert.equal(s.flag_a, 'change');
+    assert.equal(s.flag_b, 'change');
+  });
+  test('slide-3 flags read editable thresholds', async () => {
+    const keys = (await all(`select key from get_decision_flags('2025-03-15')`)).map((r) => r.key).sort();
+    assert.deepEqual(keys, ['fnb_package', 'pace', 'seven_day_median', 'seven_day_opp', 'tier_ladder', 'upfront_terms', 'warm_intros']);
+    assert.equal((await one(`select flag from get_decision_flags('2025-03-15') where key = 'tier_ladder'`)).flag, 'no data');
+    await db.query('begin');
+    try {
+      await db.query(`select update_flag_threshold('sla_opp_escalate_below', 0.80)`);
+      await db.query(`select update_flag_threshold('sla_opp_need', 0.95)`);
+      const f = await one(`select flag from get_decision_flags($1) where key = 'seven_day_opp'`, [D]);
+      assert.equal(f.flag, 'escalate'); // 70% two weeks running, now under the 80% line
+    } finally {
+      await db.query('rollback');
+    }
+  });
+  test('upfront terms show due vs received side by side', async () => {
+    const f = await one(`select metric from get_decision_flags('2025-03-15') where key = 'upfront_terms'`);
+    assert.match(f.metric, /received so far/);
+    assert.match(f.metric, /due before event/);
   });
 });
 

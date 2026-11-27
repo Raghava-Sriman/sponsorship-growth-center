@@ -93,3 +93,25 @@ export function AssumptionRow({ a }: { a: Assumption }) {
     </tr>
   );
 }
+
+// Generic numeric editor for settings and flag thresholds (writes are logged in the edit log).
+export function NumberEdit({ action, keyName, value, width = 'w-24', suffix }: { action: 'update_setting' | 'update_threshold'; keyName: string; value: number; width?: string; suffix?: string }) {
+  const router = useRouter();
+  const [v, setV] = useState(String(Number(Number(value).toFixed(4))));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const dirty = Number(v) !== Number(Number(value).toFixed(4));
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <input className={`${width} text-right`} inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} aria-label={keyName} />
+      {suffix && <span className="text-xs text-muted">{suffix}</span>}
+      <button disabled={!dirty || busy} className="rounded-md bg-accent-strong px-2 py-1 text-xs font-semibold text-white"
+        onClick={async () => {
+          setBusy(true); setErr(null);
+          try { await act(action, { key: keyName, value: Number(v) }); router.refresh(); }
+          catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+        }}>Apply</button>
+      {err && <span className="text-xs text-bad">{err}</span>}
+    </span>
+  );
+}

@@ -29,10 +29,12 @@ for (const t of LOAD_ORDER) {
   }
   console.log(`  ${t}: ${rows.length} rows`);
 }
-for (const fn of ['seed_assumptions', 'seed_payments']) {
-  const { data, error } = await sb.rpc(fn);
-  if (error) throw new Error(`${fn}: ${error.message}`);
-  if (fn === 'seed_payments') console.log(`  payments (simulated): ${data} invoices`);
+{
+  const r1 = await sb.rpc('record_import', { p_report: report, p_source: 'data/Sponsor_Dataset.xlsx' });
+  if (r1.error) throw new Error(`record_import: ${r1.error.message}`);
+  const { data, error } = await sb.rpc('seed_app_data');
+  if (error) throw new Error(`seed_app_data: ${error.message}`);
+  console.log(`  app tables seeded; payments (simulated): ${data} invoices`);
 }
 console.table(report);
 const { data: f, error } = await sb.rpc('get_funnel', { as_of: '2025-04-20' });

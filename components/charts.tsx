@@ -109,7 +109,7 @@ export function ScenarioBars({ rows }: { rows: { label: string; value: number; h
               style={{ width: `${(r.value / max) * 75}%`, background: r.highlight ? 'var(--series-1)' : 'var(--funnel-5)',
                        opacity: hover === null || hover === i ? 1 : 0.6 }} />
             <span className="num absolute top-1/2 -translate-y-1/2 whitespace-nowrap pl-2 text-sm font-semibold" style={{ left: `${(r.value / max) * 75}%` }}>
-              Rs {r.value.toFixed(1)}L
+              ₹{r.value.toFixed(1)}L
             </span>
             {hover === i && r.detail && (
               <div className="absolute left-0 top-7 z-10 max-w-md rounded-md border border-line bg-surface px-2 py-1 text-xs shadow-md">{r.detail}</div>

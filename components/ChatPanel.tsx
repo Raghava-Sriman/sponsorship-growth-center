@@ -8,18 +8,28 @@ type ToolCall = { name: string; args: Record<string, unknown>; rows: number; err
 type DraftTask = { title: string; description?: string | null; owner_id: string | null; owner_name: string | null; due_date: string;
   related_brand_id?: string | null; related_opportunity_id?: string | null; related_campaign_id?: string | null };
 type Draft = { draft_id: string; tasks: DraftTask[]; state?: 'pending' | 'saving' | 'confirmed' | 'discarded'; error?: string };
-type Msg = { role: 'user' | 'assistant'; text: string; toolCalls?: ToolCall[]; drafts?: Draft[]; error?: boolean };
+type Msg = { role: 'user' | 'assistant'; text: string; toolCalls?: ToolCall[]; drafts?: Draft[]; error?: boolean; notice?: boolean; model?: string | null };
 
 const SUGGESTIONS = [
   'Why are we behind on partnerships?',
   'What should we do this week?',
-  'How much of that is cash in hand?',
+  'Write the Monday brief',
+  'What if the warm close rate is 60%?',
   'Which sponsor has the biggest marketing budget?',
 ];
 const STORE = 'sgc-chat-v1';
 
+const TAG: Record<string, { cls: string; title: string }> = {
+  '[D]': { cls: 'bg-info-bg text-info', title: 'Data: from the source dataset' },
+  '[A]': { cls: 'bg-warn-bg text-warn', title: 'Assumption: from the assumptions table or the plan model' },
+  '[S]': { cls: 'bg-neutral-bg text-muted', title: 'Simulated: payments, cash received, budgets or costs' },
+};
 function inline(text: string): ReactNode[] {
-  return text.split(/(\*\*[^*]+\*\*)/g).map((s, i) => (s.startsWith('**') && s.endsWith('**') ? <b key={i}>{s.slice(2, -2)}</b> : <Fragment key={i}>{s}</Fragment>));
+  return text.split(/(\*\*[^*]+\*\*|\[[DAS]\])/g).map((s, i) => {
+    if (s.startsWith('**') && s.endsWith('**')) return <b key={i}>{s.slice(2, -2)}</b>;
+    if (TAG[s]) return <span key={i} title={TAG[s].title} className={`mx-0.5 rounded px-1 text-[10px] font-bold ${TAG[s].cls}`}>{s.slice(1, 2)}</span>;
+    return <Fragment key={i}>{s}</Fragment>;
+  });
 }
 function Markdown({ text }: { text: string }) {
   const blocks: ReactNode[] = [];
@@ -73,9 +83,12 @@ export default function ChatPanel() {
       const j = await res.json();
       if (!res.ok || j.error) throw new Error(j.error || `HTTP ${res.status}`);
       setContents(j.contents);
-      setMsgs((m) => [...m, { role: 'assistant', text: j.reply, toolCalls: j.toolCalls, drafts: (j.drafts ?? []).map((d: Draft) => ({ ...d, state: 'pending' })) }]);
+      setMsgs((m) => [...m, {
+        role: 'assistant', text: j.reply || 'No answer came back. Please try again.', toolCalls: j.toolCalls, model: j.model,
+        notice: j.status && j.status !== 'ok', drafts: (j.drafts ?? []).map((d: Draft) => ({ ...d, state: 'pending' })),
+      }]);
     } catch (e) {
-      setMsgs((m) => [...m, { role: 'assistant', text: `Error: ${e instanceof Error ? e.message : String(e)}`, error: true }]);
+      setMsgs((m) => [...m, { role: 'assistant', text: `The analyst could not answer (${e instanceof Error ? e.message : String(e)}). The dashboards are unaffected; please try again.`, error: true }]);
     } finally { setBusy(false); }
   }
 
@@ -123,8 +136,9 @@ export default function ChatPanel() {
             {msgs.map((m, mi) => (
               <div key={mi} className={m.role === 'user' ? 'ml-8 rounded-lg bg-info-bg px-3 py-2 text-[13px]' : ''}>
                 {m.role === 'user' ? m.text : (
-                  <div className={m.error ? 'text-bad' : ''}>
+                  <div className={m.error ? 'text-bad' : m.notice ? 'rounded-lg border border-warn/40 bg-warn-bg p-2 text-warn' : ''}>
                     <Markdown text={m.text} />
+                    {m.model && <div className="mt-1 text-[10px] text-muted">answered by {m.model} · tags: D = data, A = assumption, S = simulated</div>}
                     {m.toolCalls && m.toolCalls.length > 0 && (
                       <details className="mt-1 text-[11px] text-muted">
                         <summary className="cursor-pointer">Numbers from {m.toolCalls.length} tool call{m.toolCalls.length > 1 ? 's' : ''}</summary>

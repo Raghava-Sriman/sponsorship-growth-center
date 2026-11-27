@@ -10,9 +10,15 @@ export const RPC_FUNCTIONS = [
   'list_idle_qualified', 'get_idle_qualified_summary', 'list_stale_opportunities', 'get_deal_stats', 'get_cash_position', 'list_tasks',
   'get_assumptions', 'describe_schema', 'get_owner_workload', 'list_owners', 'get_projection', 'get_decision_flags',
   'get_proposal_sla', 'get_warm_intake', 'get_lost_deal_pricing', 'opportunities_asof', 'list_activations',
-  'plan_2026', 'get_target_trend', 'list_payments',
+  'plan_2026', 'get_target_trend', 'list_payments', 'get_settings', 'get_flag_thresholds', 'get_pace', 'get_seven_day_rule',
+  'get_fnb_package', 'get_top_action', 'get_stage_close_rates', 'get_forecast_stages', 'get_forecast', 'get_review_summary',
+  'get_cold_unqualified', 'get_kind_overlap', 'get_initiatives', 'get_budget_summary', 'list_costs', 'get_data_checks',
+  'explain_change', 'replay_weeks', 'get_replay_week', 'get_backtest', 'get_monday_brief', 'get_edit_log', 'get_import_log',
+  'list_campaigns',
   // writes
   'change_opportunity_stage', 'change_qualification', 'create_tasks', 'update_task', 'update_payment', 'update_assumption',
+  'update_setting', 'update_flag_threshold', 'update_initiative', 'upsert_budget', 'upsert_cost', 'delete_cost', 'upsert_campaign',
+  'reset_demo_data', 'clear_all_data', 'record_import', 'seed_app_data',
 ] as const;
 export type RpcName = (typeof RPC_FUNCTIONS)[number];
 
@@ -47,13 +53,31 @@ function supabase(): SupabaseClient {
   return global.__sgcSupabase;
 }
 
-export async function rpc<T = Row>(fn: RpcName, args: Record<string, unknown> = {}): Promise<T[]> {
+// Who/when for the edit log: sent as request headers (PostgREST exposes them to SQL as request.headers).
+export type WriteContext = { actor?: string; asOf?: string };
+
+function headersFor(ctx?: WriteContext): Record<string, string> {
+  const h: Record<string, string> = {};
+  if (ctx?.actor) h['x-sgc-actor'] = ctx.actor.slice(0, 80);
+  if (ctx?.asOf && /^\d{4}-\d{2}-\d{2}$/.test(ctx.asOf)) h['x-sgc-asof'] = ctx.asOf;
+  return h;
+}
+
+function supabaseWith(headers: Record<string, string>): SupabaseClient {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error('Supabase env vars missing (NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)');
+  return createClient(url, key, { auth: { persistSession: false }, global: { headers } });
+}
+
+export async function rpc<T = Row>(fn: RpcName, args: Record<string, unknown> = {}, ctx?: WriteContext): Promise<T[]> {
   if (!RPC_FUNCTIONS.includes(fn)) throw new Error(`Function not allowed: ${fn}`);
   const clean = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
   if (process.env.DATA_BACKEND === 'pglite') {
     const db = await pglite();
     const keys = Object.keys(clean);
     keys.forEach((k) => { if (!/^[a-z_][a-z0-9_]*$/.test(k)) throw new Error(`Bad argument name ${k}`); });
+    await db.query(`select set_config('request.headers', $1, false)`, [JSON.stringify(headersFor(ctx))]);
     const sql = `select * from ${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')})`;
     const { rows } = await db.query(sql, keys.map((k) => {
       const v = clean[k];
@@ -61,7 +85,8 @@ export async function rpc<T = Row>(fn: RpcName, args: Record<string, unknown> = 
     }));
     return rows as T[]; // type parsers in scripts/lib/db.mjs already match PostgREST's shapes
   }
-  const { data, error } = await supabase().rpc(fn, clean);
+  const client = ctx ? supabaseWith(headersFor(ctx)) : supabase();
+  const { data, error } = await client.rpc(fn, clean);
   if (error) throw new Error(`${fn}: ${error.message}`);
   if (data === null || data === undefined) return [];
   return (Array.isArray(data) ? data : [data]) as T[];

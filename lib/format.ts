@@ -1,6 +1,8 @@
 // Display formatting only. No metric arithmetic happens here: values arrive computed from SQL functions.
 
-export const DEFAULT_AS_OF = '2025-04-20';
+export const DEFAULT_AS_OF = '2025-03-15'; // start of the revised target plan (settings.default_as_of)
+export const REVIEW_AFTER = '2025-04-13'; // event end: later dates are review mode (results only)
+export const isReviewMode = (asOf: string) => asOf > REVIEW_AFTER;
 export const DATA_LABEL = 'CampusFest 2025 (history)';
 
 export function parseAsOf(v: string | string[] | undefined): string {
@@ -11,12 +13,12 @@ export function parseAsOf(v: string | string[] | undefined): string {
 const inrFmt = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
 export function inr(v: unknown): string {
   if (v === null || v === undefined || v === '') return '–';
-  return 'Rs ' + inrFmt.format(Number(v));
+  return '₹' + inrFmt.format(Number(v));
 }
 // Unit conversion to lakh for display (1 lakh = 1,00,000)
 export function lakh(v: unknown, digits = 1): string {
   if (v === null || v === undefined || v === '') return '–';
-  return 'Rs ' + (Number(v) / 100000).toFixed(digits) + 'L';
+  return '₹' + (Number(v) / 100000).toFixed(digits) + 'L';
 }
 export function n(v: unknown): string {
   if (v === null || v === undefined || v === '') return '–';

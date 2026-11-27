@@ -15,7 +15,7 @@ begin
   end loop;
 end $$;
 
-drop table if exists tasks, payments, assumptions cascade;
+drop table if exists edit_log, import_log, costs, budgets, tasks, initiatives, payments, assumptions, settings, flag_thresholds, sponsor_campaigns_original cascade;
 drop table if exists sponsor_activations, opportunity_history, partner_opportunities, brand_qualification,
   sponsor_interactions, sponsor_campaigns, sponsor_contacts, brands, targets, event, field_guide, read_me cascade;
 drop sequence if exists app_history_seq;
@@ -47,7 +47,8 @@ create table sponsor_contacts (
 create table sponsor_campaigns (
   campaign_name text, channel text, objective text, audience text, owner_name text,
   planned_start_at timestamptz, planned_end_at timestamptz, created_at timestamptz,
-  sponsor_campaign_id text primary key, owner_id text
+  sponsor_campaign_id text primary key, owner_id text,
+  created_in_app boolean not null default false   -- app column: campaigns added on the Owners page
 );
 
 create table sponsor_interactions (
@@ -96,13 +97,35 @@ create table sponsor_activations (
 create sequence app_history_seq;
 
 -- ---------- App tables ----------
+-- Copy of the source campaigns so "Reset demo data" can undo campaign edits.
+create table sponsor_campaigns_original as select * from sponsor_campaigns with no data;
+
+-- Settings that are not planning assumptions (payment terms, default date, season start).
+create table settings (
+  key text primary key, label text not null, value numeric, value_text text, note text, sort_order int not null default 0
+);
+
+-- Every decision-flag threshold, editable (slide 3 of the deck).
+create table flag_thresholds (
+  key text primary key, bet text not null, label text not null, value numeric not null, unit text, note text,
+  sort_order int not null default 0
+);
+
+-- The five 2026 bets (Initiatives page).
+create table initiatives (
+  id text primary key, bet_no int not null, name text not null, description text,
+  score_lakh numeric not null, confidence text, hours_budget numeric not null,
+  owner_id text, owner_name text, flag_key text, kpi text, need text
+);
+
 create table tasks (
   id bigint generated always as identity primary key,
   title text not null, description text,
   owner_id text, owner_name text,
   related_opportunity_id text references partner_opportunities(opportunity_id),
   related_brand_id text references brands(brand_id),
-  related_campaign_id text references sponsor_campaigns(sponsor_campaign_id),
+  related_campaign_id text references sponsor_campaigns(sponsor_campaign_id) on delete set null,
+  initiative_id text references initiatives(id) on delete set null,
   due_date date,
   status text not null default 'todo' check (status in ('todo','doing','done')),
   created_by text not null default 'user' check (created_by in ('user','chatbot')),
@@ -129,3 +152,31 @@ create table assumptions (
   sort_order int not null default 0,
   updated_at timestamptz not null default now()
 );
+
+-- Budgets and costs in INR per campaign or initiative. Seeded values are SIMULATED (flagged per row).
+create table budgets (
+  scope text not null check (scope in ('campaign','initiative')), scope_id text not null,
+  budget_inr numeric not null, simulated boolean not null default true, note text,
+  primary key (scope, scope_id)
+);
+create table costs (
+  id bigint generated always as identity primary key,
+  scope text not null check (scope in ('campaign','initiative')), scope_id text not null,
+  category text not null check (category in ('collateral','activation delivery','stall','travel')),
+  amount_inr numeric not null, simulated boolean not null default true, note text
+);
+
+-- What the last import did (raw rows, blank rows dropped, duplicates removed). Feeds the Data checks page.
+create table import_log (
+  table_name text primary key, sheet text, rows_in_sheet int, blank_rows_dropped int, rows_with_id int,
+  duplicates_removed int, rows_loaded int, source_file text, loaded_at timestamptz not null default now()
+);
+
+-- Every write made in the app (filled by triggers).
+create table edit_log (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  actor text not null, action text not null, entity text not null, entity_id text,
+  field text, old_value text, new_value text, as_of date, note text
+);
+create index on edit_log (at desc);
