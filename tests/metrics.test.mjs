@@ -363,3 +363,184 @@ describe('idle summary (used by the chatbot instead of counting rows)', () => {
     assert.equal(num(sc04.idle_brands), 6);
   });
 });
+
+describe('group B: forecast, initiatives, owners, campaigns, edit log, reset', () => {
+  test('forecast: 2025 stage-to-confirmed rates shown; projection vs target and plan', async () => {
+    const rates = await all('select * from get_stage_close_rates()');
+    assert.deepEqual(rates.map((r) => [r.stage, num(r.reached), num(r.confirmed)]),
+      [['prospecting', 58, 24], ['contacted', 52, 24], ['proposal_sent', 46, 24], ['negotiating', 39, 24]]);
+    const f = await one(`select * from get_forecast('2025-03-15')`);
+    assert.equal(num(f.confirmed), 17);
+    assert.equal(num(f.target), 28);
+    assert.ok(num(f.projected_confirmed) > 17);
+    assert.deepEqual([num(f.plan_2025_lakh), num(f.plan_base_lakh), num(f.plan_stretch_lakh)], [14.0, 16.1, 27.6]);
+  });
+  test('initiatives: scores 3.1, 2.4, 2.1, 0.8, 0.4 and hours 170, 30, 84, 25, 65', async () => {
+    const rows = await all(`select * from get_initiatives('2025-03-15')`);
+    assert.deepEqual(rows.map((r) => num(r.score_lakh)), [3.1, 2.4, 2.1, 0.8, 0.4]);
+    assert.deepEqual(rows.map((r) => num(r.hours_budget)), [170, 30, 84, 25, 65]);
+    assert.ok(rows.every((r) => r.flag));
+    assert.equal(rows.find((r) => r.id === 'B4').flag, 'no data');
+  });
+  test('owner workload: Kabir Shah owns 126 of 180 brands', async () => {
+    const w = await all(`select * from get_owner_workload('2025-03-15')`);
+    assert.equal(num(w.find((r) => r.owner_name === 'Kabir Shah').brands_owned), 126);
+    assert.equal(w.reduce((s, r) => s + num(r.brands_owned), 0), 180);
+  });
+  test('tasks link to initiatives', async () => {
+    await db.query('begin');
+    try {
+      await db.query(`select * from create_tasks('[{"title":"Ask alumni for intros","owner_id":"T01","initiative_id":"B1"}]'::jsonb)`);
+      const i = await one(`select open_tasks from get_initiatives('2025-03-15') where id = 'B1'`);
+      assert.equal(num(i.open_tasks), 1);
+      assert.equal((await all(`select * from list_tasks(p_initiative_id => 'B1')`)).length, 1);
+    } finally {
+      await db.query('rollback');
+    }
+  });
+  test('campaigns: create, reassign owner, set dates; logged; reset restores', async () => {
+    await db.query('begin');
+    try {
+      await db.query(`select set_config('request.headers', '{"x-sgc-actor":"test user","x-sgc-asof":"2025-03-15"}', true)`);
+      const c = await one(`select * from upsert_campaign('{"campaign_name":"Alumni intros","channel":"introduction","owner_id":"T05","planned_start":"2025-03-17","planned_end":"2025-04-05"}'::jsonb)`);
+      assert.equal(c.sponsor_campaign_id, 'SC07');
+      assert.equal(c.owner_name, 'Nisha Rao');
+      await db.query(`select upsert_campaign('{"sponsor_campaign_id":"SC01","owner_id":"T03"}'::jsonb)`);
+      const log = await all(`select * from edit_log where entity = 'sponsor_campaigns' order by id`);
+      assert.ok(log.some((l) => l.action === 'create' && l.entity_id === 'SC07' && l.actor === 'test user'));
+      const own = log.find((l) => l.entity_id === 'SC01' && l.field === 'owner_id');
+      assert.deepEqual([own.old_value, own.new_value, own.as_of], ['T02', 'T03', '2025-03-15']);
+      await db.query('select reset_demo_data()');
+      assert.equal((await one(`select owner_id from sponsor_campaigns where sponsor_campaign_id = 'SC01'`)).owner_id, 'T02');
+      assert.equal(num((await one(`select count(*) n from sponsor_campaigns`)).n), 6);
+    } finally {
+      await db.query('rollback');
+    }
+  });
+  test('edit log: stage change shows old and new stage; assumption, setting, threshold, task edits are all logged', async () => {
+    await db.query('begin');
+    try {
+      await db.query(`select set_config('request.headers', '{"x-sgc-actor":"web user","x-sgc-asof":"2025-04-20"}', true)`);
+      await db.query(`select change_opportunity_stage('O053', 'partner_confirmed', '2025-04-20 23:59:00+05:30')`);
+      await db.query(`select update_assumption('close_rate_new', 0.4)`);
+      await db.query(`select update_setting('payment_terms_days', 14)`);
+      await db.query(`select update_flag_threshold('pace_change_below', 0.75)`);
+      const [t] = (await db.query(`select * from create_tasks('[{"title":"Call Cedar","owner_id":"T01"}]'::jsonb)`)).rows;
+      await db.query(`select update_task($1, '{"status":"done"}'::jsonb)`, [t.id]);
+      const log = await all('select * from edit_log order by id');
+      const stage = log.find((l) => l.action === 'stage change');
+      assert.deepEqual([stage.entity_id, stage.old_value, stage.new_value, stage.actor, stage.as_of], ['O053', 'negotiating', 'partner_confirmed', 'web user', '2025-04-20']);
+      for (const [entity, field] of [['assumptions', 'value'], ['settings', 'value'], ['flag_thresholds', 'value'], ['tasks', 'status']]) {
+        assert.ok(log.some((l) => l.entity === entity && l.field === field), `${entity}.${field} logged`);
+      }
+      assert.ok(log.some((l) => l.entity === 'tasks' && l.action === 'create'));
+      // seed functions do not flood the log (the terms change re-derived 21 invoices silently)
+      assert.equal(log.filter((l) => l.entity === 'payments').length, 1); // only the auto-invoice for O053
+    } finally {
+      await db.query('rollback');
+    }
+  });
+  test('reset demo data removes app edits and tasks, keeps the dataset, logs the reset', async () => {
+    await db.query('begin');
+    try {
+      await db.query(`select change_opportunity_stage('O053', 'partner_confirmed', '2025-04-20 23:59:00+05:30')`);
+      await db.query(`select * from create_tasks('[{"title":"x"}]'::jsonb)`);
+      await db.query(`select update_assumption('close_rate_existing', 0.5)`);
+      await db.query('select reset_demo_data()');
+      assert.equal(num((await one(`select partnerships_actual from get_targets('2025-04-20')`)).partnerships_actual), 24);
+      assert.equal(num((await one('select count(*) n from tasks')).n), 0);
+      assert.equal(num((await one(`select collected_lakh from plan_2026() where step = 2`)).collected_lakh), 16.1);
+      assert.equal(num((await one(`select count(*) n from opportunity_history`)).n), 228);
+      assert.equal((await one(`select action from edit_log order by id desc limit 1`)).action, 'reset');
+    } finally {
+      await db.query('rollback');
+    }
+  });
+});
+
+describe('group D: data checks, replay, what changed, budgets, reload, Monday brief', () => {
+  test('data checks: every trap passes against hand-verified values', async () => {
+    const rows = await all('select * from get_data_checks()');
+    assert.ok(rows.length >= 10);
+    for (const r of rows) assert.equal(r.pass, true, `${r.trap}: ${r.check_name} -> ${r.actual}`);
+    const traps = new Set(rows.map((r) => r.trap));
+    for (const t of ['Duplicate IDs', 'Trailing blank rows', 'Version histories read as of a date', 'Target change on 15 Mar',
+      'Cobalt Learning withdrawal', 'Post-event dates', 'In-kind vs cash', 'Activations are association only']) assert.ok(traps.has(t), t);
+  });
+  test('data checks fail when the data changes (Cobalt withdrawal removed)', async () => {
+    await db.query('begin');
+    try {
+      await db.query(`delete from opportunity_history where opportunity_id = 'O006' and stage = 'withdrawn'`);
+      const c = await one(`select * from get_data_checks() where trap = 'Cobalt Learning withdrawal'`);
+      assert.equal(c.pass, false);
+      assert.equal(c.actual, '20 then 20');
+    } finally {
+      await db.query('rollback');
+    }
+  });
+  test('explain_change 19 -> 20 Mar: 20 then 19, Cobalt Learning withdrew (-₹80,000)', async () => {
+    const rows = await all(`select * from explain_change('2025-03-19', '2025-03-20')`);
+    const s = rows.find((r) => r.change_type === 'summary' && r.entity === 'Confirmed partnerships');
+    assert.deepEqual([s.from_value, s.to_value, num(s.value_inr)], ['20', '19', -1]);
+    const w = rows.find((r) => r.change_type === 'withdrawal');
+    assert.match(w.entity, /Cobalt Learning/);
+    assert.equal(num(w.value_inr), -80000);
+    const v = rows.find((r) => r.entity === 'Confirmed value');
+    assert.equal(num(v.from_value), 1740000); // ₹17.4L on 19 Mar
+  });
+  test('explain_change 1 -> 15 Mar: confirmed 10 -> 17, target 20 -> 28', async () => {
+    const rows = await all(`select * from explain_change('2025-03-01', '2025-03-15') where change_type = 'summary'`);
+    const by = Object.fromEntries(rows.map((r) => [r.entity, [r.from_value, r.to_value]]));
+    assert.deepEqual(by['Confirmed partnerships'], ['10', '17']);
+    assert.deepEqual(by['Target (partnerships)'], ['20', '28']);
+  });
+  test('replay week and backtest: first firing weeks and hours saved', async () => {
+    const weeks = (await all('select * from replay_weeks()')).map((w) => w.week_end);
+    assert.equal(weeks[0], '2025-01-20');
+    assert.equal(weeks[weeks.length - 1], '2025-04-12');
+    const rw = await one(`select * from get_replay_week('2025-03-17')`);
+    assert.ok(rw.flags.pace && rw.top_action);
+    const bt = await all('select * from get_backtest()');
+    const cold = bt.find((b) => b.rule_key === 'cold_follow_ups');
+    assert.equal(cold.first_fired, '2025-02-10');
+    assert.ok(num(cold.hours_saved) > 0);
+    assert.equal(bt.find((b) => b.rule_key === 'seven_day_opp').first_fired, '2025-02-03');
+  });
+  test('budgets: cost per ₹ raised by campaign; all seeded rows simulated', async () => {
+    const rows = await all(`select * from get_budget_summary($1)`, [D]);
+    const sc04 = rows.find((r) => r.scope_id === 'SC04');
+    assert.equal(num(sc04.cost_per_rupee_raised), 0.0075); // ₹5,000 / ₹6,70,000
+    assert.equal(rows.find((r) => r.scope_id === 'SC01').cost_per_rupee_raised, null); // nothing raised
+    assert.ok(rows.every((r) => r.simulated));
+  });
+  test('Monday brief at 15 Mar: pace, amber flags, three actions with owners (each can become a task)', async () => {
+    const rows = await all(`select * from get_monday_brief('2025-03-15')`);
+    assert.equal(rows.filter((r) => r.section === 'pace').length, 1);
+    const actions = rows.filter((r) => r.section === 'action');
+    assert.equal(actions.length, 3);
+    assert.ok(actions.every((a) => a.owner_id && a.due_date === '2025-03-22'));
+    assert.deepEqual(actions.map((a) => a.owner_name).sort(), ['Kabir Shah', 'Meera Iyer', 'Nisha Rao']);
+  });
+  test('full reload (upload path): clear, reload with the same cleaning rules, checks pass again', async () => {
+    const { readDataset } = await import('../scripts/lib/dataset.mjs');
+    const fs = await import('node:fs');
+    const { tables, report } = await readDataset(fs.readFileSync('data/Sponsor_Dataset.xlsx'));
+    await db.query('begin');
+    try {
+      await db.query('select clear_all_data()');
+      assert.equal(num((await one('select count(*) n from brands')).n), 0);
+      for (const t of ['read_me', 'field_guide', 'event', 'targets', 'brands', 'sponsor_contacts', 'sponsor_campaigns',
+        'sponsor_interactions', 'brand_qualification', 'partner_opportunities', 'opportunity_history', 'sponsor_activations']) {
+        const cols = tables[t].columns.map((c) => `"${c}"`).join(', ');
+        await db.query(`insert into ${t} (${cols}) select ${cols} from jsonb_populate_recordset(null::${t}, $1::jsonb)`, [JSON.stringify(tables[t].rows)]);
+      }
+      await db.query('select record_import($1::jsonb, $2)', [JSON.stringify(report), 'upload: test.xlsx']);
+      await db.query('select seed_app_data()');
+      const checks = await all('select * from get_data_checks()');
+      assert.ok(checks.every((c) => c.pass));
+      assert.equal((await one(`select action from edit_log order by id desc limit 1`)).action, 'dataset load');
+    } finally {
+      await db.query('rollback');
+    }
+  });
+});

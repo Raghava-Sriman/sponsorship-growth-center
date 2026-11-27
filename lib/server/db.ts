@@ -92,6 +92,26 @@ export async function rpc<T = Row>(fn: RpcName, args: Record<string, unknown> = 
   return (Array.isArray(data) ? data : [data]) as T[];
 }
 
+// Bulk insert into a SOURCE table (used only by the dataset re-seed). Table names are allow-listed.
+const SOURCE_TABLES = ['read_me', 'field_guide', 'event', 'targets', 'brands', 'sponsor_contacts', 'sponsor_campaigns',
+  'sponsor_interactions', 'brand_qualification', 'partner_opportunities', 'opportunity_history', 'sponsor_activations'] as const;
+
+export async function insertRows(table: string, columns: string[], rows: Record<string, unknown>[]): Promise<void> {
+  if (!(SOURCE_TABLES as readonly string[]).includes(table)) throw new Error(`Table not allowed: ${table}`);
+  columns.forEach((c) => { if (!/^[a-z_][a-z0-9_]*$/.test(c)) throw new Error(`Bad column ${c}`); });
+  for (let i = 0; i < rows.length; i += 500) {
+    const chunk = rows.slice(i, i + 500);
+    if (process.env.DATA_BACKEND === 'pglite') {
+      const db = await pglite();
+      const cols = columns.map((c) => `"${c}"`).join(', ');
+      await db.query(`insert into ${table} (${cols}) select ${cols} from jsonb_populate_recordset(null::${table}, $1::jsonb)`, [JSON.stringify(chunk)]);
+    } else {
+      const { error } = await supabase().from(table).insert(chunk);
+      if (error) throw new Error(`${table}: ${error.message}`);
+    }
+  }
+}
+
 export async function rpcOne<T = Row>(fn: RpcName, args: Record<string, unknown> = {}): Promise<T | undefined> {
   return (await rpc<T>(fn, args))[0];
 }

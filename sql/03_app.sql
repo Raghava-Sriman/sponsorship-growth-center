@@ -14,6 +14,7 @@ begin
   ('default_as_of', 'Default as-of date', null, '2025-03-15', 'Start of the revised target plan (55 qualified / 28 partnerships)', 20),
   ('season_start', 'Season start (week 1)', null, '2025-01-15', '"By week N" rules count weeks from this date', 30),
   ('review_after', 'Review mode after', null, '2025-04-13', 'Event end date. Later dates show results only, no recommendations', 40);
+  perform set_config('sgc.skip_log', 'off', true);
 end $$;
 
 
@@ -68,6 +69,7 @@ begin
      'Share of signed cash collected before the event', 100),
   ('prefest_collection_stretch', 'Collected before the fest (stretch: upfront terms)', 0.85, '0.85', 'ratio', 'assumption',
      'Upfront terms raise pre-fest collection', 101);
+  perform set_config('sgc.skip_log', 'off', true);
 end $$;
 
 create or replace function get_assumptions()
@@ -165,6 +167,7 @@ begin
   from opportunities_asof(data_end_date()) o
   where o.stage = 'partner_confirmed' and o.support_type = 'cash';
   get diagnostics n = row_count;
+  perform set_config('sgc.skip_log', 'off', true);
   return n;
 end $$;
 
@@ -397,6 +400,7 @@ begin
   ('fnb_cohort', 'Bet 5 F&B package', 'Engaged F&B brands in the pool', 16, 'count', null, 61),
   ('fnb_stop_below', 'Bet 5 F&B package', 'Stop if below this many by the stop week', 2, 'count', null, 62),
   ('fnb_stop_by_week', 'Bet 5 F&B package', 'Stop check applies from season week', 4, 'week', null, 63);
+  perform set_config('sgc.skip_log', 'off', true);
 end $$;
 
 create or replace function get_flag_thresholds()
@@ -428,6 +432,7 @@ begin
      (select owner_name from list_owners() where owner_id = 'T03'), 'tier_ladder', 'Share of deals choosing Gold', '25%'),
   ('B5', 5, 'F&B package', 'Sampling package for the 16 engaged Food and beverage brands', 0.4, 'low', 65, 'T02',
      (select owner_name from list_owners() where owner_id = 'T02'), 'fnb_package', 'Engaged F&B brands that qualify', '4 of 16');
+  perform set_config('sgc.skip_log', 'off', true);
 end $$;
 
 create or replace function update_initiative(p_id text, p_patch jsonb) returns initiatives
@@ -476,6 +481,7 @@ begin
   ('initiative', 'B4', 'collateral', 5000, true, 'Simulated: tier brochure'),
   ('initiative', 'B5', 'stall', 12000, true, 'Simulated: sampling stall'),
   ('initiative', 'B5', 'collateral', 4000, true, 'Simulated: F&B package deck');
+  perform set_config('sgc.skip_log', 'off', true);
 end $$;
 
 create or replace function upsert_budget(p_scope text, p_scope_id text, p_budget_inr numeric) returns budgets
@@ -654,6 +660,9 @@ begin
   select r->>'table', r->>'sheet', (r->>'rows_in_sheet')::int, (r->>'blank_rows_dropped')::int, (r->>'rows_with_id')::int,
          (r->>'duplicates_removed')::int, (r->>'after_dedupe')::int, p_source
   from jsonb_array_elements(p_report) r;
+  insert into edit_log (actor, action, entity, new_value, note)
+  values (edit_actor(), 'dataset load', 'all source tables', p_source,
+          (select sum((r->>'after_dedupe')::int) from jsonb_array_elements(p_report) r) || ' rows loaded after removing blank rows and duplicate IDs');
 end $$;
 
 create or replace function get_import_log()
@@ -671,6 +680,7 @@ begin
   delete from sponsor_contacts where true; delete from sponsor_campaigns_original where true; delete from sponsor_campaigns where true;
   delete from brands where true; delete from targets where true; delete from event where true;
   delete from field_guide where true; delete from read_me where true;
+  perform set_config('sgc.skip_log', 'off', true);
 end $$;
 
 -- After the source tables are loaded: seed every app table.
