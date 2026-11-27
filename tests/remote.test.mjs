@@ -54,9 +54,32 @@ describe('Supabase: expected values as of 20 Apr 2025', () => {
     assert.equal(fb.deals, 6);
     assert.equal(Math.round(fb.avg_deal_inr), 91667);
   });
-  test('2026 plan 14.0 / 16.1 / 28.5', async () => {
+  test('2026 plan (v3) 14.0 / 16.1 / 27.6; 0.60 close rate -> 10.8 / 20.4', async () => {
     const p = await rpc('plan_2026');
-    assert.deepEqual([1, 2, 6].map((s) => Number(p.find((r) => r.step === s).collected_lakh)), [14.0, 16.1, 28.5]);
+    assert.deepEqual([1, 2, 6].map((s) => Number(p.find((r) => r.step === s).collected_lakh)), [14.0, 16.1, 27.6]);
+    const w = await rpc('plan_2026', { p_overrides: { close_rate_existing: 0.6 } });
+    assert.deepEqual([2, 6].map((s) => Number(w.find((r) => r.step === s).collected_lakh)), [10.8, 20.4]);
+  });
+  test('15 Mar default: 17 of 28, 55 of 55; payments ₹14.2L before the event; all data checks pass', async () => {
+    const [t] = await rpc('get_targets', { as_of: '2025-03-15' });
+    assert.deepEqual([t.partnerships_actual, t.partnerships_goal, t.qualified_actual, t.qualified_goal], [17, 28, 55, 55]);
+    const [c] = await rpc('get_cash_position', { as_of: D });
+    assert.equal(c.received_before_event_inr, 1420000);
+    const checks = await rpc('get_data_checks');
+    assert.ok(checks.length >= 10 && checks.every((x) => x.pass), JSON.stringify(checks.filter((x) => !x.pass)));
+  });
+  test('anon key: can read tables, cannot write, cannot call functions', async () => {
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, anonKey, { auth: { persistSession: false } });
+    const read = await anon.from('brands').select('brand_id', { count: 'exact', head: true });
+    assert.ifError(read.error);
+    assert.equal(read.count, 180);
+    const write = await anon.from('tasks').insert({ title: 'anon write test' });
+    assert.ok(write.error, 'anon insert must fail');
+    const upd = await anon.from('assumptions').update({ value: 0 }).eq('key', 'cash_share').select();
+    assert.ok(upd.error || (upd.data ?? []).length === 0, 'anon update must not change rows');
+    const fn = await anon.rpc('reset_demo_data');
+    assert.ok(fn.error, 'anon must not execute functions');
   });
   test('owners from data include T03 Meera Iyer', async () => {
     const o = await rpc('list_owners');

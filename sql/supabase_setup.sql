@@ -19,7 +19,7 @@ begin
   end loop;
 end $$;
 
-drop table if exists tasks, payments, assumptions cascade;
+drop table if exists edit_log, import_log, costs, budgets, tasks, initiatives, payments, assumptions, settings, flag_thresholds, sponsor_campaigns_original cascade;
 drop table if exists sponsor_activations, opportunity_history, partner_opportunities, brand_qualification,
   sponsor_interactions, sponsor_campaigns, sponsor_contacts, brands, targets, event, field_guide, read_me cascade;
 drop sequence if exists app_history_seq;
@@ -51,7 +51,8 @@ create table sponsor_contacts (
 create table sponsor_campaigns (
   campaign_name text, channel text, objective text, audience text, owner_name text,
   planned_start_at timestamptz, planned_end_at timestamptz, created_at timestamptz,
-  sponsor_campaign_id text primary key, owner_id text
+  sponsor_campaign_id text primary key, owner_id text,
+  created_in_app boolean not null default false   -- app column: campaigns added on the Owners page
 );
 
 create table sponsor_interactions (
@@ -100,13 +101,35 @@ create table sponsor_activations (
 create sequence app_history_seq;
 
 -- ---------- App tables ----------
+-- Copy of the source campaigns so "Reset demo data" can undo campaign edits.
+create table sponsor_campaigns_original as select * from sponsor_campaigns with no data;
+
+-- Settings that are not planning assumptions (payment terms, default date, season start).
+create table settings (
+  key text primary key, label text not null, value numeric, value_text text, note text, sort_order int not null default 0
+);
+
+-- Every decision-flag threshold, editable (slide 3 of the deck).
+create table flag_thresholds (
+  key text primary key, bet text not null, label text not null, value numeric not null, unit text, note text,
+  sort_order int not null default 0
+);
+
+-- The five 2026 bets (Initiatives page).
+create table initiatives (
+  id text primary key, bet_no int not null, name text not null, description text,
+  score_lakh numeric not null, confidence text, hours_budget numeric not null,
+  owner_id text, owner_name text, flag_key text, kpi text, need text
+);
+
 create table tasks (
   id bigint generated always as identity primary key,
   title text not null, description text,
   owner_id text, owner_name text,
   related_opportunity_id text references partner_opportunities(opportunity_id),
   related_brand_id text references brands(brand_id),
-  related_campaign_id text references sponsor_campaigns(sponsor_campaign_id),
+  related_campaign_id text references sponsor_campaigns(sponsor_campaign_id) on delete set null,
+  initiative_id text references initiatives(id) on delete set null,
   due_date date,
   status text not null default 'todo' check (status in ('todo','doing','done')),
   created_by text not null default 'user' check (created_by in ('user','chatbot')),
@@ -134,6 +157,34 @@ create table assumptions (
   updated_at timestamptz not null default now()
 );
 
+-- Budgets and costs in INR per campaign or initiative. Seeded values are SIMULATED (flagged per row).
+create table budgets (
+  scope text not null check (scope in ('campaign','initiative')), scope_id text not null,
+  budget_inr numeric not null, simulated boolean not null default true, note text,
+  primary key (scope, scope_id)
+);
+create table costs (
+  id bigint generated always as identity primary key,
+  scope text not null check (scope in ('campaign','initiative')), scope_id text not null,
+  category text not null check (category in ('collateral','activation delivery','stall','travel')),
+  amount_inr numeric not null, simulated boolean not null default true, note text
+);
+
+-- What the last import did (raw rows, blank rows dropped, duplicates removed). Feeds the Data checks page.
+create table import_log (
+  table_name text primary key, sheet text, rows_in_sheet int, blank_rows_dropped int, rows_with_id int,
+  duplicates_removed int, rows_loaded int, source_file text, loaded_at timestamptz not null default now()
+);
+
+-- Every write made in the app (filled by triggers).
+create table edit_log (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  actor text not null, action text not null, entity text not null, entity_id text,
+  field text, old_value text, new_value text, as_of date, note text
+);
+create index on edit_log (at desc);
+
 
 -- ===== 02_metrics.sql =====
 -- Sponsorship Growth Center: metric functions.
@@ -155,8 +206,33 @@ language sql stable as $$ select min(event_starts_at) from event $$;
 create or replace function campaign_kind(p_channel text) returns text
 language sql immutable as $$ select case when p_channel in ('introduction','web_inbound') then 'warm' else 'cold' end $$;
 
-create or replace function default_as_of() returns date
+-- Settings helpers (settings table: payment terms, default date, season start).
+create or replace function setting_num(p_key text, p_default numeric) returns numeric
+language sql stable as $$ select coalesce((select value from settings where key = p_key), p_default) $$;
+create or replace function setting_date(p_key text, p_default date) returns date
+language sql stable as $$ select coalesce((select value_text::date from settings where key = p_key), p_default) $$;
+
+-- Last day covered by the dataset (20 Apr 2025).
+create or replace function data_end_date() returns date
 language sql stable as $$ select max(history_end) from event $$;
+
+-- The app's default as-of date (settings.default_as_of, 15 Mar 2025: start of the revised target plan).
+create or replace function default_as_of() returns date
+language plpgsql stable as $$
+begin
+  return coalesce((select value_text::date from settings where key = 'default_as_of'), date '2025-03-15');
+exception when undefined_table then
+  return date '2025-03-15';
+end $$;
+
+-- Review mode: dates after the event (settings.review_after, 13 Apr 2025) show results only.
+create or replace function is_review_mode(as_of date) returns boolean
+language plpgsql stable as $$
+begin
+  return as_of > coalesce((select value_text::date from settings where key = 'review_after'), date '2025-04-13');
+exception when undefined_table then
+  return as_of > date '2025-04-13';
+end $$;
 
 -- ---------- snapshots ----------
 create or replace function interactions_asof(as_of date)
@@ -357,11 +433,11 @@ $$;
 create or replace function get_idle_qualified_summary(as_of date)
 returns table (level text, kind text, sponsor_campaign_id text, campaign_name text, owner_id text, owner_name text, idle_brands int)
 language sql stable as $$
-  select case when grouping(i.sponsor_campaign_id) = 1 then 'kind' else 'campaign_owner' end,
+  select case when grouping(i.kind) = 1 then 'total' when grouping(i.sponsor_campaign_id) = 1 then 'kind' else 'campaign_owner' end,
          i.kind, i.sponsor_campaign_id, i.campaign_name, i.owner_id, i.owner_name, count(*)::int
   from list_idle_qualified(as_of) i
-  group by grouping sets ((i.kind), (i.kind, i.sponsor_campaign_id, i.campaign_name, i.owner_id, i.owner_name))
-  order by 1 desc, 2 desc, 3, 5
+  group by grouping sets ((), (i.kind), (i.kind, i.sponsor_campaign_id, i.campaign_name, i.owner_id, i.owner_name))
+  order by case when grouping(i.kind) = 1 then 0 when grouping(i.sponsor_campaign_id) = 1 then 1 else 2 end, 2 desc, 3, 5
 $$;
 
 create or replace function list_stale_opportunities(as_of date, days int default 14)
@@ -427,11 +503,14 @@ returns table (as_of_date date, simulated boolean, signed_cash_inr numeric, sign
                invoices int, invoiced_inr numeric, received_inr numeric, received_before_event_inr numeric,
                invoiced_unpaid_inr numeric, overdue_unpaid_inr numeric, paid_invoices int, paid_before_event_invoices int,
                prefest_collection_rate numeric,
-               planned_prefest_collection_inr numeric, collected_vs_plan numeric, note text)
+               planned_prefest_collection_inr numeric, collected_vs_plan numeric,
+               due_before_event_inr numeric, received_before_t7_inr numeric, due_before_t7_inr numeric,
+               t7_at timestamptz, payment_terms_days int, note text)
 language sql stable as $$
   with o as (select * from opportunities_asof(as_of) where stage = 'partner_confirmed'),
   p as (select * from payments where invoice_date <= as_of),
   r as (select coalesce((select value from assumptions where key = 'prefest_collection_base'), 0.70) v),
+  t as (select event_start() - make_interval(days => coalesce((select value from flag_thresholds where key = 'upfront_measure_days'), 7)::int) t7),
   x as (
     select
       (select coalesce(sum(confirmed_value_inr),0) from o where support_type = 'cash') sc,
@@ -443,12 +522,15 @@ language sql stable as $$
       (select coalesce(sum(invoice_amount_inr - coalesce(case when received_at < cutoff(as_of) then received_amount_inr end,0)),0) from p) unpaid,
       (select coalesce(sum(invoice_amount_inr - coalesce(case when received_at < cutoff(as_of) then received_amount_inr end,0)),0) from p where due_date < as_of) overdue,
       (select count(*) from p where received_at < cutoff(as_of))::int npaid,
-      (select count(*) from p where received_at < cutoff(as_of) and received_at <= event_start())::int npaidb
+      (select count(*) from p where received_at < cutoff(as_of) and received_at <= event_start())::int npaidb,
+      (select coalesce(sum(invoice_amount_inr),0) from p where (due_date::text || ' 12:00:00+05:30')::timestamptz <= event_start()) dueb,
+      (select coalesce(sum(received_amount_inr),0) from p, t where received_at < cutoff(as_of) and received_at <= t.t7) rec7,
+      (select coalesce(sum(invoice_amount_inr),0) from p, t where (due_date::text || ' 12:00:00+05:30')::timestamptz <= t.t7) due7
   )
   select as_of, true, sc, sk, n, inv, rec, recb, unpaid, overdue, npaid, npaidb, r.v, round(sc * r.v, 2),
-         round(recb / nullif(sc * r.v, 0), 4),
-         'Payments are SIMULATED (deterministic seed rule), not source data. confirmed_value_inr is a reported value, not cash received.'
-  from x, r
+         round(recb / nullif(sc * r.v, 0), 4), dueb, rec7, due7, t.t7, setting_num('payment_terms_days', 21)::int,
+         'Payments are SIMULATED (invoice on confirmation, due after the payment terms, received on the due date), not source data. confirmed_value_inr is a reported value, not cash received.'
+  from x, r, t
 $$;
 
 -- ---------- owners ----------
@@ -581,90 +663,6 @@ language sql stable as $$
   where a.linked_at < cutoff(as_of)
 $$;
 
--- Decision flags: Slide 3 of the deck + CLAUDE.md thresholds.
--- flag: scale | change | stop | escalate | ok | watch | no data
-create or replace function get_decision_flags(as_of date)
-returns table (bet text, rule text, scope text, metric text, threshold text, flag text, action text)
-language sql stable as $$
-  -- Bet 1: upfront terms. Share of signed cash invoiced with a due date before the fest, checked at T-30
-  -- (or at the as-of date if that is earlier). CLAUDE.md: >=70% else push the advance-payment offer;
-  -- slide 3 splits the passing band: >=85% scale, 70-85% change.
-  select '1 Upfront terms', 'Signed cash due before the fest (at T-30)', 'all cash deals', x.metric,
-         '>=85% scale; 70-85% change; <70% stop (push advance payment)', x.flag, x.action
-  from (
-    select
-      coalesce(round(100 * inv / nullif(sc,0)) || '% (Rs ' || to_char(inv / 100000.0, 'FM990.00') || 'L of Rs ' || to_char(sc / 100000.0, 'FM990.00') || 'L signed cash, checked ' || to_char(chk, 'DD Mon YYYY') || '; simulated payments)', 'no signed cash'),
-      case when sc = 0 then 'no data' when inv / sc >= 0.85 then 'scale' when inv / sc >= 0.70 then 'change' else 'stop' end,
-      case when sc = 0 then 'No signed cash yet'
-           when inv / sc >= 0.85 then 'Offer upfront terms to every sponsor'
-           when inv / sc >= 0.70 then 'Bigger bonus deliverable for late signers'
-           else 'Push the advance-payment offer: chase 50% advances' end
-    from (
-      select chk,
-        (select coalesce(sum(confirmed_value_inr),0) from opportunities_asof(chk) where stage = 'partner_confirmed' and support_type = 'cash') sc,
-        (select coalesce(sum(p.invoice_amount_inr),0) from payments p
-           join opportunities_asof(chk) o on o.opportunity_id = p.opportunity_id and o.stage = 'partner_confirmed' and o.support_type = 'cash'
-           where p.invoice_date <= chk and p.due_date < ist_date(event_start())) inv
-      from (select least(as_of, ist_date(event_start() - interval '30 days')) chk) d
-    ) y
-  ) x(metric, flag, action)
-  union all
-  -- Bet 2: proposal within 7 days of qualifying
-  select '2 7-day proposals', 'Qualified brands with a proposal within 7 days', s.scope,
-         s.proposed_within_7d || ' of ' || s.cohort || ' (' || round(coalesce(s.rate,0) * 100) || '%); median '
-           || coalesce(s.median_days_to_proposal::text, '-') || ' days to first proposal; '
-           || (s.cohort - s.with_any_proposal) || ' never got one',
-         '>=80% scale; 50-80% change; <50% escalate', s.flag,
-         case s.flag when 'scale' then 'Give owners more brands'
-                     when 'change' then 'Move brands to owners with fewer open deals'
-                     when 'escalate' then 'Escalate: team heads clear the proposal backlog'
-                     else 'Not enough qualified brands yet' end
-  from get_proposal_sla(as_of) s
-  union all
-  -- Bet 3: warm intros per week (two most recent 7-day windows)
-  select '3 Warm intros', 'New warm brands per week', 'warm campaigns',
-         string_agg('week to ' || to_char(w.week_ending, 'DD Mon') || ': ' || w.new_warm_brands, ', ' order by w.week_ending),
-         '>=2/week for 2 weeks scale; 1-2 change; <1/week for 2 weeks stop (change sourcing)',
-         case when max(w.new_warm_brands) < 1 then 'stop'
-              when min(w.new_warm_brands) >= 2 then 'scale' else 'change' end,
-         case when max(w.new_warm_brands) < 1 then 'Below 1 new warm brand a week for 2 weeks: change sourcing'
-              when min(w.new_warm_brands) >= 2 then 'Move 2 more people into warm intros'
-              else 'Switch source: alumni or past sponsors' end
-  from (select * from get_warm_intake(as_of) order by week_ending desc limit 2) w
-  union all
-  -- Cold follow-ups (stop doing): per cold campaign
-  select 'Stop doing', 'Cold follow-ups after touch 2', c.sponsor_campaign_id || ' ' || c.campaign_name,
-         f.follow_up_sends || ' follow-up sends, ' || f.follow_up_replies || ' replies, ' || f.follow_up_positive || ' positive',
-         'stop if 0 positive after 30 follow-up sends',
-         case when f.follow_up_positive > 0 then 'ok'
-              when f.follow_up_sends >= 30 then 'stop'
-              else 'watch' end,
-         case when f.follow_up_positive > 0 then 'Follow-ups are producing positive replies'
-              when f.follow_up_sends >= 30 then 'Stop follow-ups after touch 2 (first touch only)'
-              else 'Below 30 follow-up sends; keep watching' end
-  from sponsor_campaigns c, lateral get_follow_up_summary(as_of, c.sponsor_campaign_id) f
-  where campaign_kind(c.channel) = 'cold'
-  union all
-  -- Stale opportunities -> tasks
-  select 'Execution', 'Open opportunities with no stage change in 14+ days', 'all open opportunities',
-         count(*) || ' stale, ' || count(*) filter (where not has_open_task) || ' without an open task',
-         'any stale opportunity becomes a task for its owner',
-         case when count(*) filter (where not has_open_task) > 0 then 'escalate' else 'ok' end,
-         case when count(*) filter (where not has_open_task) > 0 then 'Create a follow-up task for each owner (Pipeline page)'
-              else 'All stale opportunities have open tasks' end
-  from list_stale_opportunities(as_of, 14)
-  union all
-  select '4 Activation bundles', 'Attach rate; close rate bundled vs not', 'n/a',
-         (select count(*) from list_activations(as_of)) || ' activation links in 2025 (association only, not causal uplift)',
-         '>=25% attach scale; <15% after 8 offers change; bundled close rate 15 pts lower stop',
-         'no data', 'Bundles are a 2026 bet; the 2025 dataset has no bundle offers to measure'
-  union all
-  select '5 CSR / hiring track', 'CSR and HR meetings booked; proposals sent', 'n/a',
-         'No CSR or HR budget field in the dataset',
-         '1+ signed by week 6 scale; <3 meetings by week 4 stop',
-         'no data', 'Track CSR/HR meetings as tasks or a new campaign once the 2026 test starts'
-$$;
-
 -- One row per sponsor campaign with every stage count, conversion, value, reply rate by touch, and a decision flag.
 create or replace function compare_campaigns(as_of date)
 returns table (
@@ -722,45 +720,79 @@ $$;
 
 
 -- ===== 03_app.sql =====
--- Sponsorship Growth Center: app functions (edits, tasks, payments seed, assumptions, 2026 plan, schema description)
+-- Sponsorship Growth Center: app functions (settings, assumptions, 2026 plan v3, payments, edits, tasks, campaigns, log)
 
--- ---------- assumptions ----------
-create or replace function seed_assumptions() returns void language sql as $$
-  delete from assumptions where true;  -- explicit WHERE: Supabase blocks unqualified DELETE over the API
+-- Seed functions turn edit logging off for their own transaction (bulk re-seeds are not user edits).
+create or replace function skip_edit_log() returns void language sql as $$ select set_config('sgc.skip_log', 'on', true) $$;
+
+-- ---------- settings ----------
+create or replace function seed_settings() returns void language plpgsql as $$
+begin
+  perform skip_edit_log();
+  delete from settings where true;  -- explicit WHERE: Supabase blocks unqualified DELETE over the API
+  insert into settings (key, label, value, value_text, note, sort_order) values
+  ('payment_terms_days', 'Payment terms (days from invoice to due date)', 21, null,
+     'SIMULATED payments: invoice on confirmation, due this many days later, received on the due date', 10),
+  ('default_as_of', 'Default as-of date', null, '2025-03-15', 'Start of the revised target plan (55 qualified / 28 partnerships)', 20),
+  ('season_start', 'Season start (week 1)', null, '2025-01-15', '"By week N" rules count weeks from this date', 30),
+  ('review_after', 'Review mode after', null, '2025-04-13', 'Event end date. Later dates show results only, no recommendations', 40);
+  perform set_config('sgc.skip_log', 'off', true);
+end $$;
+
+
+create or replace function get_settings()
+returns table (key text, label text, value numeric, value_text text, note text)
+language sql stable as $$ select key, label, value, value_text, note from settings order by sort_order $$;
+
+create or replace function update_setting(p_key text, p_value numeric default null, p_value_text text default null) returns settings
+language plpgsql as $$
+declare r settings;
+begin
+  update settings set value = coalesce(p_value, value), value_text = coalesce(p_value_text, value_text)
+  where key = p_key returning * into r;
+  if r.key is null then raise exception 'Unknown setting %', p_key; end if;
+  if p_key = 'payment_terms_days' then perform seed_payments(); end if;  -- re-derive simulated invoices with new terms
+  return r;
+end $$;
+
+-- ---------- assumptions (2026 model v3) ----------
+create or replace function seed_assumptions() returns void language plpgsql as $$
+begin
+  perform skip_edit_log();
+  delete from assumptions where true;
   insert into assumptions (key, label, value, display, unit, source, note, sort_order) values
   ('warm_brands_base', 'Warm brands worked (base)', 44, '44', 'count', 'dataset',
      '2025 distinct brands touched by warm campaigns SC02, SC04, SC05', 10),
-  ('warm_brands_stretch', 'Warm brands worked (stretch)', 59, '59', 'count', 'assumption',
-     'Warm-intro engine adds ~15 brands (about 2 new warm brands per week over the season)', 11),
-  ('qualified_rate', 'Warm brand -> qualified', 36.0/44, '36/44', 'ratio', 'dataset',
-     '2025: 36 of 44 warm brands qualified', 20),
+  ('warm_brands_stretch', 'Warm brands worked (stretch: warm-intro engine)', 59, '59', 'count', 'assumption',
+     'Warm-intro engine adds ~15 brands (about 2 new warm brands per week)', 11),
+  ('qualified_rate', 'Warm brand -> qualified', 36.0/44, '36/44', 'ratio', 'dataset', '2025: 36 of 44 warm brands qualified', 20),
   ('q_to_opp_2025', 'Qualified -> opportunity (2025)', 25.0/36, '25/36', 'ratio', 'dataset',
-     '2025: 25 opportunities from 36 warm qualified brands (12 warm qualified brands left idle)', 30),
-  ('q_to_opp_plan', 'Qualified -> opportunity (plan)', 0.90, '0.90', 'ratio', 'assumption',
-     'Plan: 7-day proposal SLA so almost every qualified brand gets an opportunity', 31),
+     '2025: 25 opportunities from 36 warm qualified brands (12 left idle)', 30),
+  ('q_to_opp_plan', 'Qualified -> opportunity (7-day rule)', 0.90, '0.90', 'ratio', 'assumption',
+     '7-day rule: an opportunity for 90% of qualified brands', 31),
   ('existing_opportunities', 'Opportunities worked the 2025 way', 25, '25', 'count', 'dataset',
-     '2025 warm opportunities; the first 25 close at the existing rate, extra ones at the new rate', 35),
-  ('close_rate_existing', 'Close rate, existing-style opportunities', 24.0/25, '24/25', 'ratio', 'dataset',
-     '2025: 24 of 25 warm opportunities confirmed', 40),
+     'The first 25 opportunities close at the warm close rate; extra ones at the new-brand rate', 35),
+  ('close_rate_existing', 'Warm close rate (close-rate input)', 24.0/25, '24/25', 'ratio', 'dataset',
+     '2025: 24 of 25 warm opportunities confirmed. New brands close at the lower of this and the new-brand rate', 40),
   ('close_rate_new', 'Close rate, newly worked qualified brands', 0.50, '0.50', 'ratio', 'assumption',
-     'Brands that were idle in 2025 are probably weaker; assume half close', 41),
+     'Brands left idle in 2025 are probably weaker; assume half close', 41),
   ('withdrawal_rate', 'Withdrawal rate (new deals only)', 1.0/25, '1/25', 'ratio', 'dataset',
-     '2025: 1 of 25 confirmed deals later withdrew. Applied to NEW deals only (2025 standing deals are already net)', 50),
-  ('cash_share', 'Cash share of deals', 20.0/24, '20/24', 'ratio', 'dataset',
-     '2025: 20 of 24 standing confirmed deals were cash', 60),
-  ('avg_cash_deal', 'Average cash deal (INR)', 100000, 'Rs 1,00,000', 'inr', 'dataset',
-     '2025: Rs 20,00,000 across 20 cash deals', 70),
-  ('upsell_share_stretch', 'Share of deals with activation bundle (stretch)', 0.25, '0.25', 'ratio', 'assumption',
-     'Stretch: activation bundles sold on 25% of deals', 80),
-  ('upsell_amount_stretch', 'Activation bundle add-on (INR, stretch)', 50000, 'Rs 50,000', 'inr', 'assumption',
-     '2025 activated deals averaged more than non-activated ones; that is an association, not proof bundles cause bigger deals', 81),
-  ('csr_extra_deals_stretch', 'Extra CSR / HR deals (stretch)', 3, '3', 'count', 'assumption',
-     'Stretch: test a CSR/HR budget pool for 3 extra deals', 82),
+     '2025: 1 of 25 confirmed deals withdrew (Cobalt Learning). Applied to NEW deals only', 50),
+  ('cash_share', 'Cash share of deals', 20.0/24, '20/24', 'ratio', 'dataset', '2025: 20 of 24 standing deals were cash', 60),
+  ('avg_cash_deal', 'Average cash deal (INR)', 100000, '₹1,00,000', 'inr', 'dataset', '2025: ₹20,00,000 across 20 cash deals', 70),
+  ('fnb_engaged_brands', 'Engaged F&B brands (F&B package pool)', 16, '16', 'count', 'dataset',
+     'Food and beverage brands whose latest status is engaged', 80),
+  ('fnb_qualify_rate', 'F&B package: engaged brands that qualify', 0.25, '0.25', 'ratio', 'assumption',
+     'F&B package converts 4 of the 16 engaged F&B brands', 81),
+  ('tier_gold_share', 'Tier ladder: share choosing Gold', 0.25, '0.25', 'ratio', 'assumption', 'Tier ladder: a quarter of deals pick Gold', 90),
+  ('tier_gold_uplift', 'Tier ladder: Gold uplift per deal (INR)', 50000, '₹50,000', 'inr', 'assumption',
+     'Gold adds ₹50,000. 2025 activated deals were larger, but that is an association, not proof', 91),
   ('prefest_collection_base', 'Collected before the fest (base)', 0.70, '0.70', 'ratio', 'GHC experience',
-     'Share of signed cash collected before the event', 90),
-  ('prefest_collection_stretch', 'Collected before the fest (stretch)', 0.85, '0.85', 'ratio', 'assumption',
-     'Stretch: advance-payment incentive raises pre-fest collection', 91);
-$$;
+     'Share of signed cash collected before the event', 100),
+  ('prefest_collection_stretch', 'Collected before the fest (stretch: upfront terms)', 0.85, '0.85', 'ratio', 'assumption',
+     'Upfront terms raise pre-fest collection', 101);
+  perform set_config('sgc.skip_log', 'off', true);
+end $$;
 
 create or replace function get_assumptions()
 returns table (key text, label text, value numeric, display text, unit text, source text, note text, updated_at timestamptz)
@@ -773,85 +805,91 @@ language plpgsql as $$
 declare r assumptions;
 begin
   update assumptions set value = p_value,
-    display = case when unit = 'inr' then 'Rs ' || p_value::text else p_value::text end,
+    display = case when unit = 'inr' then '₹' || p_value::text else p_value::text end,
     updated_at = now()
   where key = p_key returning * into r;
   if r.key is null then raise exception 'Unknown assumption %', p_key; end if;
   return r;
 end $$;
 
--- ---------- 2026 plan (port of sponsor_model_2026.py run()) ----------
---   qual = warm_brands * qualified_rate
---   opps = qual * q_to_opp
---   existing = min(opps, existing_opportunities) * close_rate_existing
---   new = (max(opps - existing_opportunities, 0) * close_new + extra_deals) * (1 - withdrawal_rate)
---   deals = existing + new ; cash_deals = deals * cash_share
---   avg = avg_cash_deal + upsell_share * upsell_amount
---   signed_cash = cash_deals * avg ; collected = signed_cash * prefest_rate
-create or replace function plan_2026()
+-- ---------- 2026 plan: exact port of run() in sponsor_model_v3.py ----------
+--   fq    = engaged F&B brands x F&B qualify rate (only when the F&B package is on)
+--   opps  = 25 + (warm - 44) x QR x q2o + fq x q2o       when q2o is the 2025 rate
+--         = (warm x QR + fq) x q2o                       otherwise
+--   old   = min(opps, 25) ; new = opps - old
+--   deals = old x c_old + new x c_new x (1 - withdrawal)  with c_new = min(close_rate_new, c_old) (v3 sensitivity rule)
+--   avg   = avg cash deal + (Gold share x Gold uplift when the tier ladder is on)
+--   signed cash = deals x cash share x avg ; cash before fest = signed cash x pre-fest rate
+-- p_overrides lets callers (Plan page, chatbot what-ifs) change any assumption without saving it.
+create or replace function plan_2026(p_overrides jsonb default '{}'::jsonb)
 returns table (step int, scenario text, warm_brands numeric, qualified numeric, opportunities numeric, deals numeric,
-               cash_deals numeric, avg_cash_deal_inr numeric, signed_cash_inr numeric, prefest_rate numeric,
-               collected_inr numeric, collected_lakh numeric, assumptions_used text)
+               cash_deals numeric, avg_cash_deal_inr numeric, signed_cash_inr numeric, signed_cash_lakh numeric,
+               prefest_rate numeric, collected_inr numeric, collected_lakh numeric, contribution_lakh numeric,
+               close_rate_used numeric, assumptions_used text)
 language sql stable as $$
-  with a as (select jsonb_object_agg(key, value) j from assumptions),
+  with a as (select coalesce((select jsonb_object_agg(key, value) from assumptions), '{}'::jsonb) || coalesce(p_overrides, '{}'::jsonb) j),
   v as (
     select (j->>'warm_brands_base')::numeric wb, (j->>'warm_brands_stretch')::numeric ws,
            (j->>'qualified_rate')::numeric qr, (j->>'q_to_opp_2025')::numeric q25, (j->>'q_to_opp_plan')::numeric qp,
            (j->>'existing_opportunities')::numeric ex, (j->>'close_rate_existing')::numeric ce, (j->>'close_rate_new')::numeric cn,
            (j->>'withdrawal_rate')::numeric wd, (j->>'cash_share')::numeric cs, (j->>'avg_cash_deal')::numeric ac,
-           (j->>'upsell_share_stretch')::numeric us, (j->>'upsell_amount_stretch')::numeric ua,
-           (j->>'csr_extra_deals_stretch')::numeric xd,
+           (j->>'fnb_engaged_brands')::numeric fe, (j->>'fnb_qualify_rate')::numeric fr,
+           (j->>'tier_gold_share')::numeric gs, (j->>'tier_gold_uplift')::numeric gu,
            (j->>'prefest_collection_base')::numeric pb, (j->>'prefest_collection_stretch')::numeric ps
     from a
   ),
-  s(step, scenario, warm, q2o, closenew, extra, upshare, upamt, prefest, used) as (
-    select 1, '2025 estimate', wb, q25, 0::numeric, 0::numeric, 0::numeric, 0::numeric, pb,
+  s(step, scenario, warm, use25, fnb, tiers, pf, used) as (
+    select 1, '2025 (estimate)', wb, true, false, false, pb,
            'warm_brands_base, qualified_rate, q_to_opp_2025, close_rate_existing, cash_share, avg_cash_deal, prefest_collection_base' from v
-    union all select 2, 'Base: 7-day proposal SLA', wb, qp, cn, 0, 0, 0, pb,
-           '+ q_to_opp_plan, close_rate_new, withdrawal_rate' from v
-    union all select 3, '+ warm intro engine', ws, qp, cn, 0, 0, 0, pb, '+ warm_brands_stretch' from v
-    union all select 4, '+ CSR/HR pool test', ws, qp, cn, xd, 0, 0, pb, '+ csr_extra_deals_stretch' from v
-    union all select 5, '+ activation bundles', ws, qp, cn, xd, us, ua, pb, '+ upsell_share_stretch, upsell_amount_stretch' from v
-    union all select 6, 'Stretch (+ advance-payment incentive)', ws, qp, cn, xd, us, ua, ps, '+ prefest_collection_stretch' from v
+    union all select 2, 'Base: 7-day rule', wb, false, false, false, pb, '+ q_to_opp_plan, close_rate_new, withdrawal_rate' from v
+    union all select 3, '+ warm-intro engine', ws, false, false, false, pb, '+ warm_brands_stretch' from v
+    union all select 4, '+ F&B package', ws, false, true, false, pb, '+ fnb_engaged_brands, fnb_qualify_rate' from v
+    union all select 5, '+ tier ladder', ws, false, true, true, pb, '+ tier_gold_share, tier_gold_uplift' from v
+    union all select 6, 'Stretch: + upfront terms', ws, false, true, true, ps, '+ prefest_collection_stretch' from v
   ),
-  calc as (
+  c as (
     select s.*, v.*,
-      s.warm * v.qr as qual,
-      s.warm * v.qr * s.q2o as opps
+      case when s.fnb then v.fe * v.fr else 0 end as fq
     from s, v
   ),
-  calc2 as (
+  o as (
     select c.*,
-      least(c.opps, c.ex) * c.ce + (greatest(c.opps - c.ex, 0) * c.closenew + c.extra) * (1 - c.wd) as d
-    from calc c
+      c.warm * c.qr + c.fq as qual,
+      case when c.use25 then c.ex + (c.warm - c.wb) * c.qr * c.q25 + c.fq * c.q25
+           else (c.warm * c.qr + c.fq) * c.qp end as opps
+    from c
+  ),
+  d as (
+    select o.*,
+      least(o.opps, o.ex) * o.ce + (o.opps - least(o.opps, o.ex)) * least(o.cn, o.ce) * (1 - o.wd) as dl,
+      o.ac + case when o.tiers then o.gs * o.gu else 0 end as avg_deal
+    from o
   )
-  select step, scenario, round(warm, 2), round(qual, 2), round(opps, 2), round(d, 2), round(d * cs, 2),
-         round(ac + upshare * upamt, 2), round(d * cs * (ac + upshare * upamt), 2), prefest,
-         round(d * cs * (ac + upshare * upamt) * prefest, 2),
-         round(d * cs * (ac + upshare * upamt) * prefest / 100000, 1),
-         used
-  from calc2 order by step
+  select step, scenario, round(warm, 2), round(qual, 2), round(opps, 2), round(dl, 2), round(dl * cs, 2), round(avg_deal, 2),
+         round(dl * cs * avg_deal, 2), round(dl * cs * avg_deal / 100000, 1), pf,
+         round(dl * cs * avg_deal * pf, 2), round(dl * cs * avg_deal * pf / 100000, 1),
+         round((dl * cs * avg_deal * pf - lag(dl * cs * avg_deal * pf) over (order by step)) / 100000, 1),
+         round(ce, 4), used
+  from d order by step
 $$;
 
 -- ---------- payments (SIMULATED) ----------
--- Rule: one invoice per confirmed cash opportunity (latest stage partner_confirmed as of the data end date);
--- invoice_amount = confirmed_value_inr; invoice_date = first confirmation date (IST); due_date = invoice_date + 21 days;
--- received (full amount, at 12:00 IST on the due date) only if the deal was confirmed 30+ days before the event start; else unpaid.
+-- Rule: one invoice per confirmed cash opportunity (latest stage partner_confirmed at the data end date).
+-- invoice_amount = confirmed_value_inr; invoice_date = first confirmation date (IST);
+-- due_date = invoice_date + payment terms (setting, default 21 days); received in full on the due date (12:00 IST).
 create or replace function seed_payments() returns int language plpgsql as $$
-declare n int;
+declare n int; terms int := setting_num('payment_terms_days', 21)::int;
 begin
+  perform skip_edit_log();
   delete from payments where true;
   insert into payments (opportunity_id, invoice_amount_inr, invoice_date, due_date, received_amount_inr, received_at, note)
-  select o.opportunity_id, o.confirmed_value_inr, ist_date(o.first_confirmed_at), ist_date(o.first_confirmed_at) + 21,
-         case when o.first_confirmed_at <= event_start() - interval '30 days' then o.confirmed_value_inr end,
-         case when o.first_confirmed_at <= event_start() - interval '30 days'
-              then ((ist_date(o.first_confirmed_at) + 21)::text || ' 12:00:00+05:30')::timestamptz end,
-         case when o.first_confirmed_at <= event_start() - interval '30 days'
-              then 'SIMULATED: confirmed 30+ days before the event, assumed paid on the due date'
-              else 'SIMULATED: confirmed within 30 days of the event, assumed unpaid before the event' end
-  from opportunities_asof(default_as_of()) o
+  select o.opportunity_id, o.confirmed_value_inr, ist_date(o.first_confirmed_at), ist_date(o.first_confirmed_at) + terms,
+         o.confirmed_value_inr, ((ist_date(o.first_confirmed_at) + terms)::text || ' 12:00:00+05:30')::timestamptz,
+         'SIMULATED: invoiced on confirmation, due ' || terms || ' days later, assumed received on the due date'
+  from opportunities_asof(data_end_date()) o
   where o.stage = 'partner_confirmed' and o.support_type = 'cash';
   get diagnostics n = row_count;
+  perform set_config('sgc.skip_log', 'off', true);
   return n;
 end $$;
 
@@ -863,6 +901,7 @@ returns opportunity_history language plpgsql as $$
 declare
   l opportunity_history; r opportunity_history; eff timestamptz := coalesce(p_effective_at, now());
   v_owner_name text; v_support text; v_proposed numeric; v_confirmed numeric;
+  terms int := setting_num('payment_terms_days', 21)::int;
 begin
   select * into l from opportunity_history where opportunity_id = p_opportunity_id
     order by effective_at desc, history_id desc limit 1;
@@ -887,9 +926,10 @@ begin
   select support_type into v_support from partner_opportunities where opportunity_id = p_opportunity_id;
   if p_stage = 'partner_confirmed' and v_support = 'cash'
      and not exists (select 1 from payments where opportunity_id = p_opportunity_id) then
-    insert into payments (opportunity_id, invoice_amount_inr, invoice_date, due_date, note)
-    values (p_opportunity_id, v_confirmed, ist_date(eff), ist_date(eff) + 21,
-            'SIMULATED: auto-created when the stage was set to partner_confirmed in the app');
+    insert into payments (opportunity_id, invoice_amount_inr, invoice_date, due_date, received_amount_inr, received_at, note)
+    values (p_opportunity_id, v_confirmed, ist_date(eff), ist_date(eff) + terms, v_confirmed,
+            ((ist_date(eff) + terms)::text || ' 12:00:00+05:30')::timestamptz,
+            'SIMULATED: auto-created when the stage was set to partner_confirmed in the app; received on the due date');
   end if;
   return r;
 end $$;
@@ -913,7 +953,7 @@ begin
 end $$;
 
 -- ---------- tasks ----------
--- p_tasks: JSON array of {title, description, owner_id, related_opportunity_id, related_brand_id, related_campaign_id, due_date}
+-- p_tasks: JSON array of {title, description, owner_id, related_opportunity_id, related_brand_id, related_campaign_id, initiative_id, due_date}
 create or replace function create_tasks(p_tasks jsonb, p_created_by text default 'user')
 returns setof tasks language plpgsql as $$
 declare t jsonb; v_name text;
@@ -925,26 +965,27 @@ begin
       if v_name is null then raise exception 'Unknown owner %', t->>'owner_id'; end if;
     end if;
     return query insert into tasks (title, description, owner_id, owner_name, related_opportunity_id, related_brand_id,
-        related_campaign_id, due_date, status, created_by)
+        related_campaign_id, initiative_id, due_date, status, created_by)
       values (t->>'title', t->>'description', t->>'owner_id', coalesce(v_name, t->>'owner_name'),
         nullif(t->>'related_opportunity_id',''), nullif(t->>'related_brand_id',''), nullif(t->>'related_campaign_id',''),
-        nullif(t->>'due_date','')::date, coalesce(t->>'status','todo'), p_created_by)
+        nullif(t->>'initiative_id',''), nullif(t->>'due_date','')::date, coalesce(t->>'status','todo'), p_created_by)
       returning *;
   end loop;
 end $$;
 
--- Overdue is judged against the as-of date (the app replays CampusFest 2025 history; default 20 Apr 2025).
+-- Overdue is judged against the as-of date (the app replays CampusFest 2025 history; default 15 Mar 2025).
 create or replace function list_tasks(p_owner_id text default null, p_status text default null,
-  p_due_before date default null, p_open_only boolean default false, as_of date default null)
+  p_due_before date default null, p_open_only boolean default false, as_of date default null, p_initiative_id text default null)
 returns table (id bigint, title text, description text, owner_id text, owner_name text, related_opportunity_id text,
-               related_brand_id text, related_campaign_id text, due_date date, status text, created_by text,
+               related_brand_id text, related_campaign_id text, initiative_id text, due_date date, status text, created_by text,
                created_at timestamptz, is_overdue boolean)
 language sql stable as $$
   select t.id, t.title, t.description, t.owner_id, t.owner_name, t.related_opportunity_id, t.related_brand_id,
-         t.related_campaign_id, t.due_date, t.status, t.created_by, t.created_at,
+         t.related_campaign_id, t.initiative_id, t.due_date, t.status, t.created_by, t.created_at,
          t.status <> 'done' and t.due_date < coalesce(as_of, default_as_of())
   from tasks t
   where (p_owner_id is null or t.owner_id = p_owner_id)
+    and (p_initiative_id is null or t.initiative_id = p_initiative_id)
     and (p_status is null or t.status = p_status)
     and (p_due_before is null or t.due_date <= p_due_before)
     and (not p_open_only or t.status <> 'done')
@@ -1013,7 +1054,7 @@ language sql stable as $$
   from payments p
   join partner_opportunities po on po.opportunity_id = p.opportunity_id
   left join brands b on b.brand_id = po.brand_id
-  left join opportunities_asof(greatest(coalesce(as_of, default_as_of()), default_as_of())) o on o.opportunity_id = p.opportunity_id
+  left join opportunities_asof(data_end_date()) o on o.opportunity_id = p.opportunity_id
   order by p.invoice_date, p.id
 $$;
 
@@ -1047,34 +1088,946 @@ begin
     owner_id = case when p_patch ? 'owner_id' then nullif(p_patch->>'owner_id','') else owner_id end,
     owner_name = case when p_patch ? 'owner_id' then v_name else owner_name end,
     due_date = case when p_patch ? 'due_date' then nullif(p_patch->>'due_date','')::date else due_date end,
+    initiative_id = case when p_patch ? 'initiative_id' then nullif(p_patch->>'initiative_id','') else initiative_id end,
     status = case when p_patch ? 'status' then p_patch->>'status' else status end
   where id = p_id returning * into r;
   if r.id is null then raise exception 'Unknown task %', p_id; end if;
   return r;
 end $$;
 
+-- ---------- decision-flag thresholds (slide 3 of the deck; every number editable) ----------
+create or replace function seed_flag_thresholds() returns void language plpgsql as $$
+begin
+  perform skip_edit_log();
+  delete from flag_thresholds where true;
+  insert into flag_thresholds (key, bet, label, value, unit, note, sort_order) values
+  ('pace_target_total', 'Target pace', '2026 target: confirmed partnerships', 28, 'count', 'Pace = 2025 confirmation curve x target / 2025 total', 10),
+  ('pace_base_total', 'Target pace', '2025 deals signed (curve total)', 25, 'count', '25 deals were ever confirmed in 2025', 11),
+  ('pace_change_below', 'Target pace', 'Change if below this share of pace', 0.80, 'ratio', null, 12),
+  ('pace_stop_below', 'Target pace', 'Stop the stretch if below this share at T-30', 0.60, 'ratio', null, 13),
+  ('pace_stop_days_before', 'Target pace', 'Stop check applies from this many days before the event', 30, 'days', 'T-30', 14),
+  ('warm_need_per_week', 'Bet 1 Warm intros', 'Need: new warm brands per week', 2, 'count', '2+ for 2 weeks = scale', 20),
+  ('warm_stop_below', 'Bet 1 Warm intros', 'Stop if below this many per week', 1, 'count', null, 21),
+  ('warm_stop_by_week', 'Bet 1 Warm intros', 'Stop check applies from season week', 4, 'week', null, 22),
+  ('upfront_need', 'Bet 2 Upfront terms', 'Need: share of signed cash received before T-7', 0.85, 'ratio', '85%+ = scale', 30),
+  ('upfront_stop_below', 'Bet 2 Upfront terms', 'Stop if below this share at T-30', 0.70, 'ratio', '70-85% = change', 31),
+  ('upfront_measure_days', 'Bet 2 Upfront terms', 'Measure cash received this many days before the event', 7, 'days', 'T-7', 32),
+  ('upfront_stop_days_before', 'Bet 2 Upfront terms', 'Stop check applies from this many days before the event', 30, 'days', 'T-30', 33),
+  ('sla_days', 'Bet 3 7-day rule', 'Window: days from qualified to opportunity', 7, 'days', null, 40),
+  ('sla_opp_need', 'Bet 3 7-day rule', 'Need: share of qualified brands with an opportunity within the window', 0.90, 'ratio', '90%+ = scale', 41),
+  ('sla_opp_escalate_below', 'Bet 3 7-day rule', 'Escalate if below this share two weeks running', 0.70, 'ratio', '70-90% = change', 42),
+  ('sla_median_target_days', 'Bet 3 7-day rule', 'Target: median days from qualified to proposal_sent', 7, 'days', '2025 value: 10', 43),
+  ('tier_gold_need', 'Bet 4 Tier ladder', 'Need: share of deals choosing Gold', 0.25, 'ratio', 'No tiers in 2025 data', 50),
+  ('fnb_need', 'Bet 5 F&B package', 'Need: engaged F&B brands that qualify', 4, 'count', 'of 16', 60),
+  ('fnb_cohort', 'Bet 5 F&B package', 'Engaged F&B brands in the pool', 16, 'count', null, 61),
+  ('fnb_stop_below', 'Bet 5 F&B package', 'Stop if below this many by the stop week', 2, 'count', null, 62),
+  ('fnb_stop_by_week', 'Bet 5 F&B package', 'Stop check applies from season week', 4, 'week', null, 63);
+  perform set_config('sgc.skip_log', 'off', true);
+end $$;
+
+create or replace function get_flag_thresholds()
+returns table (key text, bet text, label text, value numeric, unit text, note text)
+language sql stable as $$ select key, bet, label, value, unit, note from flag_thresholds order by sort_order $$;
+
+create or replace function update_flag_threshold(p_key text, p_value numeric) returns flag_thresholds
+language plpgsql as $$
+declare r flag_thresholds;
+begin
+  update flag_thresholds set value = p_value where key = p_key returning * into r;
+  if r.key is null then raise exception 'Unknown threshold %', p_key; end if;
+  return r;
+end $$;
+
+-- ---------- initiatives (the five bets) ----------
+create or replace function seed_initiatives() returns void language plpgsql as $$
+begin
+  perform skip_edit_log();
+  delete from initiatives where true;
+  insert into initiatives (id, bet_no, name, description, score_lakh, confidence, hours_budget, owner_id, owner_name, flag_key, kpi, need) values
+  ('B1', 1, 'Warm-intro engine', 'Alumni, faculty and past sponsors; 2 intro asks per signed sponsor', 3.1, 'high', 170, 'T01',
+     (select owner_name from list_owners() where owner_id = 'T01'), 'warm_intros', 'New warm brands per week', '2 per week'),
+  ('B2', 2, 'Upfront terms', 'Bonus deliverable for 100% upfront; MoU and invoice on signing', 2.4, 'medium', 30, 'T02',
+     (select owner_name from list_owners() where owner_id = 'T02'), 'upfront_terms', 'Signed cash received before T-7', '85%'),
+  ('B3', 3, '7-day rule', 'Open an opportunity within 7 days of qualifying; proposal soon after', 2.1, 'high', 84, 'T05',
+     (select owner_name from list_owners() where owner_id = 'T05'), 'seven_day_opp', 'Qualified brands with an opportunity in 7 days', '90%'),
+  ('B4', 4, 'Tier ladder', 'Bronze / Silver / Gold packages; Gold adds an activation', 0.8, 'low-medium', 25, 'T03',
+     (select owner_name from list_owners() where owner_id = 'T03'), 'tier_ladder', 'Share of deals choosing Gold', '25%'),
+  ('B5', 5, 'F&B package', 'Sampling package for the 16 engaged Food and beverage brands', 0.4, 'low', 65, 'T02',
+     (select owner_name from list_owners() where owner_id = 'T02'), 'fnb_package', 'Engaged F&B brands that qualify', '4 of 16');
+  perform set_config('sgc.skip_log', 'off', true);
+end $$;
+
+create or replace function update_initiative(p_id text, p_patch jsonb) returns initiatives
+language plpgsql as $$
+declare r initiatives; v_name text;
+begin
+  if p_patch ? 'owner_id' and nullif(p_patch->>'owner_id','') is not null then
+    select owner_name into v_name from list_owners() where owner_id = p_patch->>'owner_id';
+    if v_name is null then raise exception 'Unknown owner %', p_patch->>'owner_id'; end if;
+  end if;
+  update initiatives set
+    owner_id = case when p_patch ? 'owner_id' then nullif(p_patch->>'owner_id','') else owner_id end,
+    owner_name = case when p_patch ? 'owner_id' then v_name else owner_name end,
+    hours_budget = case when p_patch ? 'hours_budget' then (p_patch->>'hours_budget')::numeric else hours_budget end,
+    score_lakh = case when p_patch ? 'score_lakh' then (p_patch->>'score_lakh')::numeric else score_lakh end
+  where id = p_id returning * into r;
+  if r.id is null then raise exception 'Unknown initiative %', p_id; end if;
+  return r;
+end $$;
+
+-- ---------- budgets and costs (SIMULATED placeholders; editable) ----------
+create or replace function seed_budgets_costs() returns void language plpgsql as $$
+begin
+  perform skip_edit_log();
+  delete from costs where true;
+  delete from budgets where true;
+  insert into budgets (scope, scope_id, budget_inr, simulated, note) values
+  ('campaign', 'SC01', 25000, true, 'Simulated budget'), ('campaign', 'SC02', 40000, true, 'Simulated budget'),
+  ('campaign', 'SC03', 20000, true, 'Simulated budget'), ('campaign', 'SC04', 15000, true, 'Simulated budget'),
+  ('campaign', 'SC05', 50000, true, 'Simulated budget'), ('campaign', 'SC06', 10000, true, 'Simulated budget'),
+  ('initiative', 'B1', 60000, true, 'Simulated budget'), ('initiative', 'B2', 10000, true, 'Simulated budget'),
+  ('initiative', 'B3', 5000, true, 'Simulated budget'), ('initiative', 'B4', 40000, true, 'Simulated budget'),
+  ('initiative', 'B5', 30000, true, 'Simulated budget');
+  insert into costs (scope, scope_id, category, amount_inr, simulated, note) values
+  ('campaign', 'SC01', 'collateral', 12000, true, 'Simulated: email templates and deck'),
+  ('campaign', 'SC02', 'travel', 18000, true, 'Simulated: intro meetings'),
+  ('campaign', 'SC02', 'collateral', 6000, true, 'Simulated: partner one-pager'),
+  ('campaign', 'SC03', 'collateral', 8000, true, 'Simulated: LinkedIn creatives'),
+  ('campaign', 'SC04', 'collateral', 5000, true, 'Simulated: interest form and landing page'),
+  ('campaign', 'SC05', 'activation delivery', 22000, true, 'Simulated: creator content'),
+  ('campaign', 'SC05', 'travel', 9000, true, 'Simulated: creator meetups'),
+  ('campaign', 'SC06', 'collateral', 4000, true, 'Simulated: revival emails'),
+  ('initiative', 'B1', 'travel', 25000, true, 'Simulated: alumni and faculty meetings'),
+  ('initiative', 'B2', 'collateral', 3000, true, 'Simulated: MoU and invoice templates'),
+  ('initiative', 'B4', 'activation delivery', 15000, true, 'Simulated: Gold activation delivery'),
+  ('initiative', 'B4', 'collateral', 5000, true, 'Simulated: tier brochure'),
+  ('initiative', 'B5', 'stall', 12000, true, 'Simulated: sampling stall'),
+  ('initiative', 'B5', 'collateral', 4000, true, 'Simulated: F&B package deck');
+  perform set_config('sgc.skip_log', 'off', true);
+end $$;
+
+create or replace function upsert_budget(p_scope text, p_scope_id text, p_budget_inr numeric) returns budgets
+language plpgsql as $$
+declare r budgets;
+begin
+  insert into budgets (scope, scope_id, budget_inr, simulated, note) values (p_scope, p_scope_id, p_budget_inr, false, 'Entered in app')
+  on conflict (scope, scope_id) do update set budget_inr = excluded.budget_inr, simulated = false, note = 'Entered in app'
+  returning * into r;
+  return r;
+end $$;
+
+-- p_cost: {id?, scope, scope_id, category, amount_inr, note}; with id = update, without = insert.
+create or replace function upsert_cost(p_cost jsonb) returns costs
+language plpgsql as $$
+declare r costs;
+begin
+  if nullif(p_cost->>'id','') is not null then
+    update costs set category = coalesce(p_cost->>'category', category),
+      amount_inr = coalesce((p_cost->>'amount_inr')::numeric, amount_inr),
+      note = coalesce(p_cost->>'note', note), simulated = false
+    where id = (p_cost->>'id')::bigint returning * into r;
+    if r.id is null then raise exception 'Unknown cost %', p_cost->>'id'; end if;
+  else
+    insert into costs (scope, scope_id, category, amount_inr, simulated, note)
+    values (p_cost->>'scope', p_cost->>'scope_id', p_cost->>'category', (p_cost->>'amount_inr')::numeric, false,
+            coalesce(p_cost->>'note', 'Entered in app'))
+    returning * into r;
+  end if;
+  return r;
+end $$;
+
+create or replace function delete_cost(p_id bigint) returns void language sql as $$ delete from costs where id = p_id $$;
+
+-- ---------- campaigns: create / edit (definition table, edited in place; every change is in edit_log) ----------
+create or replace function snapshot_campaigns() returns void language plpgsql as $$
+begin
+  delete from sponsor_campaigns_original where true;
+  insert into sponsor_campaigns_original select * from sponsor_campaigns where not created_in_app;
+end $$;
+
+-- p: {sponsor_campaign_id?, campaign_name, channel, objective, audience, owner_id, planned_start (YYYY-MM-DD), planned_end}
+create or replace function upsert_campaign(p jsonb) returns sponsor_campaigns
+language plpgsql as $$
+declare r sponsor_campaigns; v_name text; v_id text := nullif(p->>'sponsor_campaign_id','');
+begin
+  if p ? 'channel' and p->>'channel' not in ('email','linkedin','introduction','web_inbound') then
+    raise exception 'channel must be email, linkedin, introduction or web_inbound';
+  end if;
+  if nullif(p->>'owner_id','') is not null then
+    select owner_name into v_name from list_owners() where owner_id = p->>'owner_id';
+    if v_name is null then raise exception 'Unknown owner %', p->>'owner_id'; end if;
+  end if;
+  if v_id is null then
+    select 'SC' || lpad((coalesce(max(substring(sponsor_campaign_id from 3)::int), 0) + 1)::text, 2, '0') into v_id
+    from sponsor_campaigns where sponsor_campaign_id ~ '^SC[0-9]+$';
+    insert into sponsor_campaigns (campaign_name, channel, objective, audience, owner_name, planned_start_at, planned_end_at,
+      created_at, sponsor_campaign_id, owner_id, created_in_app)
+    values (coalesce(p->>'campaign_name', 'New campaign'), coalesce(p->>'channel', 'introduction'), p->>'objective', p->>'audience', v_name,
+      (nullif(p->>'planned_start','') || ' 09:00:00+05:30')::timestamptz, (nullif(p->>'planned_end','') || ' 18:00:00+05:30')::timestamptz,
+      now(), v_id, nullif(p->>'owner_id',''), true)
+    returning * into r;
+  else
+    update sponsor_campaigns set
+      campaign_name = coalesce(p->>'campaign_name', campaign_name),
+      channel = coalesce(p->>'channel', channel),
+      objective = case when p ? 'objective' then p->>'objective' else objective end,
+      audience = case when p ? 'audience' then p->>'audience' else audience end,
+      owner_id = case when p ? 'owner_id' then nullif(p->>'owner_id','') else owner_id end,
+      owner_name = case when p ? 'owner_id' then v_name else owner_name end,
+      planned_start_at = case when p ? 'planned_start' then (nullif(p->>'planned_start','') || ' 09:00:00+05:30')::timestamptz else planned_start_at end,
+      planned_end_at = case when p ? 'planned_end' then (nullif(p->>'planned_end','') || ' 18:00:00+05:30')::timestamptz else planned_end_at end
+    where sponsor_campaign_id = v_id returning * into r;
+    if r.sponsor_campaign_id is null then raise exception 'Unknown campaign %', v_id; end if;
+  end if;
+  return r;
+end $$;
+
+create or replace function list_campaigns()
+returns table (sponsor_campaign_id text, campaign_name text, channel text, kind text, objective text, audience text,
+               owner_id text, owner_name text, planned_start date, planned_end date, created_in_app boolean)
+language sql stable as $$
+  select sponsor_campaign_id, campaign_name, channel, campaign_kind(channel), objective, audience, owner_id, owner_name,
+         ist_date(planned_start_at), ist_date(planned_end_at), created_in_app
+  from sponsor_campaigns order by sponsor_campaign_id
+$$;
+
+-- ---------- edit log ----------
+create or replace function edit_actor() returns text language plpgsql stable as $$
+declare h json;
+begin
+  begin h := nullif(current_setting('request.headers', true), '')::json; exception when others then h := null; end;
+  return coalesce(h->>'x-sgc-actor', nullif(current_setting('sgc.actor', true), ''), 'system');
+end $$;
+
+create or replace function edit_as_of() returns date language plpgsql stable as $$
+declare h json;
+begin
+  begin h := nullif(current_setting('request.headers', true), '')::json; exception when others then h := null; end;
+  return nullif(coalesce(h->>'x-sgc-asof', current_setting('sgc.asof', true)), '')::date;
+exception when others then return null;
+end $$;
+
+create or replace function log_edit() returns trigger language plpgsql as $$
+declare pk text := TG_ARGV[0]; o jsonb; n jsonb; k text; prev text; v_actor text := edit_actor(); v_asof date := edit_as_of();
+begin
+  if current_setting('sgc.skip_log', true) = 'on' then return coalesce(new, old); end if;
+  if TG_OP = 'INSERT' then
+    n := to_jsonb(new);
+    if TG_TABLE_NAME = 'opportunity_history' then
+      if n->>'recorded_by' <> 'app' then return new; end if;
+      select stage into prev from opportunity_history where opportunity_id = n->>'opportunity_id' and history_id <> n->>'history_id'
+        order by effective_at desc, history_id desc limit 1;
+      insert into edit_log (actor, action, entity, entity_id, field, old_value, new_value, as_of, note)
+      values (v_actor, 'stage change', 'opportunity', n->>'opportunity_id', 'stage', prev, n->>'stage',
+              coalesce(v_asof, ist_date((n->>'effective_at')::timestamptz)), 'new history row ' || (n->>'history_id') || ' (' || (n->>'opportunity_name') || ')');
+    elsif TG_TABLE_NAME = 'brand_qualification' then
+      if n->>'recorded_by' <> 'app' then return new; end if;
+      select qualification_status into prev from brand_qualification where brand_id = n->>'brand_id' and history_id <> n->>'history_id'
+        order by effective_at desc, history_id desc limit 1;
+      insert into edit_log (actor, action, entity, entity_id, field, old_value, new_value, as_of, note)
+      values (v_actor, 'qualification change', 'brand', n->>'brand_id', 'qualification_status', prev, n->>'qualification_status',
+              coalesce(v_asof, ist_date((n->>'effective_at')::timestamptz)), 'new history row ' || (n->>'history_id') || ' (' || (n->>'brand_name') || ')');
+    elsif TG_TABLE_NAME = 'sponsor_campaigns' and not coalesce((n->>'created_in_app')::boolean, false) then
+      return new;
+    else
+      insert into edit_log (actor, action, entity, entity_id, field, old_value, new_value, as_of, note)
+      values (v_actor, 'create', TG_TABLE_NAME, n->>pk, null, null,
+              left(coalesce(n->>'title', n->>'campaign_name', n->>'category', '') || ' ' || (n - 'created_at')::text, 500), v_asof, null);
+    end if;
+    return new;
+  elsif TG_OP = 'UPDATE' then
+    o := to_jsonb(old); n := to_jsonb(new);
+    for k in select jsonb_object_keys(n) loop
+      if k in ('updated_at') then continue; end if;
+      if (o->k) is distinct from (n->k) then
+        insert into edit_log (actor, action, entity, entity_id, field, old_value, new_value, as_of)
+        values (v_actor, 'update', TG_TABLE_NAME, n->>pk, k, o->>k, n->>k, v_asof);
+      end if;
+    end loop;
+    return new;
+  else
+    o := to_jsonb(old);
+    insert into edit_log (actor, action, entity, entity_id, field, old_value, new_value, as_of)
+    values (v_actor, 'delete', TG_TABLE_NAME, o->>pk, null, left(o::text, 500), null, v_asof);
+    return old;
+  end if;
+end $$;
+
+create trigger log_tasks after insert or update or delete on tasks for each row execute function log_edit('id');
+create trigger log_payments after insert or update or delete on payments for each row execute function log_edit('id');
+create trigger log_assumptions after update on assumptions for each row execute function log_edit('key');
+create trigger log_settings after update on settings for each row execute function log_edit('key');
+create trigger log_thresholds after update on flag_thresholds for each row execute function log_edit('key');
+create trigger log_initiatives after update on initiatives for each row execute function log_edit('id');
+create trigger log_budgets after insert or update on budgets for each row execute function log_edit('scope_id');
+create trigger log_costs after insert or update or delete on costs for each row execute function log_edit('id');
+create trigger log_campaigns after insert or update on sponsor_campaigns for each row execute function log_edit('sponsor_campaign_id');
+create trigger log_opp_history after insert on opportunity_history for each row execute function log_edit('history_id');
+create trigger log_qualification after insert on brand_qualification for each row execute function log_edit('history_id');
+
+create or replace function get_edit_log(p_limit int default 200)
+returns table (id bigint, at timestamptz, actor text, action text, entity text, entity_id text, field text,
+               old_value text, new_value text, as_of date, note text)
+language sql stable as $$
+  select id, at, actor, action, entity, entity_id, field, old_value, new_value, as_of, note
+  from edit_log order by at desc, id desc limit p_limit
+$$;
+
+-- ---------- import log (what the last load did; feeds the Data checks page) ----------
+create or replace function record_import(p_report jsonb, p_source text default 'data/Sponsor_Dataset.xlsx') returns void
+language plpgsql as $$
+begin
+  delete from import_log where true;
+  insert into import_log (table_name, sheet, rows_in_sheet, blank_rows_dropped, rows_with_id, duplicates_removed, rows_loaded, source_file)
+  select r->>'table', r->>'sheet', (r->>'rows_in_sheet')::int, (r->>'blank_rows_dropped')::int, (r->>'rows_with_id')::int,
+         (r->>'duplicates_removed')::int, (r->>'after_dedupe')::int, p_source
+  from jsonb_array_elements(p_report) r;
+  insert into edit_log (actor, action, entity, new_value, note)
+  values (edit_actor(), 'dataset load', 'all source tables', p_source,
+          (select sum((r->>'after_dedupe')::int) from jsonb_array_elements(p_report) r) || ' rows loaded after removing blank rows and duplicate IDs');
+end $$;
+
+create or replace function get_import_log()
+returns table (table_name text, sheet text, rows_in_sheet int, blank_rows_dropped int, rows_with_id int,
+               duplicates_removed int, rows_loaded int, source_file text, loaded_at timestamptz)
+language sql stable as $$ select * from import_log order by table_name $$;
+
+-- Empties every table so a new workbook can be loaded (used by the dataset upload). App tables included.
+create or replace function clear_all_data() returns void language plpgsql as $$
+begin
+  perform skip_edit_log();
+  delete from tasks where true; delete from payments where true; delete from costs where true; delete from budgets where true;
+  delete from initiatives where true; delete from sponsor_activations where true; delete from opportunity_history where true;
+  delete from partner_opportunities where true; delete from brand_qualification where true; delete from sponsor_interactions where true;
+  delete from sponsor_contacts where true; delete from sponsor_campaigns_original where true; delete from sponsor_campaigns where true;
+  delete from brands where true; delete from targets where true; delete from event where true;
+  delete from field_guide where true; delete from read_me where true;
+  perform set_config('sgc.skip_log', 'off', true);
+end $$;
+
+-- After the source tables are loaded: seed every app table.
+create or replace function seed_app_data() returns int language plpgsql as $$
+declare n int;
+begin
+  perform seed_settings();
+  perform seed_assumptions();
+  perform seed_flag_thresholds();
+  perform seed_initiatives();
+  perform seed_budgets_costs();
+  perform snapshot_campaigns();
+  n := seed_payments();
+  return n;
+end $$;
+
+-- "Reset demo data": undo every app edit, keep the source dataset, keep the edit log (and log the reset itself).
+create or replace function reset_demo_data() returns int language plpgsql as $$
+declare n int; v_actor text := edit_actor(); v_asof date := edit_as_of();
+begin
+  perform skip_edit_log();
+  delete from tasks where true;
+  delete from opportunity_history where recorded_by = 'app';
+  delete from brand_qualification where recorded_by = 'app';
+  delete from costs where true; delete from budgets where true;
+  delete from sponsor_campaigns where created_in_app;
+  update sponsor_campaigns c set campaign_name = o.campaign_name, channel = o.channel, objective = o.objective,
+    audience = o.audience, owner_name = o.owner_name, planned_start_at = o.planned_start_at, planned_end_at = o.planned_end_at,
+    owner_id = o.owner_id
+  from sponsor_campaigns_original o where o.sponsor_campaign_id = c.sponsor_campaign_id;
+  n := seed_app_data();
+  perform set_config('sgc.skip_log', 'off', true);
+  insert into edit_log (actor, action, entity, note, as_of)
+  values (v_actor, 'reset', 'all app data', 'Demo data reset: app edits, tasks and campaign changes removed; settings, assumptions, thresholds, initiatives, budgets and simulated payments re-seeded', v_asof);
+  return n;
+end $$;
+
+
+-- ===== 05_insights.sql =====
+-- Sponsorship Growth Center: decision flags (slide 3), pace, forecast, initiatives, budgets, data checks,
+-- replay/backtest, what-changed, Monday brief. Every function takes an as-of date and reads thresholds from flag_thresholds.
+
+create or replace function th(p_key text, p_default numeric) returns numeric
+language sql stable as $$ select coalesce((select value from flag_thresholds where key = p_key), p_default) $$;
+
+-- Week of the season (week 1 starts on settings.season_start, 15 Jan 2025).
+create or replace function season_week(as_of date) returns int
+language sql stable as $$ select ((as_of - setting_date('season_start', date '2025-01-15')) / 7) + 1 $$;
+
+-- ---------- target pace ----------
+-- Pace at T-k = (2025 deals first confirmed by the event start minus k days) x target / 2025 total (28/25).
+-- The curve uses dataset rows only, so it is a fixed 2025 benchmark that app edits do not move.
+create or replace function pace_needed(p_days_before int) returns numeric
+language sql stable as $$
+  select (select count(*) from (
+            select opportunity_id, min(effective_at) f from opportunity_history
+            where stage = 'partner_confirmed' and recorded_by = 'dataset' group by opportunity_id) c
+          where c.f <= event_start() - make_interval(days => greatest(p_days_before, 0)))
+         * th('pace_target_total', 28) / nullif(th('pace_base_total', 25), 0)
+$$;
+
+create or replace function get_pace(as_of date)
+returns table (as_of_date date, days_to_event int, confirmed int, pace_needed numeric, pace_ratio numeric,
+               pace_t45 numeric, pace_t30 numeric, target_total numeric, flag text, action text)
+language sql stable as $$
+  with k as (select ist_date(event_start()) - as_of d),
+  v as (
+    select k.d, (select partnerships_actual from get_targets(as_of)) c, pace_needed(k.d) p from k
+  )
+  select as_of, v.d, v.c, round(v.p, 2), round(v.c / nullif(v.p, 0), 4), round(pace_needed(45), 2), round(pace_needed(30), 2),
+         th('pace_target_total', 28),
+         case when v.p = 0 then 'no data'
+              when v.d <= th('pace_stop_days_before', 30) and v.c / v.p < th('pace_stop_below', 0.6) then 'stop'
+              when v.c / v.p < th('pace_change_below', 0.8) then 'change'
+              else 'ok' end,
+         case when v.p = 0 then 'No 2025 confirmations yet at this point in the season'
+              when v.d <= th('pace_stop_days_before', 30) and v.c / v.p < th('pace_stop_below', 0.6) then 'Under 60% of pace at T-30: stop the stretch, protect the base'
+              when v.c / v.p < th('pace_change_below', 0.8) then 'Under 80% of pace: change the plan (more proposals, faster closes)'
+              else 'On pace' end
+  from v
+$$;
+
+-- ---------- bet 3: 7-day rule (two metrics) ----------
+-- (a) Share of qualified brands (first qualified at least N days before the cutoff) with an opportunity opened within N days.
+-- (b) Median days from first qualified to first proposal_sent.
+create or replace function seven_day_rate(as_of date) returns table (cohort int, opened_within int, never_opened int, rate numeric, max_days numeric)
+language sql stable as $$
+  with q as (
+    select * from qualification_asof(as_of)
+    where qualification_status = 'qualified'
+      and first_qualified_at <= cutoff(as_of) - make_interval(days => th('sla_days', 7)::int)
+  ),
+  o as (
+    select q.brand_id, q.first_qualified_at,
+      (select min(po.created_at) from partner_opportunities po where po.brand_id = q.brand_id and po.created_at < cutoff(as_of)) opened
+    from q
+  )
+  select count(*)::int,
+         count(*) filter (where opened <= first_qualified_at + make_interval(days => th('sla_days', 7)::int))::int,
+         count(*) filter (where opened is null)::int,
+         round(count(*) filter (where opened <= first_qualified_at + make_interval(days => th('sla_days', 7)::int))::numeric / nullif(count(*), 0), 4),
+         round(max(extract(epoch from (opened - first_qualified_at)) / 86400)::numeric, 1)
+  from o
+$$;
+
+create or replace function get_seven_day_rule(as_of date)
+returns table (cohort int, opened_within int, never_opened int, rate numeric, rate_prev_week numeric, max_days_to_open numeric,
+               median_days_to_proposal numeric, flag_a text, flag_b text)
+language sql stable as $$
+  with a as (select * from seven_day_rate(as_of)), b as (select * from seven_day_rate(as_of - 7)),
+  m as (select median_days_to_proposal from get_proposal_sla(as_of))
+  select a.cohort, a.opened_within, a.never_opened, a.rate, b.rate, a.max_days, m.median_days_to_proposal,
+         case when a.cohort = 0 then 'no data'
+              when a.rate >= th('sla_opp_need', 0.9) then 'scale'
+              when a.rate >= th('sla_opp_escalate_below', 0.7) then 'change'
+              when coalesce(b.rate, 1) < th('sla_opp_escalate_below', 0.7) then 'escalate'
+              else 'change' end,
+         case when m.median_days_to_proposal is null then 'no data'
+              when m.median_days_to_proposal <= th('sla_median_target_days', 7) then 'ok' else 'change' end
+  from a, b, m
+$$;
+
+-- ---------- bet 5: F&B package ----------
+-- 2025 replay of the KPI: Food and beverage brands that were 'engaged' at some point by the date, and how many are now qualified.
+create or replace function get_fnb_package(as_of date)
+returns table (engaged_brands int, qualified int, need numeric, pool numeric, season_week int, flag text)
+language sql stable as $$
+  with e as (
+    select distinct h.brand_id from brand_qualification h join brands b on b.brand_id = h.brand_id
+    where b.industry = 'Food and beverage' and h.qualification_status = 'engaged' and h.effective_at < cutoff(as_of)
+  ),
+  q as (select count(*)::int n from qualification_asof(as_of) x where x.brand_id in (select brand_id from e) and x.qualification_status = 'qualified')
+  select (select count(*)::int from e), q.n, th('fnb_need', 4), th('fnb_cohort', 16), season_week(as_of),
+         case when q.n >= th('fnb_need', 4) then 'scale'
+              when season_week(as_of) >= th('fnb_stop_by_week', 4) and q.n < th('fnb_stop_below', 2) then 'stop'
+              else 'change' end
+  from q
+$$;
+
+-- ---------- decision flags (slide 3) ----------
+-- priority: lower = more urgent; used for the top recommended action.
+create or replace function get_decision_flags(as_of date)
+returns table (key text, bet text, rule text, metric text, need text, threshold text, flag text, action text, priority int, review_mode boolean)
+language sql stable as $$
+  with rm as (select is_review_mode(as_of) r),
+  pace as (select * from get_pace(as_of)),
+  warm as (select * from get_warm_intake(as_of) order by week_ending desc limit 2),
+  wagg as (select max(new_warm_brands) mx, min(new_warm_brands) mn,
+                  (array_agg(new_warm_brands order by week_ending desc))[1] latest,
+                  string_agg('week to ' || to_char(week_ending, 'DD Mon') || ': ' || new_warm_brands, ', ' order by week_ending) txt from warm),
+  cash as (select * from get_cash_position(as_of)),
+  up as (
+    select c.*,
+      as_of >= ist_date(c.t7_at) as measured,
+      case when as_of >= ist_date(c.t7_at) then c.received_before_t7_inr else c.due_before_t7_inr end / nullif(c.signed_cash_inr, 0) as share,
+      ist_date(event_start()) - as_of as days_left
+    from cash c
+  ),
+  sd as (select * from get_seven_day_rule(as_of)),
+  fnb as (select * from get_fnb_package(as_of)),
+  rows as (
+    select 'pace' key, 'Whole target' bet, 'Deals confirmed vs pace (2025 curve x 28/25)' rule,
+           p.confirmed || ' confirmed vs ' || round(p.pace_needed, 1) || ' needed by now (' || round(coalesce(p.pace_ratio, 0) * 100) || '% of pace); milestones: '
+             || round(p.pace_t45) || ' by T-45, ' || round(p.pace_t30) || ' by T-30' metric,
+           'pace' need, 'under 80% of pace = change; under 60% at T-30 = stop the stretch' threshold, p.flag, p.action,
+           case p.flag when 'stop' then 1 when 'change' then 5 else 50 end priority
+    from pace p
+    union all
+    select 'warm_intros', 'Bet 1 Warm intros', 'New warm brands per week', w.txt, th('warm_need_per_week', 2) || ' per week',
+           '2+ for 2 weeks = scale; 1-2 = change; under 1 from week ' || th('warm_stop_by_week', 4) || ' = stop',
+           case when w.mn >= th('warm_need_per_week', 2) then 'scale'
+                when w.latest < th('warm_stop_below', 1) and season_week(as_of) >= th('warm_stop_by_week', 4) then 'stop'
+                else 'change' end,
+           case when w.mn >= th('warm_need_per_week', 2) then 'Move 2 more people into warm intros'
+                when w.latest < th('warm_stop_below', 1) and season_week(as_of) >= th('warm_stop_by_week', 4) then 'Under 1 new warm brand a week: stop the engine, move people back'
+                else 'Switch source: alumni or past sponsors' end,
+           case when w.mn >= th('warm_need_per_week', 2) then 40 when w.latest < th('warm_stop_below', 1) then 3 else 8 end
+    from wagg w
+    union all
+    select 'upfront_terms', 'Bet 2 Upfront terms', 'Signed cash received before T-7 (simulated payments)',
+           coalesce(round(u.share * 100) || '% ' || case when u.measured then 'received' else 'scheduled (due)' end || ' before T-7; received so far ₹'
+             || to_char(u.received_before_event_inr / 100000.0, 'FM990.0') || 'L vs plan ₹' || to_char(u.planned_prefest_collection_inr / 100000.0, 'FM990.0') || 'L by the event'
+             || '; due before event ₹' || to_char(u.due_before_event_inr / 100000.0, 'FM990.0') || 'L', 'no signed cash yet'),
+           round(th('upfront_need', 0.85) * 100) || '%',
+           '85%+ = scale; 70-85% = change; under 70% at T-30 = stop',
+           case when u.share is null then 'no data'
+                when u.share >= th('upfront_need', 0.85) then 'scale'
+                when u.share >= th('upfront_stop_below', 0.7) then 'change'
+                when u.days_left <= th('upfront_stop_days_before', 30) then 'stop' else 'change' end,
+           case when u.share is null then 'No signed cash yet'
+                when u.share >= th('upfront_need', 0.85) then 'Offer upfront terms to every sponsor'
+                when u.share >= th('upfront_stop_below', 0.7) then 'Bigger bonus deliverable for late signers'
+                when u.days_left <= th('upfront_stop_days_before', 30) then 'Drop the bonus; chase 50% advances'
+                else 'Push upfront terms in every new proposal' end,
+           case when u.share is null then 60 when u.share < th('upfront_stop_below', 0.7) then 2 when u.share < th('upfront_need', 0.85) then 7 else 45 end
+    from up u
+    union all
+    select 'seven_day_opp', 'Bet 3 7-day rule (a)', 'Qualified brands with an opportunity within 7 days',
+           s.opened_within || ' of ' || s.cohort || ' (' || round(coalesce(s.rate, 0) * 100) || '%), all opened within ' || coalesce(s.max_days_to_open::text, '-')
+             || ' days; ' || s.never_opened || ' never got one',
+           round(th('sla_opp_need', 0.9) * 100) || '%', '90%+ = scale; 70-90% = change; under 70% two weeks running = escalate',
+           s.flag_a,
+           case s.flag_a when 'scale' then 'Give owners more brands' when 'change' then 'Move idle qualified brands to owners with fewer open deals'
+                         when 'escalate' then 'Team heads clear the backlog of qualified brands without an opportunity' else 'Not enough qualified brands yet' end,
+           case s.flag_a when 'escalate' then 2 when 'change' then 4 else 42 end
+    from sd s
+    union all
+    select 'seven_day_median', 'Bet 3 7-day rule (b)', 'Median days from qualified to proposal_sent',
+           coalesce(s.median_days_to_proposal::text, '-') || ' days', '7 days or fewer', 'target ≤ 7 days', s.flag_b,
+           case s.flag_b when 'ok' then 'Proposal speed on target' when 'change' then 'Send proposals faster: draft within 2 days of the opportunity' else '-' end,
+           case s.flag_b when 'change' then 6 else 44 end
+    from sd s
+    union all
+    select 'tier_ladder', 'Bet 4 Tier ladder', 'Share of deals choosing Gold', 'not measurable in 2025 data (no tiers recorded)',
+           round(th('tier_gold_need', 0.25) * 100) || '%', '25%+ attach', 'no data', 'Record the tier on each 2026 proposal', 70
+    union all
+    select 'fnb_package', 'Bet 5 F&B package', 'Engaged F&B brands that qualify',
+           f.qualified || ' of ' || f.engaged_brands || ' F&B brands engaged so far have qualified (2025 replay; the 2026 pool is the '
+             || th('fnb_cohort', 16) || ' still engaged at data end); season week ' || f.season_week,
+           th('fnb_need', 4) || ' of ' || th('fnb_cohort', 16), 'under ' || th('fnb_stop_below', 2) || ' by week ' || th('fnb_stop_by_week', 4) || ' = stop',
+           f.flag,
+           case f.flag when 'scale' then 'Extend the F&B package to more brands' when 'stop' then 'Stop the F&B package; move its hours to warm intros'
+                       else 'Pitch the sampling package to engaged F&B brands' end,
+           case f.flag when 'stop' then 9 when 'change' then 10 else 46 end
+    from fnb f
+  )
+  select r.key, r.bet, r.rule, r.metric, r.need, r.threshold, r.flag,
+         case when rm.r then 'Review mode: results only' else r.action end, r.priority, rm.r
+  from rows r, rm order by r.priority, r.key
+$$;
+
+-- Top recommended action for the date (most urgent flag). Empty in review mode.
+create or replace function get_top_action(as_of date)
+returns table (key text, bet text, flag text, action text)
+language sql stable as $$
+  select key, bet, flag, action from get_decision_flags(as_of)
+  where not review_mode and flag in ('stop', 'escalate', 'change') order by priority limit 1
+$$;
+
+-- ---------- forecast to event day ----------
+-- 2025 stage-to-confirmed rates: of opportunities that ever reached the stage, the share whose final state (data end) is partner_confirmed.
+create or replace function get_stage_close_rates()
+returns table (stage text, reached int, confirmed int, close_rate numeric)
+language sql stable as $$
+  with fin as (select opportunity_id, stage from opportunities_asof(data_end_date())),
+  r as (select distinct opportunity_id, stage from opportunity_history where recorded_by = 'dataset')
+  select s.stage, count(r.opportunity_id)::int,
+         count(r.opportunity_id) filter (where f.stage = 'partner_confirmed')::int,
+         round(count(r.opportunity_id) filter (where f.stage = 'partner_confirmed')::numeric / nullif(count(r.opportunity_id), 0), 4)
+  from unnest(array['prospecting','contacted','proposal_sent','negotiating']) with ordinality s(stage, ord)
+  left join r on r.stage = s.stage
+  left join fin f on f.opportunity_id = r.opportunity_id
+  group by s.stage, s.ord order by s.ord
+$$;
+
+create or replace function get_forecast_stages(as_of date)
+returns table (stage text, open_opportunities int, open_value_inr numeric, open_cash_value_inr numeric, close_rate numeric,
+               expected_deals numeric, expected_value_inr numeric, expected_cash_inr numeric)
+language sql stable as $$
+  with o as (select * from opportunities_asof(as_of) where is_open)
+  select r.stage, count(o.opportunity_id)::int, coalesce(sum(o.proposed_value_inr), 0),
+         coalesce(sum(o.proposed_value_inr) filter (where o.support_type = 'cash'), 0), r.close_rate,
+         round(count(o.opportunity_id) * r.close_rate, 2), round(coalesce(sum(o.proposed_value_inr), 0) * r.close_rate, 2),
+         round(coalesce(sum(o.proposed_value_inr) filter (where o.support_type = 'cash'), 0) * r.close_rate, 2)
+  from get_stage_close_rates() r left join o on o.stage = r.stage
+  group by r.stage, r.close_rate
+  order by array_position(array['prospecting','contacted','proposal_sent','negotiating'], r.stage)
+$$;
+
+-- Projected cash before the event = simulated invoices already due before the event
+--   + expected cash from open deals, only if a deal confirmed today would fall due before the event.
+create or replace function get_forecast(as_of date)
+returns table (as_of_date date, confirmed int, expected_new_deals numeric, projected_confirmed numeric, target numeric,
+               projected_vs_target numeric, confirmed_value_inr numeric, expected_new_value_inr numeric, projected_value_inr numeric,
+               cash_due_before_event_inr numeric, expected_new_cash_inr numeric, new_deals_can_pay_before_event boolean,
+               projected_cash_before_event_inr numeric, plan_2025_lakh numeric, plan_base_lakh numeric, plan_stretch_lakh numeric, note text)
+language sql stable as $$
+  with t as (select * from get_targets(as_of)),
+  f as (select * from get_funnel(as_of)),
+  s as (select sum(expected_deals) d, sum(expected_value_inr) v, sum(expected_cash_inr) c from get_forecast_stages(as_of)),
+  c as (select * from get_cash_position(as_of)),
+  pl as (select max(collected_lakh) filter (where step = 1) p25, max(collected_lakh) filter (where step = 2) pb,
+                max(collected_lakh) filter (where step = 6) ps from plan_2026()),
+  ok as (select as_of + setting_num('payment_terms_days', 21)::int < ist_date(event_start()) can_pay)
+  select as_of, t.partnerships_actual, round(s.d, 2), round(t.partnerships_actual + s.d, 1), t.partnerships_goal,
+         round((t.partnerships_actual + s.d) / nullif(t.partnerships_goal, 0), 4),
+         f.confirmed_value_inr, round(s.v, 0), round(f.confirmed_value_inr + s.v, 0),
+         c.due_before_event_inr, round(case when ok.can_pay then s.c else 0 end, 0), ok.can_pay,
+         round(c.due_before_event_inr + case when ok.can_pay then s.c else 0 end, 0),
+         pl.p25, pl.pb, pl.ps,
+         'Open deals x 2025 close rate for their current stage. Cash uses simulated payment terms; the Plan page is the 2026 model.'
+  from t, f, s, c, pl, ok
+$$;
+
+-- ---------- review mode summary (after the event) ----------
+create or replace function get_review_summary(as_of date)
+returns table (review_mode boolean, confirmed int, target numeric, confirmed_value_inr numeric, never_closed_inr numeric,
+               never_closed_deals int, received_before_event_inr numeric, signed_cash_inr numeric)
+language sql stable as $$
+  select is_review_mode(as_of), t.partnerships_actual, t.partnerships_goal, f.confirmed_value_inr, f.open_pipeline_inr,
+         f.open_opportunities, c.received_before_event_inr, c.signed_cash_inr
+  from get_targets(as_of) t, get_funnel(as_of) f, get_cash_position(as_of) c
+$$;
+
+-- ---------- findings ----------
+-- Cold opportunities opened for brands that had never been qualified (by the date).
+create or replace function get_cold_unqualified(as_of date)
+returns table (cold_opportunities int, never_qualified int)
+language sql stable as $$
+  select count(*)::int,
+         count(*) filter (where not exists (
+           select 1 from brand_qualification q where q.brand_id = o.brand_id and q.qualification_status = 'qualified' and q.effective_at < cutoff(as_of)))::int
+  from opportunities_asof(as_of) o where o.kind = 'cold'
+$$;
+
+-- Warm and cold prospect counts overlap: brands touched by both kinds of campaign.
+create or replace function get_kind_overlap(as_of date)
+returns table (warm_prospects int, cold_prospects int, warm_plus_cold int, total_prospects int, both_kinds int)
+language sql stable as $$
+  with r as (
+    select i.brand_id, campaign_kind(c.channel) k from interactions_asof(as_of) i
+    join sponsor_campaigns c on c.sponsor_campaign_id = i.sponsor_campaign_id
+    where i.event_type in ('outreach_sent','introduction_received','web_inbound')
+  )
+  select count(distinct brand_id) filter (where k = 'warm')::int, count(distinct brand_id) filter (where k = 'cold')::int,
+         (count(distinct brand_id) filter (where k = 'warm') + count(distinct brand_id) filter (where k = 'cold'))::int,
+         count(distinct brand_id)::int,
+         (select count(*) from (select brand_id from r group by brand_id having count(distinct k) = 2) x)::int
+  from r
+$$;
+
+-- ---------- initiatives ----------
+create or replace function get_initiatives(as_of date)
+returns table (id text, bet_no int, name text, description text, score_lakh numeric, confidence text, hours_budget numeric,
+               owner_id text, owner_name text, kpi text, need text, current_value text, flag text, action text,
+               open_tasks int, done_tasks int, budget_inr numeric, cost_inr numeric)
+language sql stable as $$
+  with f as (select * from get_decision_flags(as_of))
+  select i.id, i.bet_no, i.name, i.description, i.score_lakh, i.confidence, i.hours_budget, i.owner_id, i.owner_name, i.kpi, i.need,
+         f.metric, f.flag, f.action,
+         (select count(*) from tasks t where t.initiative_id = i.id and t.status <> 'done')::int,
+         (select count(*) from tasks t where t.initiative_id = i.id and t.status = 'done')::int,
+         (select budget_inr from budgets b where b.scope = 'initiative' and b.scope_id = i.id),
+         (select coalesce(sum(amount_inr), 0) from costs c where c.scope = 'initiative' and c.scope_id = i.id)
+  from initiatives i left join f on f.key = i.flag_key
+  order by i.bet_no
+$$;
+
+-- ---------- budgets ----------
+create or replace function get_budget_summary(as_of date)
+returns table (scope text, scope_id text, name text, budget_inr numeric, collateral_inr numeric, activation_inr numeric,
+               stall_inr numeric, travel_inr numeric, total_cost_inr numeric, remaining_inr numeric, raised_inr numeric,
+               cash_raised_inr numeric, cost_per_rupee_raised numeric, simulated boolean)
+language sql stable as $$
+  with items as (
+    select 'campaign' scope, c.sponsor_campaign_id scope_id, c.campaign_name nm,
+           (select f.confirmed_value_inr from get_funnel(as_of, c.sponsor_campaign_id) f) raised,
+           (select f.confirmed_cash_inr from get_funnel(as_of, c.sponsor_campaign_id) f) cash
+    from sponsor_campaigns c
+    union all
+    select 'initiative', i.id, i.name, null, null from initiatives i
+  )
+  select it.scope, it.scope_id, it.nm, b.budget_inr,
+         coalesce(sum(x.amount_inr) filter (where x.category = 'collateral'), 0),
+         coalesce(sum(x.amount_inr) filter (where x.category = 'activation delivery'), 0),
+         coalesce(sum(x.amount_inr) filter (where x.category = 'stall'), 0),
+         coalesce(sum(x.amount_inr) filter (where x.category = 'travel'), 0),
+         coalesce(sum(x.amount_inr), 0), b.budget_inr - coalesce(sum(x.amount_inr), 0), it.raised, it.cash,
+         round(coalesce(sum(x.amount_inr), 0) / nullif(it.raised, 0), 4),
+         coalesce(b.simulated, true) or coalesce(bool_or(x.simulated), false)
+  from items it
+  left join budgets b on b.scope = it.scope and b.scope_id = it.scope_id
+  left join costs x on x.scope = it.scope and x.scope_id = it.scope_id
+  group by it.scope, it.scope_id, it.nm, b.budget_inr, b.simulated, it.raised, it.cash
+  order by it.scope, it.scope_id
+$$;
+
+create or replace function list_costs()
+returns table (id bigint, scope text, scope_id text, category text, amount_inr numeric, simulated boolean, note text)
+language sql stable as $$ select id, scope, scope_id, category, amount_inr, simulated, note from costs order by scope, scope_id, id $$;
+
+-- ---------- data checks (traps in the dataset and how they are handled; live pass/fail) ----------
+create or replace function get_data_checks()
+returns table (trap text, how_handled text, check_name text, expected text, actual text, pass boolean)
+language sql stable as $$
+  with il as (select * from import_log),
+  t15 as (select * from get_targets('2025-03-15')), t14 as (select * from get_targets('2025-03-14')),
+  t19 as (select * from get_targets('2025-03-19')), t20 as (select * from get_targets('2025-03-20')),
+  f20a as (select * from get_funnel('2025-04-20')), t20a as (select * from get_targets('2025-04-20'))
+  select 'Duplicate IDs', 'Rows repeated by an import retry are dropped on the stable ID (a repeat with a different payload fails the load)',
+         'Interactions: 953 rows with ID -> 950', '3 removed, 950 loaded',
+         coalesce((select duplicates_removed || ' removed, ' || rows_loaded || ' loaded' from il where table_name = 'sponsor_interactions'), 'not imported'),
+         (select duplicates_removed = 3 and rows_loaded = 950 from il where table_name = 'sponsor_interactions')
+  union all
+  select 'Duplicate IDs', 'Same rule for version histories', 'Qualification 434 -> 433; opportunity history 230 -> 228', '1 and 2 removed',
+         coalesce((select string_agg(duplicates_removed::text, ' and ' order by table_name) from il where table_name in ('brand_qualification','opportunity_history')), 'not imported'),
+         (select bool_and(case table_name when 'brand_qualification' then duplicates_removed = 1 and rows_loaded = 433
+                                           else duplicates_removed = 2 and rows_loaded = 228 end)
+          from il where table_name in ('brand_qualification','opportunity_history'))
+  union all
+  select 'Trailing blank rows', 'Rows with an empty stable ID are dropped before loading',
+         'Blank rows dropped; core tables load 180 brands, 270 contacts, 58 opportunities', '180 / 270 / 58',
+         (select count(*) from brands) || ' / ' || (select count(*) from sponsor_contacts) || ' / ' || (select count(*) from partner_opportunities)
+           || ' (' || coalesce((select sum(blank_rows_dropped) from il), 0) || ' blank rows dropped)',
+         (select count(*) from brands) = 180 and (select count(*) from sponsor_contacts) = 270 and (select count(*) from partner_opportunities) = 58
+  union all
+  select 'Version histories read as of a date', 'Latest version with effective_at <= end of day IST; never summed',
+         '15 Mar 2025: confirmed vs target', '17 / 28', t15.partnerships_actual || ' / ' || t15.partnerships_goal,
+         t15.partnerships_actual = 17 and t15.partnerships_goal = 28 from t15
+  union all
+  select 'Version histories read as of a date', 'Qualification uses the latest version on each date',
+         'Qualified brands on 14 vs 15 Mar', '53 vs 55', t14.qualified_actual || ' vs ' || t15.qualified_actual,
+         t14.qualified_actual = 53 and t15.qualified_actual = 55 from t14, t15
+  union all
+  select 'Target change on 15 Mar', 'Targets are versioned: the latest version effective by the date applies',
+         'Targets on 14 vs 15 Mar', '20 (launch plan) vs 28 (revised plan)',
+         t14.partnerships_goal || ' (' || t14.target_version || ') vs ' || t15.partnerships_goal || ' (' || t15.target_version || ')',
+         t14.partnerships_goal = 20 and t15.partnerships_goal = 28 from t14, t15
+  union all
+  select 'Cobalt Learning withdrawal', 'A confirmed deal that later withdrew drops out from the withdrawal date on',
+         'Confirmed on 19 vs 20 Mar', '20 then 19', t19.partnerships_actual || ' then ' || t20.partnerships_actual,
+         t19.partnerships_actual = 20 and t20.partnerships_actual = 19 from t19, t20
+  union all
+  select 'Post-event dates', 'Records run to 20 Apr; dates after 13 Apr open review mode (results only)',
+         '20 Apr 2025: final confirmed and value', '24 / 28 and ₹22.4L',
+         t20a.partnerships_actual || ' / ' || t20a.partnerships_goal || ' and ₹' || to_char(f20a.confirmed_value_inr / 100000.0, 'FM990.0') || 'L',
+         t20a.partnerships_actual = 24 and t20a.partnerships_goal = 28 and f20a.confirmed_value_inr = 2240000 from t20a, f20a
+  union all
+  select 'In-kind vs cash', 'support_type in_kind never counts as cash; confirmed value is reported, not received',
+         '20 Apr: cash vs in-kind confirmed', '₹20.0L cash, ₹2.4L in-kind',
+         '₹' || to_char(f20a.confirmed_cash_inr / 100000.0, 'FM990.0') || 'L cash, ₹' || to_char(f20a.confirmed_in_kind_inr / 100000.0, 'FM990.0') || 'L in-kind',
+         f20a.confirmed_cash_inr = 2000000 and f20a.confirmed_in_kind_inr = 240000 from f20a
+  union all
+  select 'Activations are association only', 'Shown with an association note; never used as evidence of uplift',
+         'Activation links loaded', '3', (select count(*)::text from sponsor_activations), (select count(*) = 3 from sponsor_activations)
+$$;
+
+-- ---------- what changed between two dates ----------
+create or replace function explain_change(date_a date, date_b date)
+returns table (change_type text, entity_id text, entity text, campaign text, detail text, from_value text, to_value text, value_inr numeric)
+language sql stable as $$
+  with oa as (select * from opportunities_asof(date_a)), ob as (select * from opportunities_asof(date_b)),
+  qa as (select * from qualification_asof(date_a)), qb as (select * from qualification_asof(date_b)),
+  ta as (select * from get_targets(date_a)), tb as (select * from get_targets(date_b)),
+  fa as (select * from get_funnel(date_a)), fb as (select * from get_funnel(date_b))
+  -- summary rows (computed here, so nobody has to subtract)
+  select 'summary', null, 'Confirmed partnerships', null, null, ta.partnerships_actual::text, tb.partnerships_actual::text,
+         (tb.partnerships_actual - ta.partnerships_actual)::numeric from ta, tb
+  union all select 'summary', null, 'Confirmed value', null, null, fa.confirmed_value_inr::text, fb.confirmed_value_inr::text,
+         fb.confirmed_value_inr - fa.confirmed_value_inr from fa, fb
+  union all select 'summary', null, 'Qualified brands', null, null, ta.qualified_actual::text, tb.qualified_actual::text,
+         (tb.qualified_actual - ta.qualified_actual)::numeric from ta, tb
+  union all select 'summary', null, 'Opportunities', null, null, fa.opportunities::text, fb.opportunities::text,
+         (fb.opportunities - fa.opportunities)::numeric from fa, fb
+  union all select 'summary', null, 'Target (partnerships)', null, null, ta.partnerships_goal::text, tb.partnerships_goal::text,
+         tb.partnerships_goal - ta.partnerships_goal from ta, tb
+  union all
+  -- deals that moved stage (or appeared)
+  select case when b.stage = 'withdrawn' then 'withdrawal' when a.opportunity_id is null then 'new opportunity' else 'stage move' end,
+         b.opportunity_id, b.opportunity_name, b.campaign_name,
+         case when b.stage = 'partner_confirmed' then 'confirmed' when b.stage in ('lost','withdrawn') then b.stage else 'moved' end,
+         coalesce(a.stage, '(none)'), b.stage,
+         case when b.stage = 'partner_confirmed' then b.confirmed_value_inr
+              when a.stage = 'partner_confirmed' then -a.confirmed_value_inr else b.proposed_value_inr end
+  from ob b left join oa a on a.opportunity_id = b.opportunity_id
+  where a.opportunity_id is null or a.stage is distinct from b.stage
+  union all
+  -- new qualified brands, and brands that stopped being qualified
+  select 'new qualified', b.brand_id, b.brand_name, b.campaign_name, b.kind, coalesce(a.qualification_status, '(none)'), 'qualified', null
+  from qb b left join qa a on a.brand_id = b.brand_id
+  where b.qualification_status = 'qualified' and a.qualification_status is distinct from 'qualified'
+  union all
+  select 'no longer qualified', a.brand_id, a.brand_name, a.campaign_name, a.kind, 'qualified', b.qualification_status, null
+  from qa a join qb b on b.brand_id = a.brand_id
+  where a.qualification_status = 'qualified' and b.qualification_status <> 'qualified'
+  union all
+  -- campaign deltas
+  select 'campaign', c.sponsor_campaign_id, c.campaign_name, c.campaign_name,
+         'prospects ' || a.prospects || '->' || b.prospects || ', positive ' || a.positive_reply_brands || '->' || b.positive_reply_brands
+           || ', qualified ' || a.qualified_brands || '->' || b.qualified_brands || ', opps ' || a.opportunities || '->' || b.opportunities
+           || ', confirmed ' || a.confirmed || '->' || b.confirmed,
+         a.confirmed::text, b.confirmed::text, b.confirmed_value_inr - a.confirmed_value_inr
+  from sponsor_campaigns c
+  cross join lateral get_funnel(date_a, c.sponsor_campaign_id) a
+  cross join lateral get_funnel(date_b, c.sponsor_campaign_id) b
+  where (a.prospects, a.positive_reply_brands, a.qualified_brands, a.opportunities, a.confirmed)
+        is distinct from (b.prospects, b.positive_reply_brands, b.qualified_brands, b.opportunities, b.confirmed)
+$$;
+
+-- ---------- replay / backtest ----------
+create or replace function replay_weeks() returns table (week_end date)
+language sql stable as $$
+  select d::date from generate_series(date '2025-01-20', date '2025-04-07', interval '7 days') d
+  union select date '2025-04-12' order by 1
+$$;
+
+create or replace function get_replay_week(as_of date)
+returns table (as_of_date date, confirmed int, pace_needed numeric, pace_ratio numeric, target numeric,
+               flags jsonb, top_action text, next_week_confirmed_change numeric, next_week_value_change numeric,
+               next_week_new_qualified int, next_week_withdrawals int, next_week_lost int, next_week_summary text)
+language sql stable as $$
+  with p as (select * from get_pace(as_of)),
+  t as (select * from get_targets(as_of)),
+  f as (select jsonb_object_agg(key, flag) j from get_decision_flags(as_of)),
+  ta as (select * from get_top_action(as_of)),
+  ch as (select * from explain_change(as_of, as_of + 7))
+  select as_of, p.confirmed, round(p.pace_needed, 1), p.pace_ratio, t.partnerships_goal, f.j,
+         coalesce((select bet || ': ' || action from ta), 'No red or amber flag'),
+         (select value_inr from ch where change_type = 'summary' and entity = 'Confirmed partnerships'),
+         (select value_inr from ch where change_type = 'summary' and entity = 'Confirmed value'),
+         (select count(*)::int from ch where change_type = 'new qualified'),
+         (select count(*)::int from ch where change_type = 'withdrawal'),
+         (select count(*)::int from ch where change_type = 'stage move' and to_value = 'lost'),
+         (select string_agg(entity || ' (' || from_value || ' -> ' || to_value || ')', '; ' order by entity) from ch
+          where change_type in ('stage move','withdrawal') and to_value in ('partner_confirmed','lost','withdrawn'))
+  from p, t, f
+$$;
+
+-- First week each rule would have fired (amber or red), plus team-hours the cold stop rule would have saved.
+-- Hours (GHC effort model): 1 h per brand touched + 7.5 h per lost opportunity, counted after the first firing week.
+create or replace function get_backtest()
+returns table (rule_key text, rule text, first_fired date, flag_then text, first_red date, hours_saved numeric, how text)
+language sql stable as $$
+  with w as (select week_end from replay_weeks()),
+  f as (select w.week_end, d.* from w cross join lateral get_decision_flags(w.week_end) d),
+  first as (
+    select key, min(week_end) fw, min(week_end) filter (where flag in ('stop', 'escalate')) fr from f
+    where flag in ('stop', 'escalate', 'change') group by key
+  ),
+  cold as (
+    select min(w.week_end) fw from w cross join lateral get_follow_up_summary(w.week_end) s
+    where s.follow_up_sends >= 30 and s.follow_up_positive = 0
+  ),
+  saved as (
+    select c.fw,
+      (select count(distinct i.brand_id) from sponsor_interactions i join sponsor_campaigns sc on sc.sponsor_campaign_id = i.sponsor_campaign_id
+       where campaign_kind(sc.channel) = 'cold' and i.event_type = 'outreach_sent' and i.occurred_at >= cutoff(c.fw)) brands_after,
+      (select count(*) from opportunities_asof(data_end_date()) o where o.kind = 'cold' and o.stage = 'lost' and o.created_at >= cutoff(c.fw)) lost_after
+    from cold c
+  )
+  select d.key, d.bet || ': ' || d.rule, fi.fw,
+         (select flag from f where f.key = d.key and f.week_end = fi.fw), fi.fr, null::numeric,
+         'First weekly snapshot (20 Jan - 12 Apr) where the flag was amber or red'
+  from (select distinct on (key) key, bet, rule from f order by key) d left join first fi on fi.key = d.key
+  union all
+  select 'cold_follow_ups', 'Stop cold follow-ups after touch 2 (30 sends, 0 positive)', s.fw, 'stop', s.fw,
+         s.brands_after * 1 + s.lost_after * 7.5,
+         s.brands_after || ' cold brands touched after that week x 1 h + ' || s.lost_after || ' cold opportunities opened after it and lost x 7.5 h'
+  from saved s
+$$;
+
+-- ---------- Monday brief ----------
+create or replace function get_monday_brief(as_of date)
+returns table (section text, ord int, title text, detail text, flag text, owner_id text, owner_name text,
+               related_brand_id text, related_opportunity_id text, related_campaign_id text, initiative_id text, due_date date)
+language sql stable as $$
+  with rm as (select is_review_mode(as_of) r),
+  p as (select * from get_pace(as_of)), t as (select * from get_targets(as_of)), rv as (select * from get_review_summary(as_of)),
+  fl as (select * from get_decision_flags(as_of)),
+  idle as (select owner_id, owner_name, sponsor_campaign_id, campaign_name, count(*) n from list_idle_qualified(as_of)
+           where kind = 'warm' group by 1,2,3,4),
+  stale as (select owner_id, owner_name, count(*) n from list_stale_opportunities(as_of, 14) group by 1,2),
+  cand as (
+    select 1 pri, i.n, 'Open opportunities for ' || i.n || ' idle warm qualified brands (' || i.sponsor_campaign_id || ' ' || i.campaign_name || ')' title,
+           'Qualified but no opportunity; the 7-day rule asks for one within 7 days of qualifying' detail,
+           i.owner_id, i.owner_name, i.sponsor_campaign_id camp, 'B3' ini
+    from idle i
+    union all
+    select 2, s.n, 'Move or close ' || s.n || ' stale opportunities (no stage change in 14+ days)', 'Decide: send the proposal, negotiate, or mark lost',
+           s.owner_id, s.owner_name, null, null from stale s
+    union all
+    select 3, 0, 'Ask each signed sponsor for 2 warm introductions', 'Warm intros are below 2 new brands a week',
+           c.owner_id, c.owner_name, c.sponsor_campaign_id, 'B1'
+    from sponsor_campaigns c, fl where c.sponsor_campaign_id = 'SC02' and fl.key = 'warm_intros' and fl.flag in ('change','stop')
+    union all
+    select 4, 0, 'Put upfront terms in every new proposal', 'Signed cash received before T-7 is below 85% (simulated payments)',
+           i.owner_id, i.owner_name, null, 'B2'
+    from initiatives i, fl where i.id = 'B2' and fl.key = 'upfront_terms' and fl.flag in ('change','stop')
+  ),
+  ranked as (select cand.*, row_number() over (partition by pri order by n desc, title) rk from cand),
+  top3 as (select * from ranked where not (select r from rm) order by rk, pri limit 3)
+  select 'pace', 1, case when (select r from rm) then 'Review mode: event over' else 'Pace vs target' end,
+         case when (select r from rm) then
+           'Final: ' || rv.confirmed || ' of ' || rv.target || ' partnerships; ₹' || to_char(rv.never_closed_inr / 100000.0, 'FM990.0')
+             || 'L of open pipeline never closed; ₹' || to_char(rv.received_before_event_inr / 100000.0, 'FM990.0') || 'L cash received before the event (simulated)'
+         else p.confirmed || ' confirmed of ' || t.partnerships_goal || ' (' || t.target_version || '); pace needs ' || round(p.pace_needed, 1)
+           || ' by now (' || round(coalesce(p.pace_ratio, 0) * 100) || '%); ' || p.days_to_event || ' days to the event' end,
+         p.flag, null, null, null, null, null, null, null::date
+  from p, t, rv
+  union all
+  select 'flag', 10 + row_number() over (order by priority)::int, bet || ': ' || rule, metric || ' → ' || action, flag,
+         null, null, null, null, null, null, null::date
+  from fl where flag in ('stop', 'escalate', 'change')
+  union all
+  select 'overdue', 100 + row_number() over (order by owner_name)::int, coalesce(owner_name, 'Unassigned') || ': ' || count(*) || ' overdue task(s)',
+         string_agg(title, '; '), null, owner_id, owner_name, null, null, null, null, null::date
+  from tasks where status <> 'done' and due_date < as_of group by owner_id, owner_name
+  union all
+  select 'action', 200 + row_number() over (order by rk, pri)::int, title, detail, null, owner_id, owner_name,
+         null, null, camp, ini, as_of + 7
+  from top3
+  order by 2
+$$;
+
 
 -- ===== 04_security.sql =====
--- Supabase only. The browser never talks to Postgres directly: all reads/writes go through Next.js server
--- routes that use the service-role key. So: RLS on with no policies (anon/authenticated see nothing),
--- and functions executable by service_role only.
+-- Supabase only. All writes go through Next.js server routes that use the service-role key (server-side only).
+-- RLS is on for every table. anon / authenticated keys may only READ (select policy); they cannot write.
+-- Functions (including every write function) are executable by service_role only.
 do $$
 declare t text;
 begin
-  foreach t in array array['read_me','field_guide','event','targets','brands','sponsor_contacts','sponsor_campaigns',
-    'sponsor_interactions','brand_qualification','partner_opportunities','opportunity_history','sponsor_activations',
-    'tasks','payments','assumptions'] loop
+  for t in select tablename from pg_tables where schemaname = 'public' loop
     execute format('alter table %I enable row level security', t);
+    execute format('drop policy if exists read_only on %I', t);
+    execute format('create policy read_only on %I for select to anon, authenticated using (true)', t);
   end loop;
 end $$;
 
--- Newer Supabase projects do not auto-grant table privileges. Grant only the server role (service_role).
-grant usage on schema public to service_role;
+grant usage on schema public to anon, authenticated, service_role;
+grant select on all tables in schema public to anon, authenticated;
+revoke insert, update, delete, truncate on all tables in schema public from anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to service_role;
 grant usage, select on all sequences in schema public to service_role;
-revoke all on all tables in schema public from anon, authenticated;
 
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on all functions in schema public to service_role;
-grant usage on sequence app_history_seq to service_role;
 notify pgrst, 'reload schema';
