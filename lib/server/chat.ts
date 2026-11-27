@@ -94,7 +94,7 @@ ${review ? `REVIEW MODE: ${asOf} is after the event (13 Apr 2025). Report result
 
 RULES
 1. Answer only from tool results. Call tools first; never guess or use outside knowledge about brands. Prefer ONE composite tool (diagnose_partnership_gap, get_monday_brief, explain_change) over several small ones; call independent tools in the same turn.
-2. Do not do arithmetic. Quote numbers exactly as tools return them (gaps, deltas, rates, averages and totals are already computed). Money in Indian style with ₹: ₹91,667; ₹22.4L (lakh). Rates are fractions: 0.4111 = 41%.
+2. Do not do arithmetic. Quote numbers exactly as tools return them (gaps, deltas, rates, averages and totals are already computed). For money, copy the matching *_text field (e.g. "₹14,40,000 (₹14.4L)"); never format rupees yourself. Rates are fractions: 0.4111 = 41%.
 3. A follow-up such as "and by value?" asks for the same measure on the same date expressed as confirmed value (the total, e.g. confirmed_value_inr from get_targets), not the value of that day's changes.
 3b. State the as-of date and quote the numbers you used. When you quote a target, name the plan in force (the "launch plan" 40/20 before 15 Mar 2025, the "revised plan" 55/28 from 15 Mar). For plan what-ifs, give both base and stretch.
 4. EVIDENCE TAGS: put a tag right after every number: [D] = from the dataset, [A] = an assumption from the assumptions table or a plan/what-if output (name the assumption and its source), [S] = simulated (payments, cash received, budgets, costs). Example: "24 [D] of 28 [D] confirmed; ₹14.2L [S] received before the event".
@@ -114,6 +114,23 @@ const compact = (rows: Record<string, unknown>[], max = 80) => {
   return rows.length > max ? { rows: out, truncated: true, total_rows: rows.length } : { rows: out };
 };
 const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+const INR = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+const rupees = (n: number) => `₹${INR.format(n)} (₹${(n / 100000).toFixed(1)}L)`;
+// Money fields get a ready-made Indian-format string ("₹14,40,000 (₹14.4L)") so the model never formats money itself.
+function withMoneyText(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(withMoneyText);
+  if (v && typeof v === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+      out[k] = withMoneyText(x);
+      if (typeof x === 'number' && /_inr$/.test(k)) out[`${k}_text`] = rupees(x);
+      if (typeof x === 'number' && /_lakh$/.test(k)) out[`${k}_text`] = `₹${x.toFixed(1)}L`;
+    }
+    return out;
+  }
+  return v;
+}
 
 type Ctx = { asOf: string; drafts: Draft[]; cache: Map<string, Promise<Record<string, unknown>[]>> };
 
@@ -358,7 +375,7 @@ export async function chat({ contents, message, asOf }: { contents: Content[]; m
         const { name, args = {} } = p.functionCall!;
         const before = ctx.cache.size;
         try {
-          const result = await runTool(name, args, ctx);
+          const result = withMoneyText(await runTool(name, args, ctx));
           const rows = Array.isArray((result as { rows?: unknown[] }).rows) ? (result as { rows: unknown[] }).rows.length : 1;
           toolCalls.push({ name, args, rows, cached: ctx.cache.size === before && name !== 'propose_tasks' && name !== 'describe_schema' });
           return { functionResponse: { name, response: { result } } } as Part;

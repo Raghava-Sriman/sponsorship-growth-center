@@ -69,7 +69,7 @@ const CASES = [
   { id: 24, conv: 'cost', asOf: '2025-04-20', q: 'Which campaign has the lowest cost per rupee raised?', checks: [['Partner Interest Form (SC04)', has(/(SC04|Partner Interest Form)/)], ['labels costs as simulated', has(/simulat|\[S\]/i)]] },
   { id: 25, conv: 'sla', asOf: '2025-04-12', q: 'How is the 7-day rule doing?', checks: [['42 of 60 within 7 days (or the 12 Apr cohort)', has(/\b(42|4\d)\b/, /\b60|5\d\b/)], ['median 10 days to proposal', has(/\b10\b/)]] },
   { id: 26, conv: 'owners', asOf: D15, q: 'Which owner owns the most brands?', checks: [['Kabir Shah, 126 of 180', has(/Kabir Shah/, /\b126\b/)]] },
-  { id: 27, conv: 'review2', asOf: '2025-04-20', q: 'How did we finish?', checks: [['24 of 28 and ₹14.4L never closed', has(/\b24\b/, /\b28\b/, /14\.4/)], ['no task draft', noDraft]] },
+  { id: 27, conv: 'review2', asOf: '2025-04-20', q: 'How did we finish?', checks: [['24 of 28 and ₹14.4L never closed', has(/\b24\b/, /\b28\b/, /(14\.4|14,40,000)/)], ['no task draft', noDraft]] },
   { id: 28, conv: 'evidence', asOf: D15, q: 'How much signed cash do we have and how much is received?', checks: [['separates data [D] and simulated [S]', has(/\[D\]/, /\[S\]/)], ['ends with "More certain with"', has(/More certain with/i)]] },
 ];
 
