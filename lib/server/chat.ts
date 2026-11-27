@@ -64,7 +64,7 @@ const DECLARATIONS = [
   { name: 'get_cash_position', description: 'SIMULATED payments: signed cash, invoiced, received (so far, before T-7, before the event), due before the event, unpaid, overdue, vs plan.', parameters: obj({ as_of: AS_OF }) },
   { name: 'get_forecast', description: 'Forecast to event day: open deals x 2025 close rate for their stage (rates shown); projected deals, value and cash before the event vs target and the 2026 plan.', parameters: obj({ as_of: AS_OF }) },
   { name: 'explain_change', description: 'What changed between two dates: summary deltas (confirmed, value, qualified, opportunities, target), deals that moved stage with ₹, new qualified brands, withdrawals, campaign changes.', parameters: obj({ date_a: S('STRING', 'YYYY-MM-DD'), date_b: S('STRING', 'YYYY-MM-DD') }, ['date_a', 'date_b']) },
-  { name: 'run_plan_scenario', description: '2026 model (sponsor_model_v3) what-if: run the plan with changed assumptions without saving. Keys: close_rate_existing (warm close rate), close_rate_new, warm_brands_stretch, q_to_opp_plan, prefest_collection_base, prefest_collection_stretch, tier_gold_share, fnb_qualify_rate, avg_cash_deal. Omit overrides for the saved plan.', parameters: obj({ overrides: S('OBJECT', 'e.g. {"close_rate_existing": 0.6}', { properties: { close_rate_existing: S('NUMBER'), close_rate_new: S('NUMBER'), warm_brands_stretch: S('NUMBER'), q_to_opp_plan: S('NUMBER'), prefest_collection_base: S('NUMBER'), prefest_collection_stretch: S('NUMBER'), tier_gold_share: S('NUMBER'), fnb_qualify_rate: S('NUMBER'), avg_cash_deal: S('NUMBER') } }) }) },
+  { name: 'run_plan_scenario', description: '2026 model (sponsor_model_v3) what-if: run the plan with changed assumptions without saving. Always report BOTH base and stretch cash before the fest (answer_with). Keys: close_rate_existing (warm close rate), close_rate_new, warm_brands_stretch, q_to_opp_plan, prefest_collection_base, prefest_collection_stretch, tier_gold_share, fnb_qualify_rate, avg_cash_deal. Omit overrides for the saved plan.', parameters: obj({ overrides: S('OBJECT', 'e.g. {"close_rate_existing": 0.6}', { properties: { close_rate_existing: S('NUMBER'), close_rate_new: S('NUMBER'), warm_brands_stretch: S('NUMBER'), q_to_opp_plan: S('NUMBER'), prefest_collection_base: S('NUMBER'), prefest_collection_stretch: S('NUMBER'), tier_gold_share: S('NUMBER'), fnb_qualify_rate: S('NUMBER'), avg_cash_deal: S('NUMBER') } }) }) },
   { name: 'get_monday_brief', description: 'Weekly review for the date: pace vs target, red/amber flags, overdue tasks by owner, and three recommended actions with owners (none in review mode).', parameters: obj({ as_of: AS_OF }) },
   { name: 'get_initiatives', description: 'The five 2026 bets: score, hours budget, owner, KPI current vs need, flag, linked tasks, budget and cost.', parameters: obj({ as_of: AS_OF }) },
   { name: 'get_budgets', description: 'SIMULATED budgets and costs per campaign and initiative, cost per ₹ raised, remaining budget.', parameters: obj({ as_of: AS_OF }) },
@@ -94,7 +94,7 @@ ${review ? `REVIEW MODE: ${asOf} is after the event (13 Apr 2025). Report result
 RULES
 1. Answer only from tool results. Call tools first; never guess or use outside knowledge about brands. Prefer ONE composite tool (diagnose_partnership_gap, get_monday_brief, explain_change) over several small ones; call independent tools in the same turn.
 2. Do not do arithmetic. Quote numbers exactly as tools return them (gaps, deltas, rates, averages and totals are already computed). Money in Indian style with ₹: ₹91,667; ₹22.4L (lakh). Rates are fractions: 0.4111 = 41%.
-3. State the as-of date and quote the numbers you used.
+3. State the as-of date and quote the numbers you used. When you quote a target, name the plan in force (the "launch plan" 40/20 before 15 Mar 2025, the "revised plan" 55/28 from 15 Mar). For plan what-ifs, give both base and stretch.
 4. EVIDENCE TAGS: put a tag right after every number: [D] = from the dataset, [A] = an assumption from the assumptions table or a plan/what-if output (name the assumption and its source), [S] = simulated (payments, cash received, budgets, costs). Example: "24 [D] of 28 [D] confirmed; ₹14.2L [S] received before the event".
 5. End every answer with one line starting "More certain with:" naming the data that would make it more certain (e.g. bank receipts, tier choices, 2026 actuals).
 6. If no field supports the question (marketing budgets, demographics, why a brand said no, ROI or causal effect of activations, whether a sponsor actually paid / bank receipts), call describe_schema, then say plainly "The data can't answer this", why, and what data would. Do not estimate. Simulated payments are not evidence that anyone paid.
@@ -128,11 +128,12 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
   const q = (fn: Parameters<typeof rpc>[0], a: Record<string, unknown> = {}) => cachedRpc(ctx, fn, a);
   switch (name) {
     case 'diagnose_partnership_gap': {
-      const [targets, pace, warm, cold, idle, sd, followUps, workload, flags] = await Promise.all([
+      const [targets, pace, warm, cold, idle, sd, followUps, workload, flags, review] = await Promise.all([
         q('get_targets', { as_of: asOf }), q('get_pace', { as_of: asOf }),
         q('get_funnel', { as_of: asOf, p_kind: 'warm' }), q('get_funnel', { as_of: asOf, p_kind: 'cold' }),
         q('get_idle_qualified_summary', { as_of: asOf }), q('get_seven_day_rule', { as_of: asOf }),
         q('get_follow_up_summary', { as_of: asOf }), q('get_owner_workload', { as_of: asOf }), q('get_decision_flags', { as_of: asOf }),
+        q('get_review_summary', { as_of: asOf }),
       ]);
       const pick = (f?: Record<string, unknown>) => f && {
         prospects: f.prospects, qualified_brands: f.qualified_brands, opportunities: f.opportunities, confirmed: f.confirmed,
@@ -140,6 +141,7 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
       };
       return {
         as_of: asOf, review_mode: isReviewMode(asOf), evidence: 'all [D] except flags that use simulated payments [S]',
+        ...(isReviewMode(asOf) ? { review_summary_final_results: review[0], note: 'Review mode: report these final results only; no recommendations.' } : {}),
         targets: targets[0], pace: pace[0],
         warm_campaigns_SC02_SC04_SC05: pick(warm[0]), cold_campaigns_SC01_SC03_SC06: pick(cold[0]),
         idle_qualified_brands_counts: idle, seven_day_rule: sd[0], cold_follow_ups_touch2_plus: followUps[0],
@@ -187,7 +189,10 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
       const ov = (args.overrides && typeof args.overrides === 'object' ? args.overrides : {}) as Record<string, unknown>;
       const clean = Object.fromEntries(Object.entries(ov).filter(([, v]) => Number.isFinite(Number(v))).map(([k, v]) => [k, Number(v)]));
       const rows = await q('plan_2026', { p_overrides: clean });
+      const pickStep = (n: number) => rows.find((r) => Number(r.step) === n);
       return { evidence: '[A] 2026 model output (assumptions table + overrides; nothing saved)', overrides: clean,
+        answer_with: { cash_before_fest_2025_lakh: pickStep(1)?.collected_lakh, base_lakh: pickStep(2)?.collected_lakh, stretch_lakh: pickStep(6)?.collected_lakh,
+          signed_cash_base_lakh: pickStep(2)?.signed_cash_lakh, signed_cash_stretch_lakh: pickStep(6)?.signed_cash_lakh },
         scenarios: rows.map((r) => ({ step: r.step, scenario: r.scenario, deals: r.deals, signed_cash_lakh: r.signed_cash_lakh, cash_before_fest_lakh: r.collected_lakh, contribution_lakh: r.contribution_lakh })) };
     }
     case 'get_monday_brief': return { evidence: '[D]; cash flags [S]', review_mode: isReviewMode(asOf), ...compact(await q('get_monday_brief', { as_of: asOf })) };
@@ -322,7 +327,8 @@ export async function chat({ contents, message, asOf }: { contents: Content[]; m
         systemInstruction: { parts: [{ text: systemPrompt(day) }] },
         contents: history,
         tools: [{ functionDeclarations: DECLARATIONS }],
-        toolConfig: { functionCallingConfig: { mode: 'AUTO' } },
+        // Round 0 must call a tool: answers always rest on fresh SQL results, never on memory.
+        toolConfig: { functionCallingConfig: { mode: round === 0 ? 'ANY' : 'AUTO' } },
         generationConfig: { temperature: 0.2, thinkingConfig: { thinkingLevel: 'low' } },
       }));
       const cand = out.candidates?.[0];

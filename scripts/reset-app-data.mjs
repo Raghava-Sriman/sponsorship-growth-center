@@ -1,16 +1,14 @@
-// Resets everything the app (or a demo run) changed in Supabase back to the seeded state:
-// removes app-inserted history rows (recorded_by = 'app'), deletes all tasks, re-seeds assumptions and simulated payments.
-// Source dataset rows are never touched. Usage: npm run reset
+// Resets everything the app (or a demo run) changed in Supabase back to the seeded state by calling reset_demo_data():
+// removes app-inserted history rows, tasks, new/edited campaigns and budgets; re-seeds settings, assumptions,
+// thresholds, initiatives and simulated payments. Source dataset rows and the edit log are kept. Usage: npm run reset
 import dotenv from 'dotenv';
 dotenv.config({ path: '.env.local', quiet: true });
 import { createClient } from '@supabase/supabase-js';
 
-const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
-const must = (r, what) => { if (r.error) throw new Error(`${what}: ${r.error.message}`); return r; };
-must(await sb.from('opportunity_history').delete().eq('recorded_by', 'app'), 'opportunity_history');
-must(await sb.from('brand_qualification').delete().eq('recorded_by', 'app'), 'brand_qualification');
-must(await sb.from('tasks').delete().gt('id', 0), 'tasks');
-must(await sb.rpc('seed_assumptions'), 'seed_assumptions');
-must(await sb.rpc('seed_payments'), 'seed_payments');
-const { data } = must(await sb.rpc('get_targets', { as_of: '2025-04-20' }), 'check');
-console.log('Reset done. As of 20 Apr 2025:', { confirmed: data[0].partnerships_actual, target: data[0].partnerships_goal, qualified: data[0].qualified_actual });
+const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY,
+  { auth: { persistSession: false }, global: { headers: { 'x-sgc-actor': 'system (npm run reset)' } } });
+const r = await sb.rpc('reset_demo_data');
+if (r.error) throw new Error(`reset_demo_data: ${r.error.message}`);
+const { data, error } = await sb.rpc('get_targets', { as_of: '2025-03-15' });
+if (error) throw new Error(error.message);
+console.log('Reset done. As of 15 Mar 2025:', { confirmed: data[0].partnerships_actual, target: data[0].partnerships_goal, qualified: data[0].qualified_actual });

@@ -60,7 +60,7 @@ export function QualificationChanger({ brandId, asOf }: { brandId: string; asOf:
 
 export type DraftTask = {
   title: string; description?: string; owner_id?: string | null; owner_name?: string | null;
-  related_opportunity_id?: string | null; related_brand_id?: string | null; related_campaign_id?: string | null; due_date?: string | null;
+  related_opportunity_id?: string | null; related_brand_id?: string | null; related_campaign_id?: string | null; initiative_id?: string | null; due_date?: string | null;
 };
 
 // Shows a draft list; nothing is written until Confirm.

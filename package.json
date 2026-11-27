@@ -14,7 +14,8 @@
     "setup-sql": "node scripts/build-setup-sql.mjs",
     "seed:rest": "node scripts/seed-rest.mjs",
     "reset": "node scripts/reset-app-data.mjs",
-    "demo": "node scripts/demo.mjs"
+    "demo": "node scripts/demo.mjs",
+    "check:bundle": "node scripts/check-bundle.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

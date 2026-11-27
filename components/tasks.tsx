@@ -5,13 +5,14 @@ import { act, addDays } from '@/lib/client';
 import { istDate } from '@/lib/format';
 
 type Owner = { owner_id: string; owner_name: string };
+type Initiative = { id: string; name: string };
 type Task = {
   id: number; title: string; description: string | null; owner_id: string | null; owner_name: string | null;
-  related_opportunity_id: string | null; related_brand_id: string | null; related_campaign_id: string | null;
+  related_opportunity_id: string | null; related_brand_id: string | null; related_campaign_id: string | null; initiative_id: string | null;
   due_date: string | null; status: string; created_by: string; created_at: string; is_overdue: boolean;
 };
 
-export function TaskFilters({ owners }: { owners: Owner[] }) {
+export function TaskFilters({ owners, initiatives = [] }: { owners: Owner[]; initiatives?: Initiative[] }) {
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
@@ -30,19 +31,23 @@ export function TaskFilters({ owners }: { owners: Owner[] }) {
         <option value="">Any status</option>
         <option value="todo">To do</option><option value="doing">Doing</option><option value="done">Done</option>
       </select>
+      <select value={sp.get('initiative') ?? ''} onChange={(e) => set('initiative', e.target.value)} aria-label="Initiative filter">
+        <option value="">Any initiative</option>
+        {initiatives.map((i) => <option key={i.id} value={i.id}>{i.id} {i.name}</option>)}
+      </select>
       <label className="flex items-center gap-1 text-muted">Due by
         <input type="date" value={sp.get('due') ?? ''} onChange={(e) => set('due', e.target.value)} />
       </label>
-      {(sp.get('owner') || sp.get('status') || sp.get('due')) && (
+      {(sp.get('owner') || sp.get('status') || sp.get('due') || sp.get('initiative')) && (
         <button className="text-accent" onClick={() => { const p = new URLSearchParams(); if (sp.get('asof')) p.set('asof', sp.get('asof')!); router.push(pathname + (p.toString() ? '?' + p : '')); }}>Clear</button>
       )}
     </div>
   );
 }
 
-export function NewTask({ owners, asOf }: { owners: Owner[]; asOf: string }) {
+export function NewTask({ owners, asOf, initiatives = [] }: { owners: Owner[]; asOf: string; initiatives?: Initiative[] }) {
   const router = useRouter();
-  const [f, setF] = useState({ title: '', description: '', owner_id: '', due_date: addDays(asOf, 7), related_brand_id: '', related_opportunity_id: '' });
+  const [f, setF] = useState({ title: '', description: '', owner_id: '', due_date: addDays(asOf, 7), related_brand_id: '', related_opportunity_id: '', initiative_id: '' });
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
@@ -67,12 +72,16 @@ export function NewTask({ owners, asOf }: { owners: Owner[]; asOf: string }) {
       <input className="sm:col-span-2" placeholder="Description (optional)" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
       <input placeholder="Brand ID (optional)" value={f.related_brand_id} onChange={(e) => setF({ ...f, related_brand_id: e.target.value })} />
       <input placeholder="Opportunity ID (optional)" value={f.related_opportunity_id} onChange={(e) => setF({ ...f, related_opportunity_id: e.target.value })} />
+      <select value={f.initiative_id} onChange={(e) => setF({ ...f, initiative_id: e.target.value })} aria-label="Initiative">
+        <option value="">No initiative</option>
+        {initiatives.map((i) => <option key={i.id} value={i.id}>{i.id} {i.name}</option>)}
+      </select>
       {msg && <div className="text-xs text-bad sm:col-span-4">{msg}</div>}
     </form>
   );
 }
 
-export function TaskRow({ t, owners }: { t: Task; owners: Owner[] }) {
+export function TaskRow({ t, owners, initiatives = [] }: { t: Task; owners: Owner[]; initiatives?: Initiative[] }) {
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -102,6 +111,10 @@ export function TaskRow({ t, owners }: { t: Task; owners: Owner[] }) {
           {t.related_brand_id && <span>brand {t.related_brand_id}</span>}
           {t.related_opportunity_id && <span>· opp {t.related_opportunity_id}</span>}
           {t.related_campaign_id && <span>· {t.related_campaign_id}</span>}
+          <select className="!py-0 text-[11px]" value={t.initiative_id ?? ''} onChange={(e) => patch({ initiative_id: e.target.value })} aria-label="Initiative">
+            <option value="">no initiative</option>
+            {initiatives.map((i) => <option key={i.id} value={i.id}>{i.id} {i.name}</option>)}
+          </select>
           <span>· by {t.created_by}</span>
         </div>
         {err && <div className="text-xs text-bad">{err}</div>}
