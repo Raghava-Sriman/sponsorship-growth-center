@@ -277,6 +277,26 @@ Turn on **Guided demo** (top right) to be walked through these steps; each step 
 
 `npm run demo -- https://sponsorship-growth-center.vercel.app --reset` runs the chat steps (2–4, 7, 9, 10), the stage change (6) and the page checks for Deadlines, Plan and the audience card, checking each one.
 
+## Research (comparison only)
+No public benchmark is used as a target. LeadsNow says so directly: "No credible public benchmark exists for sponsor reply, proposal or close rates, so every rate below is a stated assumption, not a measured figure" ([How to get sponsors for a summit](https://leadsnow.ai/how-to-get-sponsors-for-a-summit/)). The ranges below are practitioner figures, shown only as context for the CampusFest 2025 data [D].
+
+| Metric | Practitioner figure | Source | CampusFest 2025 [D] |
+|---|---|---|---|
+| Cold email reply rate | 3.43% average (all replies); 0.45% strict (unique, no auto-replies) | [Instantly 2026](https://instantly.ai/cold-email-benchmark-report-2026), [Belkins](https://belkins.io/blog/cold-email-response-rates) | 2nd+ cold touches: 166 sends, 0 positive replies |
+| Conversation → proposal; proposal → signed | 30–50%; 20–40% (stated as illustrative assumptions) | [LeadsNow](https://leadsnow.ai/how-to-get-sponsors-for-a-summit/) | 46 proposals; 25 signed (24 standing) |
+| B2B win rate (opportunity → won) | median 21–30% (survey, n=164) | [Belkins](https://belkins.io/blog/sales-pipeline-conversion) | warm 24 of 25; cold 0 of 33 |
+| Event sponsorship lead → sale | 8–20%; drops from 18% to 4% if not followed up within 4 days | [Exhibition News](https://exhibitionnews.uk/delivering-millions-of-extra-value-with-lead-to-sales-conversion-strategies/) | 7-day rule: 42 of 60 within 7 days; median 10 days to proposal |
+
+Papers behind the bets (DOIs checked on Crossref):
+1. Cornwell, Weeks & Roy (2005). Sponsorship-linked marketing: Opening the black box. *Journal of Advertising* 34(2), 21–42. [10.1080/00913367.2005.10639194](https://doi.org/10.1080/00913367.2005.10639194). How sponsorship works for the sponsor; why activations are reported as associations only.
+2. Jensen & Cornwell (2017). Why do marketing relationships end? *Journal of Sport Management* 31(4), 401–418. [10.1123/jsm.2016-0232](https://doi.org/10.1123/jsm.2016-0232). Why sponsors renew or leave: the renewal list.
+3. Farrelly & Quester (2005). Examining important relationship quality constructs of the focal sponsorship exchange. *Industrial Marketing Management* 34(3), 211–219. [10.1016/j.indmarman.2004.09.003](https://doi.org/10.1016/j.indmarman.2004.09.003). Trust and commitment drive sponsorships: warm selling and renewals.
+4. Schmitt, Skiera & Van den Bulte (2011). Referral programs and customer value. *Journal of Marketing* 75(1), 46–59. [10.1509/jm.75.1.46](https://doi.org/10.1509/jm.75.1.46). Referred customers are more valuable and loyal (a B2C banking setting): the warm-intro engine.
+5. Söhnchen & Albers (2010). Pipeline management for the acquisition of industrial projects. *Industrial Marketing Management* 39(8), 1356–1364. [10.1016/j.indmarman.2010.04.001](https://doi.org/10.1016/j.indmarman.2010.04.001). Stage-based pipeline management: stage conversion, stale deals, the 7-day rule, deadlines.
+6. Petersen & Rajan (1997). Trade credit: Theories and evidence. *Review of Financial Studies* 10(3), 661–691. [10.1093/rfs/10.3.661](https://doi.org/10.1093/rfs/10.3.661). Payment terms decide when cash arrives: upfront terms and invoicing on signing.
+
+No peer-reviewed paper on speed of response to sponsor leads was found; the 4-day figure above is practitioner data.
+
 ## Tools used
 - **Claude Code**: planning, code, SQL, tests and deployment.
 - **Supabase**: Postgres, RLS and PostgREST RPC; holds the data and every metric function.
