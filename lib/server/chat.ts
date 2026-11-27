@@ -142,7 +142,7 @@ function withMoneyText(v: unknown): unknown {
   return v;
 }
 
-type Ctx = { asOf: string; drafts: Draft[]; cache: Map<string, Promise<Record<string, unknown>[]>> };
+type Ctx = { asOf: string; drafts: Draft[]; cache: Map<string, Promise<Record<string, unknown>[]>>; userText?: string };
 
 // Per-request cache: identical tool calls (same SQL function + args) run once.
 function cachedRpc(ctx: Ctx, fn: Parameters<typeof rpc>[0], args: Record<string, unknown>) {
@@ -224,7 +224,9 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
       return { evidence: '[D]', date_a: a, date_b: b, ...compact(await q('explain_change', { date_a: a, date_b: b }), 60) };
     }
     case 'get_rebalance_plan': {
-      const k = ['warm', 'cold', 'all'].includes(String(args.kind)) ? String(args.kind) : 'warm';
+      // Warm unless the user's own message asks for cold or all idle brands (the model tended to widen "those brands" to all 18).
+      const asked = /cold|all|every/i.test(ctx.userText ?? '');
+      const k = asked && ['cold', 'all'].includes(String(args.kind)) ? String(args.kind) : 'warm';
       const rows = await q('get_rebalance_plan', { as_of: asOf, p_kind: k });
       const by: Record<string, number> = {};
       for (const r of rows) by[String(r.suggested_owner_name)] = (by[String(r.suggested_owner_name)] ?? 0) + 1;
@@ -374,7 +376,7 @@ export async function chat({ contents, message, asOf }: { contents: Content[]; m
   const startLen = history.length;
   history.push({ role: 'user', parts: [{ text: message }] });
 
-  const ctx: Ctx = { asOf: day, drafts: [], cache: new Map() };
+  const ctx: Ctx = { asOf: day, drafts: [], cache: new Map(), userText: message };
   const toolCalls: ToolCallLog[] = [];
   const candidates = await candidateModels();
   let modelIdx = 0;

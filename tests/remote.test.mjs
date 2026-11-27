@@ -54,13 +54,16 @@ describe('Supabase: expected values as of 20 Apr 2025', () => {
     assert.equal(fb.deals, 6);
     assert.equal(Math.round(fb.avg_deal_inr), 91667);
   });
-  test('2026 plan (v4) 14.0 / 16.1 / 28.3; 60% -> 10.8 / 21.1; 818 h vs 1,200 h; ceiling ₹37.7L', async () => {
-    const p = await rpc('plan_2026');
-    assert.deepEqual([1, 2, 6].map((s) => Number(p.find((r) => r.step === s).collected_lakh)), [14.0, 16.1, 28.3]);
-    const w = await rpc('plan_2026', { p_overrides: { close_rate_existing: 0.6 } });
-    assert.deepEqual([2, 6].map((s) => Number(w.find((r) => r.step === s).collected_lakh)), [10.8, 21.1]);
+  test('2026 plan (v5): 14.0 / 6.2 / 16.4 / 28.3; Base at 40% -> 11.0; 818 h of 1,200; ceiling min(31.9, 37.7) = 31.9; terms 17.45 / 14.2 / 11.8', async () => {
+    const sc = await rpc('plan_scenarios');
+    assert.deepEqual(sc.map((r) => Number(r.collected_lakh)), [14.0, 6.2, 16.4, 28.3]);
+    assert.deepEqual(sc.map((r) => Number(r.signed_cash_lakh)), [20.0, 10.4, 23.5, 33.3]);
+    const w = await rpc('plan_scenarios', { p_overrides: { close_rate_base: 0.4 } });
+    assert.equal(Number(w.find((r) => r.scenario === 'Base').collected_lakh), 11.0);
     const [cap] = await rpc('plan_capacity');
-    assert.deepEqual([Math.round(cap.plan_hours), cap.capacity_hours, cap.ceiling_cash_lakh], [818, 1200, 37.7]);
+    assert.deepEqual([Math.round(cap.plan_hours), cap.capacity_hours, cap.inventory_ceiling_lakh, cap.ceiling_cash_lakh, cap.ceiling_lakh], [818, 1200, 31.9, 37.7, 31.9]);
+    const terms = await rpc('get_payment_terms_test');
+    assert.deepEqual(terms.map((t) => t.received_before_event_inr), [1745000, 1420000, 1180000]);
   });
   test('round 3 live: audience 2,050 / 2,775 / 2,800 vs 2,200; 30 red deadlines at 15 Mar; 24 renewals', async () => {
     const [a] = await rpc('get_audience', { as_of: D });
@@ -75,7 +78,7 @@ describe('Supabase: expected values as of 20 Apr 2025', () => {
     const [c] = await rpc('get_cash_position', { as_of: D });
     assert.equal(c.received_before_event_inr, 1420000);
     const checks = await rpc('get_data_checks');
-    assert.ok(checks.length >= 10 && checks.every((x) => x.pass), JSON.stringify(checks.filter((x) => !x.pass)));
+    assert.ok(checks.length >= 27 && checks.every((x) => x.pass), JSON.stringify(checks.filter((x) => !x.pass)));
   });
   test('anon key: can read tables, cannot write, cannot call functions', async () => {
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
