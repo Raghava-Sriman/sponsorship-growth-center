@@ -1,0 +1,70 @@
+// One tiny interface over two Postgres back ends:
+//   local  -> in-memory PGlite (Postgres compiled to WASM), used by the offline test suite
+//   remote -> Supabase Postgres via SUPABASE_DB_URL
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readDataset } from './dataset.mjs';
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+export const DATASET = path.join(ROOT, 'data', 'Sponsor_Dataset.xlsx');
+
+export async function connect(target = 'local') {
+  if (target === 'local') {
+    const { PGlite } = await import('@electric-sql/pglite');
+    const db = new PGlite();
+    await db.exec(`set timezone = 'Asia/Kolkata'`);
+    return {
+      target,
+      query: (text, params = []) => db.query(text, params),
+      exec: (text) => db.exec(text),
+      close: () => db.close(),
+    };
+  }
+  const { default: pg } = await import('pg');
+  const url = process.env.SUPABASE_DB_URL;
+  if (!url) throw new Error('SUPABASE_DB_URL is not set (add it to .env.local)');
+  const client = new pg.Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
+  await client.connect();
+  return {
+    target,
+    query: (text, params = []) => client.query(text, params),
+    exec: (text) => client.query(text),
+    close: () => client.end(),
+  };
+}
+
+export function sqlFile(name) {
+  return fs.readFileSync(path.join(ROOT, 'sql', name), 'utf8');
+}
+
+// Load order respects foreign keys.
+const LOAD_ORDER = ['read_me', 'field_guide', 'event', 'targets', 'brands', 'sponsor_contacts', 'sponsor_campaigns',
+  'sponsor_interactions', 'brand_qualification', 'partner_opportunities', 'opportunity_history', 'sponsor_activations'];
+
+export async function seedDatabase(db, { log = () => {} } = {}) {
+  const { tables, report } = await readDataset(DATASET);
+  await db.exec(sqlFile('01_schema.sql'));
+  await db.exec(sqlFile('02_metrics.sql'));
+  await db.exec(sqlFile('03_app.sql'));
+  for (const t of LOAD_ORDER) {
+    const { columns, rows } = tables[t];
+    const cols = columns.map((c) => `"${c}"`).join(', ');
+    const CHUNK = 500;
+    for (let i = 0; i < rows.length; i += CHUNK) {
+      await db.query(
+        `insert into ${t} (${cols}) select ${cols} from jsonb_populate_recordset(null::${t}, $1::jsonb)`,
+        [JSON.stringify(rows.slice(i, i + CHUNK))]
+      );
+    }
+    log(`${t}: ${rows.length} rows`);
+  }
+  await db.query('select seed_assumptions()');
+  const { rows } = await db.query('select seed_payments() as n');
+  log(`payments (simulated): ${rows[0].n} invoices`);
+  if (db.target === 'remote') {
+    await db.exec(sqlFile('04_security.sql'));
+    log('security: RLS on, functions restricted to service_role');
+  }
+  return report;
+}

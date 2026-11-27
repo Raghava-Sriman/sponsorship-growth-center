@@ -1,0 +1,275 @@
+// Milestone 1 tests: seed + SQL metric functions against the expected values.
+// Default: fresh in-memory PGlite seeded from data/Sponsor_Dataset.xlsx.
+// TEST_TARGET=remote runs the same assertions against Supabase (edits are wrapped in a transaction and rolled back).
+import { test, before, after, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import dotenv from 'dotenv';
+dotenv.config({ path: '.env.local', quiet: true });
+import { connect, seedDatabase } from '../scripts/lib/db.mjs';
+
+const TARGET = process.env.TEST_TARGET || 'local';
+const D = '2025-04-20';
+let db;
+let seedReport;
+
+const one = async (sql, params) => (await db.query(sql, params)).rows[0];
+const all = async (sql, params) => (await db.query(sql, params)).rows;
+const num = (v) => Number(v);
+
+before(async () => {
+  db = await connect(TARGET);
+  if (TARGET === 'local') seedReport = await seedDatabase(db);
+});
+after(async () => db && (await db.close()));
+
+describe('seed: blank rows dropped, duplicates removed on stable IDs', () => {
+  const expected = {
+    sponsor_interactions: 950, brand_qualification: 433, opportunity_history: 228,
+    brands: 180, sponsor_contacts: 270, sponsor_campaigns: 6, partner_opportunities: 58,
+    sponsor_activations: 3, targets: 2, event: 1,
+  };
+  test('raw -> deduplicated counts (953->950, 434->433, 230->228)', { skip: TARGET !== 'local' }, () => {
+    const r = Object.fromEntries(seedReport.map((x) => [x.table, x]));
+    assert.equal(r.sponsor_interactions.rows_with_id, 953);
+    assert.equal(r.sponsor_interactions.after_dedupe, 950);
+    assert.equal(r.brand_qualification.rows_with_id, 434);
+    assert.equal(r.brand_qualification.after_dedupe, 433);
+    assert.equal(r.opportunity_history.rows_with_id, 230);
+    assert.equal(r.opportunity_history.after_dedupe, 228);
+  });
+  for (const [t, n] of Object.entries(expected)) {
+    test(`${t} has ${n} source rows`, async () => {
+      const where = ['brand_qualification', 'opportunity_history'].includes(t) ? `where recorded_by = 'dataset'` : '';
+      assert.equal(num((await one(`select count(*) n from ${t} ${where}`)).n), n);
+    });
+  }
+  test('all 12 sheets imported', async () => {
+    assert.equal(num((await one('select count(*) n from read_me')).n), 8);
+    assert.equal(num((await one('select count(*) n from field_guide')).n), 87);
+  });
+});
+
+describe(`expected values as of ${D}`, () => {
+  test('targets: revised plan 55 / 28; actual 60 qualified, 24 confirmed', async () => {
+    const t = await one('select * from get_targets($1)', [D]);
+    assert.equal(t.target_version, 'Sponsor revised plan');
+    assert.equal(num(t.qualified_goal), 55);
+    assert.equal(num(t.partnerships_goal), 28);
+    assert.equal(num(t.qualified_actual), 60);
+    assert.equal(num(t.partnerships_actual), 24);
+  });
+  test('funnel: 180 prospects, 74 positive, 60 qualified, 58 opps, 24 confirmed, Rs 22.4L (20L cash, 2.4L in-kind)', async () => {
+    const f = await one('select * from get_funnel($1)', [D]);
+    assert.equal(num(f.prospects), 180);
+    assert.equal(num(f.positive_reply_brands), 74);
+    assert.equal(num(f.qualified_brands), 60);
+    assert.equal(num(f.opportunities), 58);
+    assert.equal(num(f.confirmed), 24);
+    assert.equal(num(f.confirmed_value_inr), 2240000);
+    assert.equal(num(f.confirmed_cash_inr), 2000000);
+    assert.equal(num(f.confirmed_in_kind_inr), 240000);
+    assert.equal(num(f.proposals), 46);
+    assert.equal(num(f.meeting_held_brands), 60);
+  });
+  test('18 qualified brands have no opportunity; 12 from SC02/SC04/SC05', async () => {
+    const rows = await all('select * from list_idle_qualified($1)', [D]);
+    assert.equal(rows.length, 18);
+    assert.equal(rows.filter((r) => ['SC02', 'SC04', 'SC05'].includes(r.sponsor_campaign_id)).length, 12);
+    assert.equal(rows.filter((r) => r.kind === 'warm').length, 12);
+  });
+  test('0 confirmed from SC01, SC03, SC06', async () => {
+    for (const c of ['SC01', 'SC03', 'SC06']) {
+      assert.equal(num((await one('select confirmed from get_funnel($1, $2)', [D, c])).confirmed), 0, c);
+    }
+  });
+  test('166 follow-up touches (2nd+ outreach to same contact), 0 positive replies', async () => {
+    const f = await one('select * from get_follow_up_summary($1)', [D]);
+    assert.equal(num(f.follow_up_sends), 166);
+    assert.equal(num(f.follow_up_positive), 0);
+  });
+  test('reply rate by touch: 2 and 3+ have 0 positive replies', async () => {
+    const rows = await all('select * from get_reply_rates_by_touch($1)', [D]);
+    const by = Object.fromEntries(rows.map((r) => [r.touch, r]));
+    assert.equal(num(by['1'].sends), 156);
+    assert.equal(num(by['2'].sends) + num(by['3+'].sends), 166);
+    assert.equal(num(by['2'].positive_replies) + num(by['3+'].positive_replies), 0);
+  });
+  test('6 of 7 lost opportunities had the ask raised from Rs 1,25,000 to Rs 1,35,000', async () => {
+    const rows = await all('select * from get_lost_deal_pricing($1)', [D]);
+    assert.equal(rows.length, 7);
+    const raised = rows.filter((r) => r.ask_raised && num(r.first_ask_inr) === 125000 && num(r.peak_ask_inr) === 135000);
+    assert.equal(raised.length, 6);
+  });
+  test('Food and beverage average confirmed deal Rs 91,667 (6 deals, Rs 5.5L)', async () => {
+    const rows = await all(`select * from get_deal_stats($1, 'industry')`, [D]);
+    const fb = rows.find((r) => r.group_key === 'Food and beverage');
+    assert.equal(num(fb.deals), 6);
+    assert.equal(num(fb.total_value_inr), 550000);
+    assert.equal(Math.round(num(fb.avg_deal_inr)), 91667);
+  });
+  test('deal stats overall: avg Rs 93,333, median Rs 92,500, cash 20 deals', async () => {
+    const a = await one('select * from get_deal_stats($1)', [D]);
+    assert.equal(num(a.deals), 24);
+    assert.equal(Math.round(num(a.avg_deal_inr)), 93333);
+    assert.equal(num(a.median_deal_inr), 92500);
+    const st = await all(`select * from get_deal_stats($1, 'support_type')`, [D]);
+    assert.equal(num(st.find((r) => r.group_key === 'cash').deals), 20);
+  });
+  test('campaign comparison has one row per campaign; cold campaigns flagged stop/change', async () => {
+    const rows = await all('select * from compare_campaigns($1)', [D]);
+    assert.equal(rows.length, 6);
+    assert.equal(rows.find((r) => r.sponsor_campaign_id === 'SC01').flag, 'stop');
+    for (const c of ['SC03', 'SC06']) assert.equal(rows.find((r) => r.sponsor_campaign_id === c).flag, 'change');
+    assert.equal(rows.reduce((s, r) => s + num(r.prospects), 0) >= 180, true);
+  });
+  test('stale opportunities: all 26 open opportunities unchanged for 14+ days', async () => {
+    const rows = await all('select * from list_stale_opportunities($1, 14)', [D]);
+    assert.equal(rows.length, 26);
+  });
+  test('cash position uses simulated payments (20 invoices, Rs 20L invoiced)', async () => {
+    const c = await one('select * from get_cash_position($1)', [D]);
+    assert.equal(c.simulated, true);
+    assert.equal(num(c.invoices), 20);
+    assert.equal(num(c.invoiced_inr), 2000000);
+    assert.equal(num(c.signed_cash_inr), 2000000);
+    assert.ok(num(c.received_before_event_inr) <= num(c.invoiced_inr));
+  });
+});
+
+describe('as-of snapshots never leak later data', () => {
+  test('targets switch on 15 Mar 2025 (40/20 before, 55/28 from)', async () => {
+    const a = await one('select * from get_targets($1)', ['2025-03-14']);
+    const b = await one('select * from get_targets($1)', ['2025-03-15']);
+    assert.equal(num(a.qualified_goal), 40);
+    assert.equal(num(a.partnerships_goal), 20);
+    assert.equal(num(b.qualified_goal), 55);
+    assert.equal(num(b.partnerships_goal), 28);
+  });
+  test('confirmed partnerships grow over time and never exceed the later value', async () => {
+    const dates = ['2025-02-15', '2025-02-28', '2025-03-15', '2025-03-31', '2025-04-11', D];
+    let prev = -1;
+    for (const d of dates) {
+      const n = num((await one('select confirmed from get_funnel($1)', [d])).confirmed);
+      assert.ok(n >= prev || d === D, `${d}: ${n} < ${prev}`);
+      prev = n;
+    }
+    assert.equal(num((await one('select confirmed from get_funnel($1)', ['2025-01-31'])).confirmed), 0);
+  });
+  test('no interaction or history row after the cutoff is used', async () => {
+    const d = '2025-02-28';
+    const f = await one('select * from get_funnel($1)', [d]);
+    const direct = await one(
+      `select count(distinct brand_id) n from sponsor_interactions
+       where outcome = 'positive' and occurred_at <= '2025-02-28 23:59:59+05:30'`);
+    assert.equal(num(f.positive_reply_brands), num(direct.n));
+    assert.ok(num(f.prospects) < 180);
+    const late = await one(
+      `select count(*) n from opportunities_asof($1) where last_change_at > '2025-02-28 23:59:59+05:30'`, [d]);
+    assert.equal(num(late.n), 0);
+  });
+});
+
+describe('edits insert history rows; dashboards move; earlier snapshots stay', () => {
+  test('stage change to partner_confirmed', async () => {
+    await db.query('begin');
+    try {
+      const before20 = num((await one('select confirmed from get_funnel($1)', [D])).confirmed);
+      const before11 = await one('select * from get_funnel($1)', ['2025-04-11']);
+      const rowsBefore = num((await one('select count(*) n from opportunity_history')).n);
+      const opp = await one(`select opportunity_id, proposed_value_inr from opportunities_asof($1)
+                             where stage = 'negotiating' and support_type = 'cash' order by opportunity_id limit 1`, [D]);
+      await db.query(`select change_opportunity_stage($1, 'partner_confirmed', '2025-04-20 18:00:00+05:30')`, [opp.opportunity_id]);
+      const after20 = await one('select * from get_funnel($1)', [D]);
+      const after11 = await one('select * from get_funnel($1)', ['2025-04-11']);
+      assert.equal(num(after20.confirmed), before20 + 1);
+      assert.equal(num(after20.confirmed_value_inr), 2240000 + num(opp.proposed_value_inr));
+      assert.equal(num((await one('select partnerships_actual from get_targets($1)', [D])).partnerships_actual), 25);
+      assert.deepEqual(after11, before11);
+      assert.equal(num((await one('select count(*) n from opportunity_history')).n), rowsBefore + 1);
+      const pay = await one('select * from payments where opportunity_id = $1', [opp.opportunity_id]);
+      assert.ok(pay, 'simulated invoice created for the new cash confirmation');
+      assert.equal(pay.received_at, null);
+      // the original dataset rows are untouched
+      assert.equal(num((await one(`select count(*) n from opportunity_history where recorded_by = 'dataset'`)).n), 228);
+    } finally {
+      await db.query('rollback');
+    }
+  });
+  test('qualification change', async () => {
+    await db.query('begin');
+    try {
+      const idle = await one('select brand_id from list_idle_qualified($1) order by brand_id limit 1', [D]);
+      await db.query(`select change_qualification($1, 'dormant', 'test', '2025-04-20 12:00:00+05:30')`, [idle.brand_id]);
+      assert.equal(num((await one('select qualified_brands from get_funnel($1)', [D])).qualified_brands), 59);
+      assert.equal(num((await one('select qualified_brands from get_funnel($1)', ['2025-04-19'])).qualified_brands), 60);
+      assert.equal((await all('select * from list_idle_qualified($1)', [D])).length, 17);
+    } finally {
+      await db.query('rollback');
+    }
+  });
+  test('back-dated edits are rejected (history is append-only)', async () => {
+    await db.query('begin');
+    try {
+      await assert.rejects(db.query(`select change_opportunity_stage('O001', 'lost', '2025-01-01 00:00:00+05:30')`));
+    } finally {
+      await db.query('rollback');
+    }
+  });
+});
+
+describe('2026 plan (port of sponsor_model_2026.py)', () => {
+  test('2025 estimate 14.0, base 16.1, stretch 28.5 (Rs lakh collected before the fest)', async () => {
+    const rows = await all('select * from plan_2026()');
+    const by = Object.fromEntries(rows.map((r) => [num(r.step), num(r.collected_lakh)]));
+    assert.equal(by[1], 14.0);
+    assert.equal(by[2], 16.1);
+    assert.equal(by[3], 19.2);
+    assert.equal(by[4], 20.8);
+    assert.equal(by[5], 23.5);
+    assert.equal(by[6], 28.5);
+  });
+  test('editing an assumption changes the plan (close rate 0.30 -> base 15.2, as in the script sensitivity)', async () => {
+    await db.query('begin');
+    try {
+      await db.query(`select update_assumption('close_rate_new', 0.30)`);
+      const base = await one('select collected_lakh from plan_2026() where step = 2');
+      assert.equal(num(base.collected_lakh), 15.2);
+    } finally {
+      await db.query('rollback');
+    }
+  });
+  test('dataset-sourced assumptions match the data', async () => {
+    const a = Object.fromEntries((await all('select key, value from assumptions')).map((r) => [r.key, num(r.value)]));
+    const warm = await one(`select * from get_funnel($1, null, null, 'warm')`, [D]);
+    assert.equal(a.warm_brands_base, num(warm.prospects)); // 44
+    assert.ok(Math.abs(a.qualified_rate - num(warm.qualified_brands) / num(warm.prospects)) < 1e-9); // 36/44
+    assert.ok(Math.abs(a.q_to_opp_2025 - num(warm.opportunities) / num(warm.qualified_brands)) < 1e-9); // 25/36
+    assert.ok(Math.abs(a.cash_share - 20 / 24) < 1e-9);
+    assert.equal(a.avg_cash_deal, 2000000 / 20);
+    for (const k of ['warm_brands_base', 'qualified_rate', 'q_to_opp_2025', 'close_rate_existing', 'withdrawal_rate', 'cash_share', 'avg_cash_deal']) {
+      assert.equal((await one('select source from assumptions where key = $1', [k])).source, 'dataset', k);
+    }
+    assert.equal((await one(`select source from assumptions where key = 'prefest_collection_base'`)).source, 'GHC experience');
+  });
+});
+
+describe('owners and tasks', () => {
+  test('owners come from the data, including T03 Meera Iyer', async () => {
+    const rows = await all('select * from list_owners()');
+    const ids = rows.map((r) => r.owner_id);
+    assert.deepEqual(ids, ['T01', 'T02', 'T03', 'T05']);
+    assert.equal(rows.find((r) => r.owner_id === 'T03').owner_name, 'Meera Iyer');
+  });
+  test('create_tasks fills owner names and rejects unknown owners', async () => {
+    await db.query('begin');
+    try {
+      const r = await all(`select * from create_tasks($1::jsonb, 'chatbot')`,
+        [JSON.stringify([{ title: 'Send proposal', owner_id: 'T05', related_brand_id: 'A001', due_date: '2025-04-25' }])]);
+      assert.equal(r[0].owner_name, 'Nisha Rao');
+      assert.equal(r[0].created_by, 'chatbot');
+      await assert.rejects(db.query(`select * from create_tasks('[{"title":"x","owner_id":"T99"}]'::jsonb)`));
+    } finally {
+      await db.query('rollback');
+    }
+  });
+});
