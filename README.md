@@ -51,9 +51,15 @@ The chat panel also needs `GEMINI_API_KEY` in `.env.local`.
 
 ### Tests
 ```bash
-npm test                                  # 40 tests: SQL functions on a fresh in-memory copy + Python cross-checks
+npm test                                  # 41 tests: SQL functions on a fresh in-memory copy + Python cross-checks
 npm run test:remote                       # 7 tests against the live Supabase database
 npm run test:chat -- https://sponsorship-growth-center.vercel.app   # chatbot acceptance cases (real Gemini calls)
+```
+
+### Demo and reset
+```bash
+npm run demo -- https://sponsorship-growth-center.vercel.app --reset   # runs the 6 demo steps, checks each, then resets
+npm run reset                                                         # remove app edits + tasks, re-seed payments and assumptions
 ```
 
 ### Deploy
@@ -159,7 +165,7 @@ collected     = deals × cash_share × (avg_cash_deal + upsell_share × upsell_a
 
 ## Chatbot design
 
-- **Model:** Gemini (`gemini-3.8-flash`, the newest Flash in the API model list) through Google AI Studio, with function calling. If that model is overloaded, it falls back to `gemini-flash-latest`. Code: `lib/server/chat.ts`, endpoint `POST /api/chat`.
+- **Model:** Gemini (`gemini-3.8-flash`, the newest Flash in the API model list) through Google AI Studio, with function calling. On the free tier each model allows only 20 requests a day, and models are sometimes overloaded. So the app falls back through other Flash and Flash-Lite models (`GEMINI_FALLBACK_MODELS`), and every reply says which model answered. Code: `lib/server/chat.ts`, endpoint `POST /api/chat`.
 - **No arithmetic or raw tables in the prompt.** The model sees only tool results. Each tool runs one of the SQL functions above: `get_targets`, `get_funnel`, `compare_campaigns`, `get_reply_rates_by_touch`, `list_idle_qualified`, `list_stale_opportunities`, `get_deal_stats`, `get_cash_position`, `list_tasks`, `get_assumptions`, `describe_schema`, `propose_tasks`, plus `get_owner_workload`, `get_decision_flags`, `get_lost_deal_pricing`, `list_opportunities`, `list_activations`, `get_plan_2026`.
 - **System-prompt rules:** answer only from tool results; state the as-of date and quote the numbers; separate data from assumptions and name each assumption's source; if no field supports the question (budgets, demographics, reasons for a no, bank receipts), call `describe_schema` and say the data cannot answer and what data would; activations are associations; payments are simulated; tasks can only be drafted.
 - **Draft, then confirm.** `propose_tasks` validates owners against the data and returns `DRAFT_NOT_SAVED`. The chat panel shows the draft with **Confirm** / **Discard**; only Confirm calls `create_tasks` (created_by = chatbot). The next message tells the model the tasks were saved.
@@ -170,9 +176,10 @@ collected     = deals × cash_share × (avg_cash_deal + upsell_share × upsell_a
 
 | Suite | Command | Result |
 |---|---|---|
-| SQL metrics on a fresh copy (dedupe, all expected values, as-of isolation, edits, plan, owners, tasks) | `npm test` | **40 / 40 pass**, including 5 cross-checks against `sponsor_analysis.py` and `sponsor_model_2026.py` |
+| SQL metrics on a fresh copy (dedupe, all expected values, as-of isolation, edits, plan, owners, tasks) | `npm test` | **41 / 41 pass**, including 5 cross-checks against `sponsor_analysis.py` and `sponsor_model_2026.py` |
 | Live Supabase (expected values + edit-and-revert) | `npm run test:remote` | **7 / 7 pass** |
-| Chatbot acceptance (a–e) | `npm run test:chat -- <url>` | CHAT_RESULTS |
+| Chatbot acceptance (a–e) against the live URL | `npm run test:chat -- <url>` | **15 / 15 checks pass**: (a) 24 vs 28 and 12 idle warm brands; (b) follow-up names Kabir Shah and Nisha Rao from context; (c) 12 drafted tasks, 0 written before Confirm; (d) Beardo's budget: data cannot answer; (e) Food and beverage Rs 91,667 |
+| Demo workflow against the live URL | `npm run demo -- <url> --reset` | **All 6 steps pass**: 24 vs 28 with cold 0 confirmed and 12 idle warm brands; this week's plan with owners; 18 tasks drafted, then 18 written on Confirm; Overview 24 → 25 after a stage change; cash in hand Rs 11,80,000 flagged as simulated; budget question answered "data cannot answer" |
 
 Edit tests prove that confirming an opportunity moves the 20 Apr numbers (24 → 25 partnerships, Rs 22.4L → more), that 11 Apr is byte-for-byte unchanged, that the dataset's 228 history rows are untouched, and that a cash confirmation creates an unpaid simulated invoice.
 
@@ -195,6 +202,6 @@ The invoice is marked **received in full on the due date** only if the deal was 
 - The dataset has no sponsor budgets, demographics, reasons for a lost deal, or bank receipts; the analyst says so when asked.
 - **No login.** Anyone with the URL can edit tasks, payments, stages and assumptions. Data access is server-side only (RLS blocks the browser keys), but the app itself is open.
 - History edits are append-only and can't be back-dated before an entity's latest version.
-- The chatbot depends on Gemini availability; responses can be slow or fail when the model is overloaded.
+- **The chatbot depends on Gemini.** On the free tier (20 requests per day per model, 2–4 per question) the app can fall back to Flash-Lite models or run out of quota. A paid key removes this.
 
 More judgment calls are in [DECISIONS.md](DECISIONS.md).

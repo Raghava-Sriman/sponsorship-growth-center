@@ -215,6 +215,17 @@ language sql stable as $$
   order by q.kind desc, q.first_qualified_at
 $$;
 
+-- Idle qualified brands counted by kind, and by kind + campaign + brand owner (so nobody has to count rows by hand).
+create or replace function get_idle_qualified_summary(as_of date)
+returns table (level text, kind text, sponsor_campaign_id text, campaign_name text, owner_id text, owner_name text, idle_brands int)
+language sql stable as $$
+  select case when grouping(i.sponsor_campaign_id) = 1 then 'kind' else 'campaign_owner' end,
+         i.kind, i.sponsor_campaign_id, i.campaign_name, i.owner_id, i.owner_name, count(*)::int
+  from list_idle_qualified(as_of) i
+  group by grouping sets ((i.kind), (i.kind, i.sponsor_campaign_id, i.campaign_name, i.owner_id, i.owner_name))
+  order by 1 desc, 2 desc, 3, 5
+$$;
+
 create or replace function list_stale_opportunities(as_of date, days int default 14)
 returns table (opportunity_id text, opportunity_name text, brand_id text, brand_name text, stage text,
                proposed_value_inr numeric, owner_id text, owner_name text, sponsor_campaign_id text, campaign_name text,

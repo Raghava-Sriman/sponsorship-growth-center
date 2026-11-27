@@ -273,3 +273,14 @@ describe('owners and tasks', () => {
     }
   });
 });
+
+describe('idle summary (used by the chatbot instead of counting rows)', () => {
+  test('warm 12 (SC04 Kabir Shah 6, SC05 Nisha Rao 6), cold 6', async () => {
+    const rows = await all('select * from get_idle_qualified_summary($1)', [D]);
+    const kind = Object.fromEntries(rows.filter((r) => r.level === 'kind').map((r) => [r.kind, num(r.idle_brands)]));
+    assert.deepEqual(kind, { warm: 12, cold: 6 });
+    const sc04 = rows.find((r) => r.sponsor_campaign_id === 'SC04');
+    assert.equal(sc04.owner_name, 'Kabir Shah');
+    assert.equal(num(sc04.idle_brands), 6);
+  });
+});

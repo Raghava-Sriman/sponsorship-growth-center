@@ -8,7 +8,7 @@ import { DEFAULT_AS_OF } from '../format';
 
 export const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 // Used only when the primary model is overloaded (503) or rate-limited (429). One model per turn.
-const FALLBACK_MODELS = (process.env.GEMINI_FALLBACK_MODELS || 'gemini-flash-latest,gemini-2.5-flash')
+const FALLBACK_MODELS = (process.env.GEMINI_FALLBACK_MODELS || 'gemini-flash-latest,gemini-3.7-flash,gemini-flash-lite-latest,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.5-flash')
   .split(',').map((m) => m.trim()).filter((m) => m && m !== GEMINI_MODEL);
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 
@@ -25,12 +25,13 @@ const S = (type: string, description?: string, extra: Record<string, unknown> = 
 const AS_OF = S('STRING', 'As-of date YYYY-MM-DD (end of day IST). Default: the date selected in the app.');
 
 const DECLARATIONS = [
+  { name: 'diagnose_partnership_gap', description: 'Call FIRST for "why are we behind", "what is going wrong" or "what should we do" questions. One call returns targets vs actuals and the gap, warm vs cold funnels (opportunities, confirmed, open opportunities, open pipeline), idle qualified brands counted by kind and by campaign + owner, the 7-day proposal rate, cold follow-up results, and owner workload. Every number is already computed.', parameters: S('OBJECT', undefined, { properties: { as_of: AS_OF } }) },
   { name: 'get_targets', description: 'Targets in force on the date (latest Targets version) vs actual qualified brands and confirmed partnerships, with gaps.', parameters: S('OBJECT', undefined, { properties: { as_of: AS_OF } }) },
   { name: 'get_funnel', description: 'Funnel counts and stage-to-stage rates: prospects, replied, positive-reply, meeting-held brands, qualified brands, opportunities, proposals (ever reached proposal_sent), confirmed, lost, confirmed value (cash/in-kind), open pipeline. Optional scope by campaign, channel or kind (warm/cold).',
     parameters: S('OBJECT', undefined, { properties: { as_of: AS_OF, campaign_id: S('STRING', 'e.g. SC02'), channel: S('STRING', 'email | linkedin | introduction | web_inbound'), kind: S('STRING', 'warm | cold') } }) },
   { name: 'compare_campaigns', description: 'One row per sponsor campaign: every stage count, idle qualified brands, conversion rates, reply rate by touch, follow-up sends, confirmed value, and the scale/change/stop flag with its reason.', parameters: S('OBJECT', undefined, { properties: { as_of: AS_OF } }) },
   { name: 'get_reply_rates_by_touch', description: 'Reply and positive-reply rates by touch number (1st, 2nd, 3+ outreach to the same contact), plus the follow-up summary (2nd+ touches).', parameters: S('OBJECT', undefined, { properties: { as_of: AS_OF, campaign_id: S('STRING') } }) },
-  { name: 'list_idle_qualified', description: 'Brands whose latest qualification is qualified but which have no opportunity. Includes source campaign, kind (warm/cold), brand owner, days since qualified.', parameters: S('OBJECT', undefined, { properties: { as_of: AS_OF } }) },
+  { name: 'list_idle_qualified', description: 'Brands whose latest qualification is qualified but which have no opportunity. Returns summary_counts (already counted by kind warm/cold, and by kind + campaign + brand owner) plus the brand list with source campaign, kind, brand owner, days since qualified.', parameters: S('OBJECT', undefined, { properties: { as_of: AS_OF } }) },
   { name: 'list_stale_opportunities', description: 'Open opportunities with no stage change for at least `days` days, with owner and whether an open task exists.', parameters: S('OBJECT', undefined, { properties: { as_of: AS_OF, days: S('INTEGER', 'default 14') } }) },
   { name: 'list_opportunities', description: 'Opportunities as of the date with latest stage, values, owner, source campaign, days since last change.', parameters: S('OBJECT', undefined, { properties: { as_of: AS_OF, stage: S('STRING'), owner_id: S('STRING'), open_only: S('BOOLEAN') } }) },
   { name: 'get_deal_stats', description: 'Confirmed deals: count, total, cash/in-kind, average and median deal size, average/median days from opportunity creation to confirmation. group_by: industry | campaign | owner | support_type | kind (or omit for all).', parameters: S('OBJECT', undefined, { properties: { as_of: AS_OF, group_by: S('STRING') } }) },
@@ -75,8 +76,9 @@ RULES
 6. Activations and campaign links are associations, never causes. Never say a campaign or activation caused an outcome.
 7. Payments are SIMULATED. Whenever you use cash collected, invoiced or received figures, say they come from simulated payments, not source data. confirmed_value_inr is a reported value, not cash received; in-kind never counts as cash.
 8. Populations differ: outreach attempts, contacts, brands, qualified brands, opportunities and confirmed partnerships are not interchangeable.
-9. Tasks: you can only DRAFT tasks with propose_tasks. Never say tasks were created or saved; say they are drafted and the user must click Confirm. Assign each task to an owner_id that appears in the data (brand owner for idle brands, opportunity owner for open deals), considering get_owner_workload when the user asks who should take work.
+9. Tasks: you can only DRAFT tasks with propose_tasks. When asked to create tasks for a set of brands or opportunities, draft ONE task per item (every one, using IDs from tool results), not a sample. Never say tasks were created or saved; say they are drafted and the user must click Confirm. Assign each task to an owner_id that appears in the data (brand owner for idle brands, opportunity owner for open deals), considering get_owner_workload when the user asks who should take work.
 10. Warm = campaigns sourced by introduction or web inbound (SC02, SC04, SC05). Cold = email and LinkedIn outreach (SC01, SC03, SC06).
+11. For "why are we behind", "what is wrong" or "what should we do" questions, call diagnose_partnership_gap first and build the answer from it: the gap, warm vs cold confirmed, and the idle qualified brands by kind (quote the warm idle count). Quote every count exactly as returned; never add, subtract or count list rows yourself.
 Keep answers short: a one-line answer, then 3-6 bullets with the numbers, then a recommendation if asked.`;
 }
 
@@ -89,6 +91,30 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: { asOf:
   const asOf = typeof args.as_of === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.as_of) ? args.as_of : ctx.asOf;
   const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
   switch (name) {
+    case 'diagnose_partnership_gap': {
+      const [targets, warm, cold, idle, sla, followUps, workload] = await Promise.all([
+        rpc('get_targets', { as_of: asOf }),
+        rpc('get_funnel', { as_of: asOf, p_kind: 'warm' }),
+        rpc('get_funnel', { as_of: asOf, p_kind: 'cold' }),
+        rpc('get_idle_qualified_summary', { as_of: asOf }),
+        rpc('get_proposal_sla', { as_of: asOf }),
+        rpc('get_follow_up_summary', { as_of: asOf }),
+        rpc('get_owner_workload', { as_of: asOf }),
+      ]);
+      const pickFunnel = (f: Record<string, unknown> | undefined) => f && {
+        prospects: f.prospects, qualified_brands: f.qualified_brands, opportunities: f.opportunities, confirmed: f.confirmed,
+        lost: f.lost, open_opportunities: f.open_opportunities, confirmed_value_inr: f.confirmed_value_inr, open_pipeline_inr: f.open_pipeline_inr,
+      };
+      return {
+        as_of: asOf, targets: targets[0],
+        warm_campaigns_SC02_SC04_SC05: pickFunnel(warm[0] as Record<string, unknown>),
+        cold_campaigns_SC01_SC03_SC06: pickFunnel(cold[0] as Record<string, unknown>),
+        idle_qualified_brands_counts: idle,
+        proposal_within_7_days: sla[0],
+        cold_follow_ups_touch2_plus: followUps[0],
+        owner_workload: workload,
+      };
+    }
     case 'get_targets': return compact(await rpc('get_targets', { as_of: asOf }));
     case 'get_funnel': return compact(await rpc('get_funnel', { as_of: asOf, campaign_id: s(args.campaign_id), p_channel: s(args.channel), p_kind: s(args.kind) }));
     case 'compare_campaigns': return compact(await rpc('compare_campaigns', { as_of: asOf }));
@@ -99,7 +125,13 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: { asOf:
       ]);
       return { by_touch: compact(touch).rows, follow_up_summary: follow[0] };
     }
-    case 'list_idle_qualified': return compact(await rpc('list_idle_qualified', { as_of: asOf }));
+    case 'list_idle_qualified': {
+      const [summary, brands] = await Promise.all([
+        rpc('get_idle_qualified_summary', { as_of: asOf }),
+        rpc('list_idle_qualified', { as_of: asOf }),
+      ]);
+      return { summary_counts: summary, brands: compact(brands).rows };
+    }
     case 'list_stale_opportunities': return compact(await rpc('list_stale_opportunities', { as_of: asOf, days: Number(args.days) || 14 }));
     case 'list_opportunities': {
       const rows = await rpc<Record<string, unknown>>('opportunities_asof', { as_of: asOf });
@@ -147,17 +179,41 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: { asOf:
 }
 
 class RetryableError extends Error {}
+// Models whose free-tier DAILY quota is used up are skipped for an hour (per server instance).
+const exhaustedUntil = new Map<string, number>();
+const isExhausted = (m: string) => (exhaustedUntil.get(m) ?? 0) > Date.now();
 
 async function callGemini(model: string, body: unknown) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error('GEMINI_API_KEY is not set');
   let last = '';
   for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await fetch(`${API}/${model}:generateContent`, {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
-    });
+    const t0 = Date.now();
+    let res: Response;
+    try {
+      res = await fetch(`${API}/${model}:generateContent`, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
+        signal: AbortSignal.timeout(Number(process.env.GEMINI_TIMEOUT_MS) || 45000),
+      });
+    } catch (e) {
+      console.log(`[chat] ${model} timeout/network after ${Date.now() - t0}ms`);
+      throw new RetryableError(`Gemini ${model}: ${e instanceof Error ? e.name : 'network error'}`);
+    }
+    console.log(`[chat] ${model} ${res.status} ${Date.now() - t0}ms`);
     if (res.ok) return res.json();
-    last = `Gemini ${model} ${res.status}: ${(await res.text()).slice(0, 300)}`;
+    const text = await res.text();
+    last = `Gemini ${model} ${res.status}: ${text.slice(0, 300)}`;
+    // Some fallback models do not accept thinkingLevel: retry once without it.
+    const b = body as { generationConfig?: { thinkingConfig?: unknown } };
+    if (res.status === 400 && /thinking/i.test(text) && b.generationConfig?.thinkingConfig) {
+      body = { ...b, generationConfig: { ...b.generationConfig, thinkingConfig: undefined } };
+      attempt--;
+      continue;
+    }
+    if (res.status === 429 && /PerDay/i.test(text)) {
+      exhaustedUntil.set(model, Date.now() + 3600_000);
+      throw new RetryableError(last);
+    }
     if (res.status === 429 || res.status >= 500) {
       if (attempt === 0) { await new Promise((r) => setTimeout(r, 1200)); continue; }
       throw new RetryableError(last);
@@ -178,24 +234,37 @@ export async function chat({ contents, message, asOf }: { contents: Content[]; m
   const toolCalls: ToolCallLog[] = [];
   const candidates = [GEMINI_MODEL, ...FALLBACK_MODELS];
   let modelIdx = 0;
-  const callAny = async (body: unknown) => {
+  while (modelIdx < candidates.length - 1 && isExhausted(candidates[modelIdx])) modelIdx++;
+  const turnStart = history.length - 1; // index of this turn's user message
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  // Overload handling: before any tool call, move straight to the next model. Mid-turn, first retry the same model
+  // (503 spikes are short), then switch and replace this turn's thought signatures with Google's documented
+  // placeholder, because signatures are only valid for the model that produced them.
+  const callAny = async (makeBody: () => unknown) => {
+    let midTurnRetries = 0;
     for (;;) {
-      try { return await callGemini(candidates[modelIdx], body); }
+      try { return await callGemini(candidates[modelIdx], makeBody()); }
       catch (e) {
-        // Switch models only before any tool round has used the current one (keeps thought signatures consistent).
-        if (e instanceof RetryableError && modelIdx < candidates.length - 1 && toolCalls.length === 0) { modelIdx++; continue; }
-        throw e;
+        if (!(e instanceof RetryableError)) throw e;
+        if (toolCalls.length > 0 && midTurnRetries < 3) { midTurnRetries++; await sleep(2000 * midTurnRetries); continue; }
+        if (modelIdx >= candidates.length - 1) throw e;
+        modelIdx++;
+        while (modelIdx < candidates.length - 1 && isExhausted(candidates[modelIdx])) modelIdx++;
+        midTurnRetries = 0;
+        if (toolCalls.length > 0) {
+          for (const c of history.slice(turnStart)) for (const p of c.parts) if (p.thoughtSignature) p.thoughtSignature = 'skip_thought_signature_validator';
+        }
       }
     }
   };
   for (let round = 0; round < 8; round++) {
-    const out = await callAny({
+    const out = await callAny(() => ({
       systemInstruction: { parts: [{ text: systemPrompt(day) }] },
       contents: history,
       tools: [{ functionDeclarations: DECLARATIONS }],
       toolConfig: { functionCallingConfig: { mode: 'AUTO' } },
       generationConfig: { temperature: 0.2, thinkingConfig: { thinkingLevel: 'low' } },
-    });
+    }));
     const cand = out.candidates?.[0];
     const parts: Part[] = cand?.content?.parts ?? [];
     if (!parts.length) {

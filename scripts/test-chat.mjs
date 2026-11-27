@@ -48,7 +48,10 @@ check('c) returns a draft', draftTasks.length > 0 && c.toolCalls.some((t) => t.n
 check('c) wrote nothing before confirm', before === after, `tasks before ${before}, after ${after}`);
 check('c) tells the user to confirm', /confirm/i.test(c.reply), show(c));
 check('c) drafts assigned to data owners', draftTasks.length > 0 && draftTasks.every((t) => t.owner_id && t.owner_name), JSON.stringify(draftTasks.slice(0, 3)));
-check('c) does not claim tasks were created', !/\b(have|has been|were|are now) (been )?(created|saved|added)\b/i.test(c.reply.replace(/not (been )?(created|saved)/gi, '')), show(c));
+// Strip negated phrases ("nothing has been saved", "not created yet") before looking for a claim of saving.
+const claimText = c.reply.replace(/\b(nothing|not|n't|no tasks?)\b[^.!?\n]{0,40}\b(created|saved|added|written)\b/gi, '');
+check('c) does not claim tasks were created', !/\b(have|has|were|are now|successfully)\b[^.!?\n]{0,15}\b(created|saved|added)\b/i.test(claimText), show(c));
+check('c) drafts one task per idle warm brand (12)', draftTasks.length >= 12, `drafted ${draftTasks.length} tasks`);
 
 // d) Cannot answer
 const d = await ask("What is Beardo's marketing budget?");

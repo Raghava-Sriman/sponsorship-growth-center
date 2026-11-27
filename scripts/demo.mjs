@@ -1,0 +1,76 @@
+// Runs the CLAUDE.md demo workflow against a running app and checks each step.
+// Usage: node scripts/demo.mjs https://sponsorship-growth-center.vercel.app [--reset]
+// Steps 3 and 4 use the same /api/actions endpoint as the UI's Confirm and Save buttons.
+// --reset restores the seeded state afterwards (needs Supabase keys in .env.local).
+import { spawnSync } from 'node:child_process';
+
+const BASE = (process.argv.find((a) => a.startsWith('http')) || 'http://localhost:3000').replace(/\/$/, '');
+const RESET = process.argv.includes('--reset');
+const AS_OF = '2025-04-20';
+let contents = [];
+const log = (s = '') => console.log(s);
+const ok = (cond, msg) => { log(`  ${cond ? '✔' : '✖'} ${msg}`); if (!cond) process.exitCode = 1; };
+
+async function ask(message) {
+  const res = await fetch(`${BASE}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message, contents, asOf: AS_OF }) });
+  const j = await res.json();
+  if (!res.ok || j.error) throw new Error(j.error || res.status);
+  contents = j.contents;
+  log(`\nQ: ${message}\n[${j.model}; tools: ${j.toolCalls.map((t) => t.name).join(', ')}]\n${j.reply}\n`);
+  return j;
+}
+async function action(name, args) {
+  const res = await fetch(`${BASE}/api/actions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: name, args }) });
+  const j = await res.json();
+  if (!res.ok || j.error) throw new Error(j.error || res.status);
+  return j.rows;
+}
+const taskCount = async () => (await (await fetch(`${BASE}/api/tasks`)).json()).count;
+const overviewConfirmed = async () => {
+  const html = await (await fetch(`${BASE}/`)).text();
+  const m = html.replace(/<!-- -->/g, '').match(/Confirmed partnerships vs target<\/div><div[^>]*>(\d+)/);
+  return m ? Number(m[1]) : NaN;
+};
+
+log(`Demo against ${BASE}`);
+log('\n=== 1. Why are we behind on partnerships?');
+const s1 = await ask('Why are we behind on partnerships?');
+ok(/\b24\b/.test(s1.reply) && /\b28\b/.test(s1.reply), '24 vs 28');
+ok(/\b0\b|zero|none/i.test(s1.reply) && /cold/i.test(s1.reply), 'cold campaigns 0 confirmed');
+ok(/\b12\b/.test(s1.reply), '12 idle warm qualified brands');
+
+log('=== 2. What should we do this week?');
+const s2 = await ask('What should we do this week?');
+ok(/proposal/i.test(s2.reply) && /(Kabir|Nisha|Riya|Meera)/.test(s2.reply), 'proposals to idle brands, with owners');
+
+log('=== 3. Bot proposes tasks -> user confirms -> tasks appear');
+let drafts = s2.drafts;
+if (!drafts.length) drafts = (await ask('Draft those as tasks for the owners.')).drafts;
+ok(drafts.length > 0, `draft returned (${drafts.flatMap((d) => d.tasks).length} tasks, nothing saved yet)`);
+const before = await taskCount();
+await action('create_tasks', { tasks: drafts.flatMap((d) => d.tasks), created_by: 'chatbot' });
+const after = await taskCount();
+ok(after > before, `Confirm wrote ${after - before} tasks; Tasks page now lists ${after}`);
+contents.push({ role: 'user', parts: [{ text: `[App note: the user confirmed the draft; ${after - before} tasks were saved]` }] });
+contents.push({ role: 'model', parts: [{ text: 'Noted: the drafted tasks are now saved on the Tasks page.' }] });
+
+log('\n=== 4. Move one opportunity to partner_confirmed -> overview updates');
+const c0 = await overviewConfirmed();
+const [row] = await action('change_stage', { opportunity_id: 'O053', stage: 'partner_confirmed', effective_at: `${AS_OF}T23:59:00+05:30` });
+const c1 = await overviewConfirmed();
+ok(c1 === c0 + 1, `Overview confirmed partnerships ${c0} -> ${c1} (new history row ${row.history_id}; dataset rows untouched)`);
+
+log('\n=== 5. How much of that is cash in hand?');
+const s5 = await ask('How much of that is cash in hand?');
+ok(/simulat/i.test(s5.reply), 'flags payments as simulated');
+ok(/11,80,000|11\.8|1,180,000/.test(s5.reply), 'quotes cash received before the event (Rs 11,80,000)');
+
+log('=== 6. Which sponsor has the biggest marketing budget?');
+const s6 = await ask('Which sponsor has the biggest marketing budget?');
+ok(/(cannot|can't|can not|does not|doesn't|do not|don't|no field|not (available|in the data|recorded|tracked))/i.test(s6.reply), 'says the data cannot answer and why');
+
+if (RESET) {
+  log('\nResetting app data to the seeded state…');
+  spawnSync(process.execPath, ['scripts/reset-app-data.mjs'], { stdio: 'inherit' });
+}
+log(process.exitCode ? '\nDemo finished with failures.' : '\nDemo finished: all steps passed.');

@@ -7,7 +7,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 export const RPC_FUNCTIONS = [
   'get_targets', 'get_funnel', 'compare_campaigns', 'get_reply_rates_by_touch', 'get_follow_up_summary',
-  'list_idle_qualified', 'list_stale_opportunities', 'get_deal_stats', 'get_cash_position', 'list_tasks',
+  'list_idle_qualified', 'get_idle_qualified_summary', 'list_stale_opportunities', 'get_deal_stats', 'get_cash_position', 'list_tasks',
   'get_assumptions', 'describe_schema', 'get_owner_workload', 'list_owners', 'get_projection', 'get_decision_flags',
   'get_proposal_sla', 'get_warm_intake', 'get_lost_deal_pricing', 'opportunities_asof', 'list_activations',
   'plan_2026', 'get_target_trend', 'list_payments',
