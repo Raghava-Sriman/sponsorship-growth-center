@@ -11,25 +11,44 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
   const asOf = parseAsOf((await searchParams).asof);
   let d;
   try {
-    const [camps, touches, lost, acts, sla, ...channels] = await Promise.all([
+    const [camps, touches, lost, acts, sla, coldUnq, overlap, ...channels] = await Promise.all([
       rpc<R>('compare_campaigns', { as_of: asOf }),
       rpc<R>('get_reply_rates_by_touch', { as_of: asOf }),
       rpc<R>('get_lost_deal_pricing', { as_of: asOf }),
       rpc<R>('list_activations', { as_of: asOf }),
       rpc<R>('get_proposal_sla', { as_of: asOf }),
+      rpc<R>('get_cold_unqualified', { as_of: asOf }),
+      rpc<R>('get_kind_overlap', { as_of: asOf }),
       ...CHANNELS.map((c) => rpc<R>('get_funnel', { as_of: asOf, p_channel: c })),
     ]);
-    d = { camps, touches, lost, acts, sla, channels: channels.map((x) => x[0]) };
+    d = { camps, touches, lost, acts, sla, coldUnq: coldUnq[0], overlap: overlap[0], channels: channels.map((x) => x[0]) };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
-  const { camps, touches, lost, acts, channels } = d;
+  const { camps, touches, lost, acts, channels, coldUnq, overlap } = d;
 
   return (
     <div className="space-y-5">
       <PageHeader title="Campaigns"
         subtitle={<>One row per sponsor acquisition campaign, as of {istDate(asOf)}. Brands are counted on the campaign of each record
           (interaction, latest qualification, originating opportunity). Campaign links are associations, not proof of cause.</>} />
+
+      {coldUnq && Number(coldUnq.cold_opportunities) > 0 && (
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="rounded-xl border border-bad/40 bg-bad-bg p-4 text-sm text-bad">
+            <div className="text-xs font-semibold uppercase tracking-wide">Finding</div>
+            <div className="mt-1"><b className="text-lg">{coldUnq.never_qualified} of {coldUnq.cold_opportunities}</b> cold opportunities were opened for brands that were never qualified.
+              Cold campaigns confirmed 0 deals; opening opportunities before qualification spent effort on brands that had not shown fit.</div>
+          </div>
+          {overlap && (
+            <div className="rounded-xl border border-line bg-surface p-4 text-sm">
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted">Counting note</div>
+              <div className="mt-1">Warm ({overlap.warm_prospects}) + cold ({overlap.cold_prospects}) = {overlap.warm_plus_cold} prospects, but only {overlap.total_prospects} distinct brands:
+                {' '}{overlap.both_kinds} brands came through both a warm and a cold campaign. Campaign rows below count each brand once per campaign.</div>
+            </div>
+          )}
+        </div>
+      )}
 
       <Card title="Stage counts and decision flag">
         <TableWrap>
