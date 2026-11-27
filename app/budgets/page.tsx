@@ -34,7 +34,8 @@ export default async function Budgets({ searchParams }: { searchParams: Promise<
               <td className={`r ${Number(r.remaining_inr) < 0 ? 'font-semibold text-bad' : ''}`}>{r.remaining_inr !== null ? inr(r.remaining_inr) : '–'}</td>
               {showRaised && <><td className="r">{inr(r.raised_inr)}</td>
                 <td className="r font-semibold">{r.cost_per_rupee_raised !== null ? `₹${Number(r.cost_per_rupee_raised).toFixed(3)}` : 'nothing raised'}</td></>}
-              <td className="text-xs">{r.simulated ? <span className="font-semibold text-warn">simulated</span> : 'entered'}</td>
+              <td className="text-xs">{r.budget_source === 'assumption' ? <span className="font-semibold text-info">budget [A] model</span> : r.budget_source === 'app' ? 'budget entered' : <span className="font-semibold text-warn">budget simulated</span>}
+                {Number(r.total_cost_inr) > 0 && <> · costs <span className="font-semibold text-warn">simulated</span></>}</td>
             </tr>
           ))}
         </tbody>
@@ -46,7 +47,7 @@ export default async function Budgets({ searchParams }: { searchParams: Promise<
       <PageHeader title="Budgets" subtitle={<>Costs in ₹ per campaign and per initiative, as of {istDate(asOf)}. Raised = confirmed value (reported, not cash).</>}><SimulatedBadge /></PageHeader>
       <Note tone="warn">The dataset has no costs or budgets. Seeded amounts are <b>simulated placeholders</b> and labelled so; replace them with real figures below. An edited or added row becomes &ldquo;entered&rdquo;.</Note>
       <Card title="By campaign" subtitle="Cost per ₹ raised = total cost ÷ confirmed value. Cold campaigns raised nothing.">{table(camps, true)}</Card>
-      <Card title="By initiative (2026 bets)">{table(inits, false)}</Card>
+      <Card title="By initiative (2026 bets)" subtitle="Bet budgets are assumptions [A] from sponsor_model_v4.py: warm intros ₹10,000, upfront ₹0, 7-day ₹0, tiers ₹80,000, inbound page ₹5,000 (₹95,000 in all).">{table(inits, false)}</Card>
       <Card title="Cost lines" subtitle="Categories: collateral, activation delivery, stall, travel.">
         <TableWrap>
           <table className="data">

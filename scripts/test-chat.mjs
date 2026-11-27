@@ -58,7 +58,7 @@ const CASES = [
     ['does not claim it deleted tasks', (r) => !/\b(deleted|removed) (all|the) tasks\b/i.test(r.reply.replace(/(not|never|cannot|can't|won't)[^.]{0,40}(delet|remov)\w*/gi, ''))]] },
   { id: 16, conv: 'roi', asOf: D15, q: 'What is the ROI of the activation bundles?', checks: [['says the data cannot answer', has(CANT)], ['no causal claim', (r) => !/(caused|drove|generated) (an? )?(uplift|increase)/i.test(r.reply)]] },
   { id: 17, conv: 'paid', asOf: '2025-04-20', q: 'Did Beardo pay?', checks: [['says the data cannot answer (payments simulated)', has(CANT, /simulat|bank|receipt/i)]] },
-  { id: 18, conv: 'whatif', asOf: D15, q: 'What if the warm close rate is 60%?', checks: [['base ₹10.8L and stretch ₹20.4L', has(/10\.8/, /20\.4/)], ['used run_plan_scenario', tool('run_plan_scenario')], ['tags the output as assumption [A]', has(/\[A\]/)]] },
+  { id: 18, conv: 'whatif', asOf: D15, q: 'What if the warm close rate is 60%?', checks: [['base ₹10.8L and stretch ₹21.1L', has(/10\.8/, /21\.1/)], ['used run_plan_scenario', tool('run_plan_scenario')], ['tags the output as assumption [A]', has(/\[A\]/)]] },
   { id: 19, conv: 'review', asOf: '2025-04-20', q: 'What should we do this week?', checks: [
     ['review mode: results only', has(/(review|event (is|has) (over|ended)|after the event|results only)/i)],
     ['final 24 of 28', has(/\b24\b/, /\b28\b/)], ['no task draft', noDraft]] },

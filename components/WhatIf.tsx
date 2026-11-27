@@ -24,7 +24,7 @@ export default function WhatIf({ current }: { current: number }) {
         <label htmlFor="whatif-rate">Warm close rate</label>
         <input id="whatif-rate" className="w-24 text-right" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} />
         <button onClick={run} disabled={busy} className="rounded-md bg-accent-strong px-3 py-1.5 text-xs font-semibold text-white">{busy ? '…' : 'Run what-if'}</button>
-        {[0.96, 0.75, 0.6, 0.5].map((v) => (
+        {[0.96, 0.75, 0.6, 0.4].map((v) => (
           <button key={v} className="rounded-md border border-line px-2 py-1 text-xs" onClick={() => setRate(String(v))}>{v}</button>
         ))}
       </div>
@@ -40,7 +40,7 @@ export default function WhatIf({ current }: { current: number }) {
           ))}
         </div>
       )}
-      <p className="mt-2 text-[11px] text-muted">New brands close at the lower of this rate and the new-brand rate (as in the v3 sensitivity). Not saved; use the assumptions table below to change the plan.</p>
+      <p className="mt-2 text-[11px] text-muted">New brands close at the lower of this rate and the new-brand rate (v4 stress rule). Expected: 60% → base ₹10.8L, stretch ₹21.1L; 40% → ₹7.5L, ₹15.3L. Not saved; use the assumptions table below to change the plan.</p>
     </div>
   );
 }

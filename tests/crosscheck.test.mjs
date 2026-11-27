@@ -1,4 +1,4 @@
-// Cross-checks SQL results against the verified Python analysis (sponsor_analysis.py) and 2026 model (sponsor_model_v3.py).
+// Cross-checks SQL results against the verified Python analysis (sponsor_analysis.py) and 2026 model (sponsor_model_v4.py).
 // Skipped automatically if Python + pandas are not installed.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,11 +30,11 @@ const campaignRow = (name) => {
 before(async () => {
   if (!HAVE_PY) return;
   const a = py('sponsor_analysis.py');
-  const m = py('sponsor_model_v3.py');
+  const m = py('sponsor_model_v4.py');
   assert.equal(a.status, 0, a.stderr);
   assert.equal(m.status, 0, m.stderr);
   analysis = a.stdout;
-  model = m.stdout;
+  model = m.stdout.replace(/\r/g, '');
   db = await connect('local');
   await seedDatabase(db);
 });
@@ -84,25 +84,38 @@ test('per-campaign counts and values match python', { skip: SKIP }, async () => 
   }
 });
 
-test('2026 plan matches sponsor_model_v3.py: scenarios, contributions, sensitivity', { skip: SKIP }, async () => {
+test('2026 plan matches sponsor_model_v4.py: scenarios, contributions, bets, hours, ceiling, stress', { skip: SKIP }, async () => {
   const rows = await all('select * from plan_2026() order by step');
-  const line = (label) => model.split('\n').find((l) => l.startsWith(label));
-  for (const [label, step] of [['2025', 1], ['base', 2], ['stretch', 6]]) {
-    const l = line(label);
-    assert.equal(rows[step - 1].collected_lakh, grab(l, /cash\s+([\d.]+)L/), label);
-    assert.equal(rows[step - 1].signed_cash_lakh, grab(l, /signed\s+([\d.]+)L/), label);
-    assert.equal(Math.round(rows[step - 1].deals * 10) / 10, grab(l, /deals\s+([\d.]+)/), label);
-  }
-  const contrib = [...model.matchAll(/\+\S.*?\s+\+([\d.]+)L -> ([\d.]+)L/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  const first = model.split('\n')[0];
+  assert.equal(rows[0].collected_lakh, grab(first, /^2025 ([\d.]+)L/));
+  assert.equal(rows[1].collected_lakh, grab(first, /base ([\d.]+)L/));
+  assert.equal(Math.round(rows[1].deals * 10) / 10, grab(first, /base [\d.]+L \(([\d.]+) deals/));
+  assert.equal(rows[5].collected_lakh, grab(first, /stretch ([\d.]+)L/));
+  assert.equal(rows[5].signed_cash_lakh, grab(first, /signed ([\d.]+)L/));
+  assert.equal(Math.round(rows[5].deals * 10) / 10, grab(first, /\(([\d.]+) deals, \d+ opps/));
+  const contrib = [...model.matchAll(/^\s+\+\S+\s+\+([\d.]+) -> ([\d.]+)$/gm)].map((m) => [Number(m[1]), Number(m[2])]);
   assert.equal(contrib.length, 5);
   contrib.forEach(([c, total], i) => {
     assert.equal(rows[i + 1].contribution_lakh, c, `contribution ${i + 1}`);
     assert.equal(rows[i + 1].collected_lakh, total, `running total ${i + 1}`);
   });
-  for (const c of [0.75, 0.6, 0.5]) {
-    const l = model.split('\n').find((x) => x.includes(`c=${c.toFixed(2)}:`));
+  const bets = await all('select * from plan_bets()');
+  for (const b of bets) {
+    const l = model.split('\n').find((x) => x.trim().startsWith(b.name));
+    assert.ok(l, b.name);
+    assert.equal(b.adds_lakh, grab(l, /\+([\d.]+)L/), `${b.name} adds`);
+    assert.equal(Math.round(b.hours), grab(l, /\s(\d+)h/), `${b.name} hours`);
+    assert.equal(b.score, grab(l, /score ([\d.]+)/), `${b.name} score`);
+    assert.equal(b.budget_inr, grab(l.replace(/,/g, ''), /budget Rs(\d+)/), `${b.name} budget`);
+  }
+  const cap = await one('select * from plan_capacity()');
+  assert.equal(Math.round(cap.plan_hours), grab(model, /= (\d+)h\n/));
+  assert.equal(Math.round(cap.ceiling_warm_brands), grab(model, /-> (\d+): cash/));
+  assert.equal(cap.ceiling_cash_lakh, grab(model, /: cash ([\d.]+)L/));
+  for (const c of [0.6, 0.4]) {
+    const l = model.split('\n').find((x) => x.trim().startsWith(`${Math.round(c * 100)}%:`));
     const r = await all(`select step, collected_lakh from plan_2026($1::jsonb) where step in (2, 6) order by step`, [JSON.stringify({ close_rate_existing: c })]);
-    assert.equal(r[0].collected_lakh, grab(l, /base ([\d.]+)L/), `base at c=${c}`);
-    assert.equal(r[1].collected_lakh, grab(l, /stretch ([\d.]+)L/), `stretch at c=${c}`);
+    assert.equal(r[0].collected_lakh, grab(l, /base ([\d.]+)L/), `base at ${c}`);
+    assert.equal(r[1].collected_lakh, grab(l, /stretch ([\d.]+)L/), `stretch at ${c}`);
   }
 });

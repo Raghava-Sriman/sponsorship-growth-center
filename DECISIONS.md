@@ -98,3 +98,23 @@ Judgment calls made while building, with the reason for each. Corrections from t
 56. **Budgets** are simulated placeholders (flagged per row). An edited row becomes "entered". Cost per ₹ raised = total cost ÷ confirmed value, shown as "nothing raised" when the value is 0.
 57. **Evidence tags:** every tool result carries an evidence label ([D], [A] or [S], per field where they differ, e.g. signed cash [D] vs received [S]), and the prompt requires a tag after every number and a closing "More certain with:" line. The chat panel renders the tags as small labelled pills.
 58. **Monday brief:** `get_monday_brief` picks one action per type first: idle warm brands per owner, stale deals for the owner with the most, warm-intro asks when that flag is amber or red, and upfront terms when that flag is amber or red. Each action is due as-of + 7 days and becomes a task only after Confirm. In review mode the brief shows results only.
+
+## Round 3, group E: strategy v4 and team workflow
+59. **v4 port:** `plan_run()` is one SQL function that ports `run()` from `sponsor_model_v4.py`. `plan_2026` (stacked), `plan_bets` (standalone) and `plan_capacity` (hours, ceiling) all call it, so the three views cannot disagree.
+   - The stack order follows v4: 7-day, warm, inbound, tiers, upfront. Step 6 is still the stretch, so every caller that picks steps 1/2/6 keeps working.
+   - `sponsor_model_v3.py` is deleted. The cross-check test parses every v4 output line: the three scenarios, the five contributions, the six standalone bets (value, hours, score, budget), the 818 h plan, the 92-brand ceiling and the 60%/40% stress.
+   - `inbound_qualify_rate` = 13/17 is tagged [D] and checked against the data: 13 of the 17 Partner Interest Form (SC04) brands are qualified at 20 Apr.
+   - The hours inputs (15.5 h per signed deal, 7.5 h per lost) are "GHC experience" because v4 tags them [G]; the 1 h meeting length is [A], as v4 says. The base pipeline uses v4's fixed 2025 counts (24 signed, 1 lost).
+   - Capacity takes a weeks input (default 12). At 8 weeks the 818 h plan exceeds 800 h and shows "over capacity". When over capacity the ceiling card says there is no room, instead of showing a ceiling below the stretch.
+   - In `hrs()`, v4 uses a fixed 0.5 for new-deal wins. The port reads `close_rate_new` (0.5), so the default output is identical.
+60. **Bet budgets are [A]:** the initiative rows in `budgets` have `source = 'assumption'` (warm ₹10,000, upfront ₹0, 7-day ₹0, tiers ₹80,000, inbound ₹5,000 = ₹95,000). Campaign budgets and all cost lines stay simulated. The simulated cost lines were cut to fit the new budgets: B1 travel ₹6,000, B2 none, B5 landing page ₹3,000.
+61. **Bet 5 = inbound sponsor page.**
+   - KPI: new inbound brands per week, the average of the last 2 weeks, need 1. Stop if fewer than 3 inbound brands in total by season week 6. All three numbers are editable thresholds.
+   - "Inbound" = a brand's first `web_inbound` touch (the 2025 Partner Interest Form). At 15 Mar: 15 inbound brands, 2 a week → scale.
+   - Initiative scores and hours are now computed from `plan_bets()` at seed time instead of typed in: 3.1/2.4/2.1/0.8/0.8 and 170/30/84/25/85 h.
+62. **Considered, not chosen** is a small table (`considered_bets`):
+   - F&B package: its v4 score (0.40), computed.
+   - CSR track: no score, because nothing in the data can size it. It is shown as "no evidence" rather than given an invented number.
+   - Cold outreach: 0 deals from 148 cold brands in 2025.
+63. **Bet 3 has two KPIs** (`flag_key2`): an opportunity within 7 days (70% → 90%) and the median days to proposal (10 → 7). Each has its own flag.
+64. **Whole-target change action:** when pace is under 80%, the action is "move inbound-page people to warm intros, send proposals faster". Bet 1 has the highest score per hour, and bet 5 the lowest of the chosen bets.

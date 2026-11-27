@@ -9,7 +9,7 @@ type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-expli
 
 const FLAG_LABEL: Record<string, string> = {
   pace: 'Target pace', warm_intros: 'Bet 1 Warm intros', upfront_terms: 'Bet 2 Upfront terms', seven_day_opp: 'Bet 3 7-day (a)',
-  seven_day_median: 'Bet 3 7-day (b)', tier_ladder: 'Bet 4 Tier ladder', fnb_package: 'Bet 5 F&B package',
+  seven_day_median: 'Bet 3 7-day (b)', tier_ladder: 'Bet 4 Tier ladder', inbound_page: 'Bet 5 Inbound page',
 };
 
 export default async function Replay({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

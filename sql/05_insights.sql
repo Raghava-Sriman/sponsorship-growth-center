@@ -36,7 +36,7 @@ language sql stable as $$
               else 'ok' end,
          case when v.p = 0 then 'No 2025 confirmations yet at this point in the season'
               when v.d <= th('pace_stop_days_before', 30) and v.c / v.p < th('pace_stop_below', 0.6) then 'Under 60% of pace at T-30: stop the stretch, protect the base'
-              when v.c / v.p < th('pace_change_below', 0.8) then 'Under 80% of pace: change the plan (more proposals, faster closes)'
+              when v.c / v.p < th('pace_change_below', 0.8) then 'Under 80% of pace: change the plan: move inbound-page people to warm intros, send proposals faster'
               else 'On pace' end
   from v
 $$;
@@ -81,21 +81,25 @@ language sql stable as $$
   from a, b, m
 $$;
 
--- ---------- bet 5: F&B package ----------
--- 2025 replay of the KPI: Food and beverage brands that were 'engaged' at some point by the date, and how many are now qualified.
-create or replace function get_fnb_package(as_of date)
-returns table (engaged_brands int, qualified int, need numeric, pool numeric, season_week int, flag text)
+-- ---------- bet 5: inbound sponsor page ----------
+-- KPI: new inbound brands per week (first web_inbound touch, Partner Interest Form in 2025). Need 1 a week; stop if under 3 by week 6.
+create or replace function get_inbound_page(as_of date)
+returns table (total_inbound int, last_week int, prev_week int, per_week numeric, need numeric, season_week int, flag text)
 language sql stable as $$
-  with e as (
-    select distinct h.brand_id from brand_qualification h join brands b on b.brand_id = h.brand_id
-    where b.industry = 'Food and beverage' and h.qualification_status = 'engaged' and h.effective_at < cutoff(as_of)
+  with f as (
+    select brand_id, min(occurred_at) first_at from interactions_asof(as_of) where event_type = 'web_inbound' group by brand_id
   ),
-  q as (select count(*)::int n from qualification_asof(as_of) x where x.brand_id in (select brand_id from e) and x.qualification_status = 'qualified')
-  select (select count(*)::int from e), q.n, th('fnb_need', 4), th('fnb_cohort', 16), season_week(as_of),
-         case when q.n >= th('fnb_need', 4) then 'scale'
-              when season_week(as_of) >= th('fnb_stop_by_week', 4) and q.n < th('fnb_stop_below', 2) then 'stop'
+  w as (
+    select count(*)::int total,
+           count(*) filter (where first_at >= cutoff(as_of - 7))::int lw,
+           count(*) filter (where first_at >= cutoff(as_of - 14) and first_at < cutoff(as_of - 7))::int pw
+    from f
+  )
+  select w.total, w.lw, w.pw, round((w.lw + w.pw) / 2.0, 1), th('inbound_need_per_week', 1), season_week(as_of),
+         case when season_week(as_of) >= th('inbound_stop_by_week', 6) and w.total < th('inbound_stop_below', 3) then 'stop'
+              when (w.lw + w.pw) / 2.0 >= th('inbound_need_per_week', 1) then 'scale'
               else 'change' end
-  from q
+  from w
 $$;
 
 -- ---------- decision flags (slide 3) ----------
@@ -118,7 +122,7 @@ language sql stable as $$
     from cash c
   ),
   sd as (select * from get_seven_day_rule(as_of)),
-  fnb as (select * from get_fnb_package(as_of)),
+  inb as (select * from get_inbound_page(as_of)),
   rows as (
     select 'pace' key, 'Whole target' bet, 'Deals confirmed vs pace (2025 curve x 28/25)' rule,
            p.confirmed || ' confirmed vs ' || round(p.pace_needed, 1) || ' needed by now (' || round(coalesce(p.pace_ratio, 0) * 100) || '% of pace); milestones: '
@@ -175,15 +179,17 @@ language sql stable as $$
     select 'tier_ladder', 'Bet 4 Tier ladder', 'Share of deals choosing Gold', 'not measurable in 2025 data (no tiers recorded)',
            round(th('tier_gold_need', 0.25) * 100) || '%', '25%+ attach', 'no data', 'Record the tier on each 2026 proposal', 70
     union all
-    select 'fnb_package', 'Bet 5 F&B package', 'Engaged F&B brands that qualify',
-           f.qualified || ' of ' || f.engaged_brands || ' F&B brands engaged so far have qualified (2025 replay; the 2026 pool is the '
-             || th('fnb_cohort', 16) || ' still engaged at data end); season week ' || f.season_week,
-           th('fnb_need', 4) || ' of ' || th('fnb_cohort', 16), 'under ' || th('fnb_stop_below', 2) || ' by week ' || th('fnb_stop_by_week', 4) || ' = stop',
-           f.flag,
-           case f.flag when 'scale' then 'Extend the F&B package to more brands' when 'stop' then 'Stop the F&B package; move its hours to warm intros'
-                       else 'Pitch the sampling package to engaged F&B brands' end,
-           case f.flag when 'stop' then 9 when 'change' then 10 else 46 end
-    from fnb f
+    select 'inbound_page', 'Bet 5 Inbound sponsor page', 'New inbound brands per week',
+           n.last_week || ' last week, ' || n.prev_week || ' the week before (' || n.per_week || ' a week); ' || n.total_inbound
+             || ' inbound brands so far; season week ' || n.season_week,
+           th('inbound_need_per_week', 1) || ' per week',
+           '1+ a week = scale; under ' || th('inbound_stop_below', 3) || ' in total by week ' || th('inbound_stop_by_week', 6) || ' = stop',
+           n.flag,
+           case n.flag when 'scale' then 'Keep the page live; route every form lead to an owner within 2 days'
+                       when 'stop' then 'Stop the inbound page; move its people to warm intros'
+                       else 'Promote the sponsor page in every warm intro and past-sponsor email' end,
+           case n.flag when 'stop' then 9 when 'change' then 10 else 46 end
+    from inb n
   )
   select r.key, r.bet, r.rule, r.metric, r.need, r.threshold, r.flag,
          case when rm.r then 'Review mode: results only' else r.action end, r.priority, rm.r
@@ -294,7 +300,8 @@ $$;
 create or replace function get_initiatives(as_of date)
 returns table (id text, bet_no int, name text, description text, score_lakh numeric, confidence text, hours_budget numeric,
                owner_id text, owner_name text, kpi text, need text, current_value text, flag text, action text,
-               open_tasks int, done_tasks int, budget_inr numeric, cost_inr numeric)
+               open_tasks int, done_tasks int, budget_inr numeric, cost_inr numeric,
+               kpi2 text, need2 text, current_value2 text, flag2 text, stop_rule text, budget_source text)
 language sql stable as $$
   with f as (select * from get_decision_flags(as_of))
   select i.id, i.bet_no, i.name, i.description, i.score_lakh, i.confidence, i.hours_budget, i.owner_id, i.owner_name, i.kpi, i.need,
@@ -302,16 +309,23 @@ language sql stable as $$
          (select count(*) from tasks t where t.initiative_id = i.id and t.status <> 'done')::int,
          (select count(*) from tasks t where t.initiative_id = i.id and t.status = 'done')::int,
          (select budget_inr from budgets b where b.scope = 'initiative' and b.scope_id = i.id),
-         (select coalesce(sum(amount_inr), 0) from costs c where c.scope = 'initiative' and c.scope_id = i.id)
-  from initiatives i left join f on f.key = i.flag_key
+         (select coalesce(sum(amount_inr), 0) from costs c where c.scope = 'initiative' and c.scope_id = i.id),
+         i.kpi2, i.need2, f2.metric, f2.flag, i.stop_rule,
+         (select source from budgets b where b.scope = 'initiative' and b.scope_id = i.id)
+  from initiatives i left join f on f.key = i.flag_key left join f f2 on f2.key = i.flag_key2
   order by i.bet_no
+$$;
+
+create or replace function get_considered_bets()
+returns table (id text, name text, score numeric, evidence text, reason text)
+language sql stable as $$ select id, name, score, evidence, reason from considered_bets order by sort_order
 $$;
 
 -- ---------- budgets ----------
 create or replace function get_budget_summary(as_of date)
 returns table (scope text, scope_id text, name text, budget_inr numeric, collateral_inr numeric, activation_inr numeric,
                stall_inr numeric, travel_inr numeric, total_cost_inr numeric, remaining_inr numeric, raised_inr numeric,
-               cash_raised_inr numeric, cost_per_rupee_raised numeric, simulated boolean)
+               cash_raised_inr numeric, cost_per_rupee_raised numeric, simulated boolean, budget_source text)
 language sql stable as $$
   with items as (
     select 'campaign' scope, c.sponsor_campaign_id scope_id, c.campaign_name nm,
@@ -328,11 +342,11 @@ language sql stable as $$
          coalesce(sum(x.amount_inr) filter (where x.category = 'travel'), 0),
          coalesce(sum(x.amount_inr), 0), b.budget_inr - coalesce(sum(x.amount_inr), 0), it.raised, it.cash,
          round(coalesce(sum(x.amount_inr), 0) / nullif(it.raised, 0), 4),
-         coalesce(b.simulated, true) or coalesce(bool_or(x.simulated), false)
+         coalesce(b.simulated, true) or coalesce(bool_or(x.simulated), false), b.source
   from items it
   left join budgets b on b.scope = it.scope and b.scope_id = it.scope_id
   left join costs x on x.scope = it.scope and x.scope_id = it.scope_id
-  group by it.scope, it.scope_id, it.nm, b.budget_inr, b.simulated, it.raised, it.cash
+  group by it.scope, it.scope_id, it.nm, b.budget_inr, b.simulated, b.source, it.raised, it.cash
   order by it.scope, it.scope_id
 $$;
 

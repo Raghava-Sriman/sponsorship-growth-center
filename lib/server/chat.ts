@@ -64,7 +64,7 @@ const DECLARATIONS = [
   { name: 'get_cash_position', description: 'SIMULATED payments: signed cash, invoiced, received (so far, before T-7, before the event), due before the event, unpaid, overdue, vs plan.', parameters: obj({ as_of: AS_OF }) },
   { name: 'get_forecast', description: 'Forecast to event day: open deals x 2025 close rate for their stage (rates shown); projected deals, value and cash before the event vs target and the 2026 plan.', parameters: obj({ as_of: AS_OF }) },
   { name: 'explain_change', description: 'What changed between two dates: summary deltas (confirmed, value, qualified, opportunities, target), deals that moved stage with ₹, new qualified brands, withdrawals, campaign changes.', parameters: obj({ date_a: S('STRING', 'YYYY-MM-DD'), date_b: S('STRING', 'YYYY-MM-DD') }, ['date_a', 'date_b']) },
-  { name: 'run_plan_scenario', description: '2026 model (sponsor_model_v3) what-if: run the plan with changed assumptions without saving. Always report BOTH base and stretch cash before the fest (answer_with). Keys: close_rate_existing (warm close rate), close_rate_new, warm_brands_stretch, q_to_opp_plan, prefest_collection_base, prefest_collection_stretch, tier_gold_share, fnb_qualify_rate, avg_cash_deal. Omit overrides for the saved plan.', parameters: obj({ overrides: S('OBJECT', 'e.g. {"close_rate_existing": 0.6}', { properties: { close_rate_existing: S('NUMBER'), close_rate_new: S('NUMBER'), warm_brands_stretch: S('NUMBER'), q_to_opp_plan: S('NUMBER'), prefest_collection_base: S('NUMBER'), prefest_collection_stretch: S('NUMBER'), tier_gold_share: S('NUMBER'), fnb_qualify_rate: S('NUMBER'), avg_cash_deal: S('NUMBER') } }) }) },
+  { name: 'run_plan_scenario', description: '2026 model (sponsor_model_v4) what-if: run the plan with changed assumptions without saving. Always report BOTH base and stretch cash before the fest (answer_with). Also returns team hours vs capacity (weeks x 10 people x 10 h) and the warm-brand ceiling. Keys: close_rate_existing (warm close rate), close_rate_new, warm_brands_stretch, inbound_brands_stretch, q_to_opp_plan, prefest_collection_base, prefest_collection_stretch, tier_gold_share, avg_cash_deal, team_people, team_hours_per_week. Omit overrides for the saved plan.', parameters: obj({ overrides: S('OBJECT', 'e.g. {"close_rate_existing": 0.6}', { properties: { close_rate_existing: S('NUMBER'), close_rate_new: S('NUMBER'), warm_brands_stretch: S('NUMBER'), inbound_brands_stretch: S('NUMBER'), q_to_opp_plan: S('NUMBER'), prefest_collection_base: S('NUMBER'), prefest_collection_stretch: S('NUMBER'), tier_gold_share: S('NUMBER'), avg_cash_deal: S('NUMBER'), team_people: S('NUMBER'), team_hours_per_week: S('NUMBER') } }), weeks: S('NUMBER', 'Weeks of selling for the capacity check (default 12)') }) },
   { name: 'get_monday_brief', description: 'Weekly review for the date: pace vs target, red/amber flags, overdue tasks by owner, and three recommended actions with owners (none in review mode).', parameters: obj({ as_of: AS_OF }) },
   { name: 'get_initiatives', description: 'The five 2026 bets: score, hours budget, owner, KPI current vs need, flag, linked tasks, budget and cost.', parameters: obj({ as_of: AS_OF }) },
   { name: 'get_budgets', description: 'SIMULATED budgets and costs per campaign and initiative, cost per ₹ raised, remaining budget.', parameters: obj({ as_of: AS_OF }) },
@@ -216,16 +216,22 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
     case 'run_plan_scenario': {
       const ov = (args.overrides && typeof args.overrides === 'object' ? args.overrides : {}) as Record<string, unknown>;
       const clean = Object.fromEntries(Object.entries(ov).filter(([, v]) => Number.isFinite(Number(v))).map(([k, v]) => [k, Number(v)]));
-      const rows = await q('plan_2026', { p_overrides: clean });
+      const weeks = Number.isFinite(Number(args.weeks)) && Number(args.weeks) > 0 ? Number(args.weeks) : null;
+      const [rows, bets, cap] = await Promise.all([
+        q('plan_2026', { p_overrides: clean }), q('plan_bets', { p_overrides: clean }),
+        q('plan_capacity', weeks ? { p_weeks: weeks, p_overrides: clean } : { p_overrides: clean }),
+      ]);
       const pickStep = (n: number) => rows.find((r) => Number(r.step) === n);
       return { evidence: '[A] 2026 model output (assumptions table + overrides; nothing saved)', overrides: clean,
         answer_with: { cash_before_fest_2025_lakh: pickStep(1)?.collected_lakh, base_lakh: pickStep(2)?.collected_lakh, stretch_lakh: pickStep(6)?.collected_lakh,
           signed_cash_base_lakh: pickStep(2)?.signed_cash_lakh, signed_cash_stretch_lakh: pickStep(6)?.signed_cash_lakh },
-        scenarios: rows.map((r) => ({ step: r.step, scenario: r.scenario, deals: r.deals, signed_cash_lakh: r.signed_cash_lakh, cash_before_fest_lakh: r.collected_lakh, contribution_lakh: r.contribution_lakh })) };
+        scenarios: rows.map((r) => ({ step: r.step, scenario: r.scenario, deals: r.deals, signed_cash_lakh: r.signed_cash_lakh, cash_before_fest_lakh: r.collected_lakh, contribution_lakh: r.contribution_lakh })),
+        bets_standalone: bets.map((b) => ({ name: b.name, chosen: b.chosen, adds_lakh: b.adds_lakh, hours: b.hours, score: b.score, budget_inr: b.budget_inr })),
+        hours_vs_capacity: cap[0] };
     }
     case 'get_monday_brief': return { evidence: '[D]; cash flags [S]', review_mode: isReviewMode(asOf), ...compact(await q('get_monday_brief', { as_of: asOf })) };
-    case 'get_initiatives': return { evidence: 'scores and hours [A]; KPIs [D]; budgets [S]', ...compact(await q('get_initiatives', { as_of: asOf })) };
-    case 'get_budgets': return { evidence: '[S] simulated budgets and costs unless marked otherwise', ...compact(await q('get_budget_summary', { as_of: asOf })) };
+    case 'get_initiatives': return { evidence: 'scores, hours and budgets [A] (sponsor_model_v4); KPIs [D]; costs [S]; considered_not_chosen lists options left out', ...compact(await q('get_initiatives', { as_of: asOf })), considered_not_chosen: await q('get_considered_bets') };
+    case 'get_budgets': return { evidence: 'campaign budgets and all costs [S] simulated; bet (initiative) budgets [A] from sponsor_model_v4 (budget_source)', ...compact(await q('get_budget_summary', { as_of: asOf })) };
     case 'get_owner_workload': {
       return { evidence: '[D] (tasks are app data)', ...compact(await q('get_owner_workload', { as_of: asOf })) };
     }

@@ -218,29 +218,58 @@ describe('edits insert history rows; dashboards move; earlier snapshots stay', (
   });
 });
 
-describe('2026 plan (exact port of sponsor_model_v3.py)', () => {
-  test('2025 ₹14.0L, base ₹16.1L, stretch ₹27.6L; signed cash 20.0 / 23.0 / 32.4', async () => {
+describe('2026 plan (exact port of sponsor_model_v4.py)', () => {
+  test('cash before fest: 2025 ₹14.0L, base ₹16.1L, stretch ₹28.3L; signed cash 20.0 / 23.0 / 33.3', async () => {
     const rows = await all('select * from plan_2026()');
     const by = Object.fromEntries(rows.map((r) => [num(r.step), r]));
-    assert.deepEqual([1, 2, 6].map((s) => num(by[s].collected_lakh)), [14.0, 16.1, 27.6]);
-    assert.deepEqual([1, 2, 6].map((s) => num(by[s].signed_cash_lakh)), [20.0, 23.0, 32.4]);
+    assert.deepEqual([1, 2, 6].map((s) => num(by[s].collected_lakh)), [14.0, 16.1, 28.3]);
+    assert.deepEqual([1, 2, 6].map((s) => num(by[s].signed_cash_lakh)), [20.0, 23.0, 33.3]);
   });
-  test('stacked contributions: 7-day +2.1, warm engine +3.1, F&B +1.0, tiers +2.5, upfront +4.9', async () => {
-    const rows = await all('select step, contribution_lakh from plan_2026() order by step');
-    assert.deepEqual(rows.slice(1).map((r) => num(r.contribution_lakh)), [2.1, 3.1, 1.0, 2.5, 4.9]);
+  test('stacked contributions: 7-day +2.1, warm +3.1, inbound +1.5, tiers +2.6, upfront +5.0', async () => {
+    const rows = await all('select step, scenario, contribution_lakh from plan_2026() order by step');
+    assert.deepEqual(rows.slice(1).map((r) => num(r.contribution_lakh)), [2.1, 3.1, 1.5, 2.6, 5.0]);
+    assert.match(rows[3].scenario, /inbound/);
   });
-  test('close-rate input at 0.60: base 10.8, stretch 20.4 (what-if, nothing saved)', async () => {
-    const rows = await all(`select step, collected_lakh from plan_2026('{"close_rate_existing": 0.60}'::jsonb) where step in (2, 6) order by step`);
-    assert.deepEqual(rows.map((r) => num(r.collected_lakh)), [10.8, 20.4]);
+  test('close-rate stress: at 60% base 10.8 / stretch 21.1; at 40% 7.5 / 15.3 (what-if, nothing saved)', async () => {
+    for (const [c, want] of [[0.6, [10.8, 21.1]], [0.4, [7.5, 15.3]]]) {
+      const rows = await all(`select step, collected_lakh from plan_2026($1::jsonb) where step in (2, 6) order by step`, [JSON.stringify({ close_rate_existing: c })]);
+      assert.deepEqual(rows.map((r) => num(r.collected_lakh)), want, `close rate ${c}`);
+    }
     const saved = await one(`select collected_lakh from plan_2026() where step = 2`);
     assert.equal(num(saved.collected_lakh), 16.1);
+  });
+  test('hours: plan 818 h; 12 weeks x 10 people x 10 h = 1,200 h; 8 weeks = 800 h is over capacity', async () => {
+    const c12 = await one('select * from plan_capacity()');
+    assert.equal(Math.round(num(c12.plan_hours)), 818);
+    assert.equal(num(c12.capacity_hours), 1200);
+    assert.equal(c12.over_capacity, false);
+    const c8 = await one('select * from plan_capacity(8)');
+    assert.equal(num(c8.capacity_hours), 800);
+    assert.equal(c8.over_capacity, true);
+    assert.equal(c8.status, 'over capacity');
+  });
+  test('ceiling at 12 weeks: 92 warm brands = ₹37.7L', async () => {
+    const c = await one('select * from plan_capacity()');
+    assert.equal(Math.round(num(c.ceiling_warm_brands)), 92);
+    assert.equal(num(c.ceiling_cash_lakh), 37.7);
+  });
+  test('bets: standalone value, hours and [A] budgets (warm 10k, upfront 0, 7-day 0, tiers 80k, inbound 5k = 95k)', async () => {
+    const b = await all('select * from plan_bets()');
+    const by = Object.fromEntries(b.map((r) => [r.id, r]));
+    assert.deepEqual(['B1', 'B2', 'B3', 'B4', 'B5', 'X1'].map((k) => num(by[k].adds_lakh)), [3.1, 3.4, 2.1, 2.0, 1.5, 1.0]);
+    assert.deepEqual(['B1', 'B2', 'B3', 'B4', 'B5', 'X1'].map((k) => Math.round(num(by[k].hours))), [170, 30, 84, 25, 85, 65]);
+    assert.deepEqual(['B1', 'B2', 'B3', 'B4', 'B5', 'X1'].map((k) => num(by[k].score)), [3.09, 2.41, 2.07, 0.8, 0.77, 0.4]);
+    assert.deepEqual(['B1', 'B2', 'B3', 'B4', 'B5'].map((k) => num(by[k].budget_inr)), [10000, 0, 0, 80000, 5000]);
+    assert.equal(b.filter((r) => r.chosen).reduce((s, r) => s + num(r.budget_inr), 0), 95000);
+    assert.ok(b.filter((r) => r.chosen).every((r) => r.budget_source === 'assumption'));
+    assert.equal(by.X1.chosen, false);
   });
   test('editing the close-rate assumption updates the plan', async () => {
     await db.query('begin');
     try {
       await db.query(`select update_assumption('close_rate_existing', 0.60)`);
       const rows = await all('select step, collected_lakh from plan_2026() where step in (2, 6) order by step');
-      assert.deepEqual(rows.map((r) => num(r.collected_lakh)), [10.8, 20.4]);
+      assert.deepEqual(rows.map((r) => num(r.collected_lakh)), [10.8, 21.1]);
     } finally {
       await db.query('rollback');
     }
@@ -255,7 +284,10 @@ describe('2026 plan (exact port of sponsor_model_v3.py)', () => {
     assert.equal(a.avg_cash_deal, 2000000 / 20);
     const fnb = await one(`select count(*) n from qualification_asof($1) where industry = 'Food and beverage' and qualification_status = 'engaged'`, [D]);
     assert.equal(a.fnb_engaged_brands, num(fnb.n)); // 16
-    for (const k of ['warm_brands_base', 'qualified_rate', 'q_to_opp_2025', 'close_rate_existing', 'withdrawal_rate', 'cash_share', 'avg_cash_deal', 'fnb_engaged_brands']) {
+    const inb = await one(`select count(*) filter (where q.qualification_status = 'qualified') q, count(*) n from qualification_asof($1) q
+      where q.brand_id in (select brand_id from sponsor_interactions where event_type = 'web_inbound')`, [D]);
+    assert.ok(Math.abs(a.inbound_qualify_rate - num(inb.q) / num(inb.n)) < 1e-9); // 13/17
+    for (const k of ['warm_brands_base', 'qualified_rate', 'q_to_opp_2025', 'close_rate_existing', 'withdrawal_rate', 'cash_share', 'avg_cash_deal', 'fnb_engaged_brands', 'inbound_qualify_rate']) {
       assert.equal((await one('select source from assumptions where key = $1', [k])).source, 'dataset', k);
     }
     assert.equal((await one(`select source from assumptions where key = 'prefest_collection_base'`)).source, 'GHC experience');
@@ -313,7 +345,7 @@ describe('group A: credibility fixes', () => {
   });
   test('slide-3 flags read editable thresholds', async () => {
     const keys = (await all(`select key from get_decision_flags('2025-03-15')`)).map((r) => r.key).sort();
-    assert.deepEqual(keys, ['fnb_package', 'pace', 'seven_day_median', 'seven_day_opp', 'tier_ladder', 'upfront_terms', 'warm_intros']);
+    assert.deepEqual(keys, ['inbound_page', 'pace', 'seven_day_median', 'seven_day_opp', 'tier_ladder', 'upfront_terms', 'warm_intros']);
     assert.equal((await one(`select flag from get_decision_flags('2025-03-15') where key = 'tier_ladder'`)).flag, 'no data');
     await db.query('begin');
     try {
@@ -373,14 +405,52 @@ describe('group B: forecast, initiatives, owners, campaigns, edit log, reset', (
     assert.equal(num(f.confirmed), 17);
     assert.equal(num(f.target), 28);
     assert.ok(num(f.projected_confirmed) > 17);
-    assert.deepEqual([num(f.plan_2025_lakh), num(f.plan_base_lakh), num(f.plan_stretch_lakh)], [14.0, 16.1, 27.6]);
+    assert.deepEqual([num(f.plan_2025_lakh), num(f.plan_base_lakh), num(f.plan_stretch_lakh)], [14.0, 16.1, 28.3]);
   });
-  test('initiatives: scores 3.1, 2.4, 2.1, 0.8, 0.4 and hours 170, 30, 84, 25, 65', async () => {
+  test('initiatives (v4): bet 5 is the inbound sponsor page; scores 3.1/2.4/2.1/0.8/0.8, hours 170/30/84/25/85', async () => {
     const rows = await all(`select * from get_initiatives('2025-03-15')`);
-    assert.deepEqual(rows.map((r) => num(r.score_lakh)), [3.1, 2.4, 2.1, 0.8, 0.4]);
-    assert.deepEqual(rows.map((r) => num(r.hours_budget)), [170, 30, 84, 25, 65]);
+    assert.deepEqual(rows.map((r) => num(r.score_lakh)), [3.1, 2.4, 2.1, 0.8, 0.8]);
+    assert.deepEqual(rows.map((r) => num(r.hours_budget)), [170, 30, 84, 25, 85]);
     assert.ok(rows.every((r) => r.flag));
     assert.equal(rows.find((r) => r.id === 'B4').flag, 'no data');
+    const b5 = rows.find((r) => r.id === 'B5');
+    assert.equal(b5.name, 'Inbound sponsor page');
+    assert.equal(b5.need, '1 per week');
+    assert.match(b5.stop_rule, /under 3 .*week 6/i);
+    const b3 = rows.find((r) => r.id === 'B3');
+    assert.match(b3.need, /90%/);
+    assert.equal(b3.need2, '7 days');
+    assert.ok(b3.current_value2 && b3.flag2);
+  });
+  test('inbound page KPI at 15 Mar: 15 inbound brands, scale; stop rule fires when under 3 by week 6', async () => {
+    const n = await one(`select * from get_inbound_page('2025-03-15')`);
+    assert.equal(num(n.total_inbound), 15);
+    assert.equal(n.flag, 'scale');
+    await db.query('begin');
+    try {
+      await db.query(`select update_flag_threshold('inbound_stop_below', 20)`);
+      assert.equal((await one(`select flag from get_decision_flags('2025-03-15') where key = 'inbound_page'`)).flag, 'stop');
+    } finally {
+      await db.query('rollback');
+    }
+  });
+  test('considered, not chosen: F&B package (0.40), CSR track (no evidence), cold outreach', async () => {
+    const c = await all('select * from get_considered_bets()');
+    assert.deepEqual(c.map((r) => r.name), ['F&B package', 'CSR track', 'Cold outreach']);
+    assert.equal(num(c[0].score), 0.4);
+    assert.equal(c[1].score, null);
+    assert.match(c[1].evidence, /no evidence/i);
+  });
+  test('whole-target change action moves inbound people to warm intros', async () => {
+    await db.query('begin');
+    try {
+      await db.query(`select update_flag_threshold('pace_change_below', 2)`);
+      const f = await one(`select flag, action from get_decision_flags('2025-03-15') where key = 'pace'`);
+      assert.equal(f.flag, 'change');
+      assert.match(f.action, /move inbound.* to warm intros/i);
+    } finally {
+      await db.query('rollback');
+    }
   });
   test('owner workload: Kabir Shah owns 126 of 180 brands', async () => {
     const w = await all(`select * from get_owner_workload('2025-03-15')`);
@@ -506,12 +576,15 @@ describe('group D: data checks, replay, what changed, budgets, reload, Monday br
     assert.ok(num(cold.hours_saved) > 0);
     assert.equal(bt.find((b) => b.rule_key === 'seven_day_opp').first_fired, '2025-02-03');
   });
-  test('budgets: cost per ₹ raised by campaign; all seeded rows simulated', async () => {
+  test('budgets: cost per ₹ raised by campaign; campaign rows simulated; bet budgets are [A] (₹95,000)', async () => {
     const rows = await all(`select * from get_budget_summary($1)`, [D]);
     const sc04 = rows.find((r) => r.scope_id === 'SC04');
     assert.equal(num(sc04.cost_per_rupee_raised), 0.0075); // ₹5,000 / ₹6,70,000
     assert.equal(rows.find((r) => r.scope_id === 'SC01').cost_per_rupee_raised, null); // nothing raised
-    assert.ok(rows.every((r) => r.simulated));
+    assert.ok(rows.filter((r) => r.scope === 'campaign').every((r) => r.simulated && r.budget_source === 'simulated'));
+    const bets = rows.filter((r) => r.scope === 'initiative');
+    assert.ok(bets.every((r) => r.budget_source === 'assumption'));
+    assert.equal(bets.reduce((s, r) => s + num(r.budget_inr), 0), 95000);
   });
   test('Monday brief at 15 Mar: pace, amber flags, three actions with owners (each can become a task)', async () => {
     const rows = await all(`select * from get_monday_brief('2025-03-15')`);

@@ -15,7 +15,7 @@ begin
   end loop;
 end $$;
 
-drop table if exists edit_log, import_log, costs, budgets, tasks, initiatives, payments, assumptions, settings, flag_thresholds, sponsor_campaigns_original cascade;
+drop table if exists edit_log, import_log, costs, budgets, tasks, considered_bets, initiatives, payments, assumptions, settings, flag_thresholds, sponsor_campaigns_original cascade;
 drop table if exists sponsor_activations, opportunity_history, partner_opportunities, brand_qualification,
   sponsor_interactions, sponsor_campaigns, sponsor_contacts, brands, targets, event, field_guide, read_me cascade;
 drop sequence if exists app_history_seq;
@@ -115,7 +115,11 @@ create table flag_thresholds (
 create table initiatives (
   id text primary key, bet_no int not null, name text not null, description text,
   score_lakh numeric not null, confidence text, hours_budget numeric not null,
-  owner_id text, owner_name text, flag_key text, kpi text, need text
+  owner_id text, owner_name text, flag_key text, kpi text, need text,
+  flag_key2 text, kpi2 text, need2 text, stop_rule text
+);
+create table considered_bets (
+  id text primary key, name text not null, score numeric, evidence text, reason text, sort_order int
 );
 
 create table tasks (
@@ -157,6 +161,7 @@ create table assumptions (
 create table budgets (
   scope text not null check (scope in ('campaign','initiative')), scope_id text not null,
   budget_inr numeric not null, simulated boolean not null default true, note text,
+  source text not null default 'simulated' check (source in ('simulated','assumption','app')),
   primary key (scope, scope_id)
 );
 create table costs (
