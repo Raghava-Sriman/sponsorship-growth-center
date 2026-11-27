@@ -8,24 +8,29 @@ The data is **CampusFest 2025 (history)**: synthetic records from 15 Jan to 20 A
 - **Default as-of date: 15 Mar 2025**, the day the revised target (55 qualified / 28 partnerships) started. That day shows 17 of 28 confirmed, 55 of 55 qualified, 30 open opportunities and 28 days to the event.
 - **Review mode after 13 Apr 2025:** results only (final 24 of 28; ₹14.4L of open pipeline never closed), and no recommendations.
 - **The 2026 plan** appears only on the **Plan 2026** page.
+- **Audience** figures come from the attendee dataset (`data/Attendee_Dataset.xlsx`).
 
-| Page | What it shows |
-|---|---|
-| Overview | Targets vs actuals; pace vs the 2025 curve; forecast to event day; funnel; cash due vs received (simulated); slide-3 flags; trend charts; warm vs cold |
-| Campaigns | One row per campaign: stage counts, conversions, reply rate by touch, follow-ups, value, flag; finding "15 of 33 cold opportunities were opened for brands never qualified"; lost-deal pricing; activations (association only) |
-| Pipeline | Opportunities with stage, value, owner, days since change; **change stage** (inserts a history row dated to the selected as-of date); idle qualified brands; stale deals; workload; projection |
-| Tasks | Create, edit, complete; filter by owner, status, due date, initiative; overdue highlighted against the as-of date |
-| Initiatives | The five 2026 bets: score, hours budget, owner, KPI current vs need, flag, linked tasks; every flag threshold editable |
-| Plan 2026 | `sponsor_model_v3.py` computed live in SQL from editable assumptions; stacked contributions; a close-rate what-if |
-| Monday brief | Pace vs target, red/amber flags, overdue tasks by owner, three actions with owners (one click to draft a task, then confirm) |
-| What changed | Any two dates: deals that moved stage with ₹, new qualified brands, withdrawals, campaign deltas |
-| Replay / backtest | Weekly slider from 20 Jan to 12 Apr 2025: pace, every flag, the top action, what happened next; first week each rule would have fired; team-hours saved |
-| Owners & campaigns | Workload per owner (brands, open opps, open and overdue tasks); create and edit campaigns, reassign owners, set dates |
-| Payments | Simulated invoices and receipts (editable), payment terms setting |
-| Budgets | Simulated, editable costs per campaign and initiative; cost per ₹ raised; remaining budget |
-| Data checks | Every data trap, how it is handled, and a live pass/fail; download the original dataset; upload a changed `.xlsx` to re-seed |
-| Edit log | Every write: who, what, old value, new value, as-of date, time; **Reset demo data** button behind a confirm dialog |
-| Chat (every page) | Gemini analyst over the SQL functions; drafts tasks that only Confirm writes; evidence tags on every number |
+Navigation follows the season in three groups, with a **weekly loop** across the top (Measure → Diagnose → Decide → Execute → Verify, plus **Next week**, which moves the date forward 7 days). Next to it are a **Demo: switch role** menu and a **Guided demo** toggle.
+
+| Group | Page | What it shows |
+|---|---|---|
+| Pre-launch | Plan 2026 | `sponsor_model_v4.py` computed live in SQL: stacked bets, each bet alone (value, hours, score, [A] budget), team hours vs capacity with a weeks input, the warm-brand ceiling, a close-rate stress test, editable assumptions |
+| | 2025 Review & Replay | Weekly slider from 20 Jan to 12 Apr 2025: pace, every flag, the top action, what happened next; first week each rule would have fired; team-hours saved |
+| | Data checks | Every data trap, how it is handled, and a live pass/fail; download the original dataset; upload a changed `.xlsx` to re-seed |
+| During | Command center (home) | North star (cash received before the fest [S]), 4 KPI cards (cash received, forecast, open pipeline, days left), team table or "my work" by role, targets, audience, pace, forecast, funnel, cash due vs received, slide-3 flags, trends, warm vs cold |
+| | Monday brief | Pace vs target, red/amber flags, overdue tasks by owner, three actions with owners (one click to draft a task, then confirm) |
+| | Pipeline | Opportunities with stage, value, owner, days since change; **change stage** (inserts a history row dated to the as-of date); idle qualified brands; stale deals; projection |
+| | Deadlines | One bar per open deal from creation to the event with T-40 / T-30 / T-7 markers; red when still before proposal at T-40, not confirmed at T-30, or cash unpaid at T-7; alerts with **Create task** (confirm first) |
+| | Tasks | Create, edit, complete; filter by owner, status, due date, initiative; overdue highlighted against the as-of date |
+| | Initiatives | The five bets (bet 5 = inbound sponsor page): score, hours, owner, KPI vs need (bet 3 has two), stop rule, flag, linked tasks; the whole-target action; "Considered, not chosen"; every threshold editable |
+| | Campaigns | One row per campaign: stage counts, conversions, reply rate by touch, follow-ups, value, flag; activations (association only) |
+| | Team | Team table (brands, open deals, tasks, overdue, deals at risk of T-30), workload, campaign management |
+| | Payments · Budgets · What changed | Simulated invoices and terms; budgets ([A] for bets, simulated for campaigns) and simulated costs; any two dates compared |
+| Post-launch | Results | Review mode: 24 of 28, ₹14.4L never closed, cash before the fest [S], audience, per campaign |
+| | Renewal list | The 24 sponsors of 2025 with an editable 2026 status, and a **Draft outreach** button (copilot) |
+| | Deliverables proof log | What each sponsor was promised and whether proof was logged (simulated) |
+| | Edit log | Every write: who, what, old value, new value, as-of date, time; **Reset demo data** behind a confirm dialog |
+| Every page | Chat | Gemini analyst over the SQL functions; drafts tasks that only Confirm writes; drafts outreach; evidence tags on every number; unread badge when a reply arrives while closed |
 
 ---
 
@@ -38,7 +43,7 @@ npm install
 ```
 
 ### Option A: run locally with no database
-The same SQL runs in an in-memory Postgres (PGlite), seeded from `data/Sponsor_Dataset.xlsx`. Edits last until the server restarts.
+The same SQL runs in an in-memory Postgres (PGlite), seeded from `data/Sponsor_Dataset.xlsx` and `data/Attendee_Dataset.xlsx`. Edits last until the server restarts.
 ```bash
 npm run build
 # PowerShell:  $env:DATA_BACKEND="pglite"; npm start
@@ -55,7 +60,7 @@ The chat panel needs `GEMINI_API_KEY` in `.env.local`.
    GEMINI_API_KEY=...                                    # Google AI Studio
    ```
 2. `npm run setup-sql`, then paste `sql/supabase_setup.sql` into **Supabase → SQL Editor** and run it. It creates the tables, every function, triggers, RLS policies and grants, and is safe to re-run.
-3. `npm run seed:rest` loads the xlsx over the API and seeds the app tables. It prints 180 / 74 / 60 / 58 / 24 / ₹22,40,000 as a check. (With a `SUPABASE_DB_URL`, `npm run seed` does steps 2 and 3 in one go.)
+3. `npm run seed:rest` loads both workbooks over the API and seeds the app tables. It prints 180 / 74 / 60 / 58 / 24 / ₹22,40,000 as a check. (With a `SUPABASE_DB_URL`, `npm run seed` does steps 2 and 3 in one go.)
 4. `npm run dev`, or `npm run build && npm start`.
 
 ### Deploy
@@ -90,6 +95,8 @@ npm run check:bundle     # after a build: proves no server secret is in any clie
 | Edits never overwrite history | Stage and qualification changes insert a new row (`OHX…` / `BQX…`) dated to the selected as-of date; back-dating before the latest version is rejected | Tested: 20 Apr moves, 11 Apr unchanged |
 | Owners come from the data | `list_owners()` (T01 Riya Kapoor, T02 Kabir Shah, T03 Meera Iyer, T05 Nisha Rao) | Kabir Shah owns 126 of 180 brands |
 | Warm + cold > total | 44 warm + 141 cold = 185 vs 180 prospects: 5 brands came through both | Footnote on Overview and Campaigns |
+| Attendee check-ins repeat | Deduplicated on `event_id` (3,390 → 3,370 rows) | Tested |
+| Attendee populations | Visitors = external people only, `result = admitted` AND `verification = verified`; visitor-days = distinct person per IST day | 2,050 visitors; 2,775 visitor-days (1,430 on 12 Apr, 1,345 on 13 Apr); 2,800 registered; target 2,200 |
 
 Uploading a changed workbook (Data checks page) re-seeds with the same rules. The app re-runs the checks and lists every metric that changed, and restores the original if the load fails.
 
@@ -113,6 +120,10 @@ Every metric is a SQL function taking `as_of` (end of that day, IST) in `sql/02_
 | What changed | `explain_change(a, b)` | Summary deltas, stage moves with ₹, new qualified, withdrawals, campaign deltas |
 | Backtest | `get_backtest` | First weekly snapshot where each rule was amber or red; hours saved by the cold stop rule = 1 h per cold brand touched afterwards + 7.5 h per cold opportunity opened afterwards and lost (GHC effort model) |
 | Budgets | `get_budget_summary` | Costs by category, total, remaining, cost per ₹ raised (cost ÷ confirmed value) |
+| Audience | `get_audience` | Unique external visitors (admitted and verified), visitor-days by day, external registrations, visitor target in force |
+| Deadlines | `get_deadlines`, `get_team` | Per deal: red at T-40 (still prospecting/contacted), T-30 (not confirmed), T-7 (cash unpaid, simulated); team table per owner |
+| Inbound page KPI | `get_inbound_page` | New brands whose first touch is `web_inbound`, average of the last 2 weeks |
+| Outreach context | `get_outreach_context` | Segment, contact, last interaction, 2025 deal, renewal status, suggested tier [A] |
 
 ## Decision flags (slide 3; every threshold is an editable row in `flag_thresholds`)
 
@@ -124,41 +135,60 @@ Every metric is a SQL function taking `as_of` (end of that day, IST) in `sql/02_
 | 3 7-day rule (a) | Qualified brands with an opportunity within 7 days (need 90%) | 90%+ = scale; 70–90% = change; under 70% two weeks running = escalate | 36 of 48 (75%): change. Full 2025: 42 of 60, all within 4.9 days, 18 never |
 | 3 7-day rule (b) | Median days from qualified to `proposal_sent` | target ≤ 7 | 10 days: change |
 | 4 Tier ladder | Share choosing Gold (need 25%) | – | not measurable in 2025 data |
-| 5 F&B package | Engaged F&B brands that qualify (need 4 of 16) | under 2 by week 4 = stop | 2025 replay: 8 of 26 engaged so far qualified |
+| 5 Inbound sponsor page | New inbound brands per week (need 1) | 1+ a week = scale; under 3 in total by week 6 = stop | 3 and 1 (2 a week), 15 so far: scale |
 
-## The 2026 model (exact port of `sponsor_model_v3.py`)
-`plan_2026(p_overrides)` reads the `assumptions` table, so editing an assumption recalculates the Plan page. The `p_overrides` argument runs what-ifs without saving them, both from the Plan page box and from the chatbot's `run_plan_scenario`.
+When the whole target is under 80% of pace, the action is to move the inbound-page people to warm intros. Deadlines (T-40, T-30, T-7) are thresholds too.
+
+## The 2026 model (exact port of `sponsor_model_v4.py`)
+`plan_run()` is the v4 `run()` in SQL. `plan_2026` (stacked), `plan_bets` (each bet alone) and `plan_capacity` (hours and ceiling) all call it and read the `assumptions` table, so editing an assumption recalculates the Plan page. `p_overrides` runs what-ifs without saving, both from the Plan page and from the chatbot's `run_plan_scenario`.
 
 ```
-F&B qualified = 16 engaged F&B brands × 0.25                     (F&B package on)
-opportunities = 25 + (warm − 44) × 36/44 × q2o + F&B × q2o       (2025 rate 25/36)
-              = (warm × 36/44 + F&B) × 0.90                      (7-day rule)
-deals         = min(opps, 25) × warm close + (opps − 25) × min(0.50, warm close) × (1 − 1/25)
-signed cash   = deals × 20/24 × (₹1,00,000 + 0.25 × ₹50,000 with the tier ladder)
+extra qualified = (warm − 44) × 36/44 + inbound × 13/17
+opportunities   = 25 + extra × 25/36                 (2025 rate)
+                = (36 + extra) × 0.90                 (7-day rule)
+deals           = min(opps, 25) × warm close + (opps − 25) × min(0.50, warm close) × (1 − 1/25)
+signed cash     = deals × 20/24 × (₹1,00,000 + 0.25 × ₹50,000 with the tier ladder)
 cash before fest = signed cash × 0.70 (base) or 0.85 (upfront terms)
+hours for new opportunities = won × 15.5 h + lost × 7.5 h, won = new × 0.50 × (1 − 1/25)
 ```
 
 | Result | 2025 | Base | Stretch |
 |---|---|---|---|
-| Signed cash | ₹20.0L | ₹23.0L | ₹32.4L |
-| Cash before the fest | **₹14.0L** | **₹16.1L** | **₹27.6L** |
+| Signed cash | ₹20.0L | ₹23.0L | ₹33.3L |
+| Cash before the fest | **₹14.0L** | **₹16.1L** | **₹28.3L** |
 
-Stacked contributions: 7-day rule +2.1, warm-intro engine +3.1, F&B package +1.0, tier ladder +2.5, upfront terms +4.9. With a warm close rate of 0.60: base ₹10.8L, stretch ₹20.4L. The tests check every one of these lines against the Python script's output.
+- **Stacked contributions:** 7-day rule +2.1, warm-intro engine +3.1, inbound sponsor page +1.5, tier ladder +2.6, upfront terms +5.0.
+- **Close-rate stress (all warm opportunities):** at 60%, base ₹10.8L and stretch ₹21.1L; at 40%, ₹7.5L and ₹15.3L.
+- **Hours:** the plan needs 818 h (423.5 h base pipeline + 394.6 h for the bets). Capacity = weeks × 10 people × 10 h: 12 weeks = 1,200 h; 8 weeks = 800 h, which is **over capacity**.
+- **Ceiling:** spending the spare 382 h at 12 weeks on more warm brands (11.5 h each) reaches 92 warm brands = **₹37.7L**.
+
+| Bet (alone) | Adds | Hours | Confidence | Score | Budget [A] |
+|---|---|---|---|---|---|
+| 1 Warm-intro engine | +₹3.1L | 170 | 1.0 | 3.09 | ₹10,000 |
+| 2 Upfront terms | +₹3.4L | 30 | 0.7 | 2.41 | ₹0 |
+| 3 7-day rule (vs 2025) | +₹2.1L | 84 | 1.0 | 2.07 | ₹0 |
+| 4 Tier ladder | +₹2.0L | 25 | 0.4 | 0.80 | ₹80,000 |
+| 5 Inbound sponsor page | +₹1.5L | 85 | 0.5 | 0.77 | ₹5,000 |
+| Considered, not chosen: F&B package | +₹1.0L | 65 | 0.4 | 0.40 | ₹20,000 |
+
+Bet budgets total ₹95,000, labelled [A]. Also considered and not chosen: a **CSR track** (no evidence in the data to size it) and **cold outreach** (0 deals from 148 cold brands in 2025). The tests check every line above against the Python script's output.
 
 | Assumption | Value | Source |
 |---|---|---|
 | Warm brands worked: base / stretch | 44 / 59 | dataset / assumption |
 | Warm brand → qualified | 36/44 | dataset |
+| Inbound brands (sponsor page); inbound → qualified | 8; 13/17 (Partner Interest Form) | assumption; dataset |
 | Qualified → opportunity: 2025 / 7-day rule | 25/36 / 0.90 | dataset / assumption |
-| Warm close rate (close-rate input) | 24/25 | dataset |
+| Warm close rate (stress input) | 24/25 | dataset |
 | Close rate, new brands | 0.50 (capped at the warm rate) | assumption |
 | Withdrawal (new deals only) | 1/25 | dataset |
 | Cash share; average cash deal | 20/24; ₹1,00,000 | dataset |
-| Engaged F&B brands; share that qualify | 16; 0.25 | dataset; assumption |
 | Tier ladder: Gold share × uplift | 0.25 × ₹50,000 | assumption (activated deals were larger: association only) |
 | Collected before the fest: base / stretch | 0.70 / 0.85 | GHC experience / assumption |
+| Hours per signed deal / lost opportunity | 15.5 h / 7.5 h | GHC experience (1 h meeting length is an assumption) |
+| Team: people × hours per week × weeks | 10 × 10 h × 12 | assumption |
 
-Initiative scores (standalone ₹ lakh × confidence) are 3.1, 2.4, 2.1, 0.8 and 0.4, with hour budgets of 170, 30, 84, 25 and 65 h. Both are editable on the Initiatives page.
+Initiative scores (3.1, 2.4, 2.1, 0.8, 0.8) and hours (170, 30, 84, 25, 85) are computed from `plan_bets()` at seed time and stay editable on the Initiatives page.
 
 ## Simulated payments rule
 The dataset has no payments. `seed_payments()` creates one invoice per confirmed cash opportunity:
@@ -172,7 +202,9 @@ Cash counts as "before the event" only if received by 12 Apr 2025, 10:00 IST. Th
 ## Chatbot design
 - **Model:** Gemini through Google AI Studio with function calling (`lib/server/chat.ts`, `POST /api/chat`). The model is picked from the **live model list**: newest stable Flash, then `gemini-flash-latest`, older Flash versions, then Flash-Lite. Models whose daily quota is spent are skipped. A quota or model failure returns a plain message, never a blank reply. Each reply names the model that answered it.
 - **No arithmetic, no raw tables:** tools run the SQL functions. Composite tools (`diagnose_partnership_gap`, `get_monday_brief`, `explain_change`) cut the number of calls. Identical SQL calls within a question run once, and calls in a round run in parallel. The first round must call a tool, so answers never come from memory.
-- **Tools:** `diagnose_partnership_gap`, `get_targets`, `get_funnel`, `compare_campaigns`, `get_reply_rates_by_touch`, `list_idle_qualified`, `list_stale_opportunities`, `list_opportunities`, `get_deal_stats`, `get_cash_position`, `get_forecast`, `explain_change`, `run_plan_scenario`, `get_monday_brief`, `get_initiatives`, `get_budgets`, `list_tasks`, `get_assumptions`, `list_activations`, `describe_schema`, `propose_tasks`.
+- **Tools:** `diagnose_partnership_gap`, `get_targets`, `get_funnel`, `compare_campaigns`, `get_reply_rates_by_touch`, `list_idle_qualified`, `list_stale_opportunities`, `list_opportunities`, `get_deal_stats`, `get_cash_position`, `get_forecast`, `explain_change`, `run_plan_scenario` (v4, with hours vs capacity), `get_monday_brief`, `get_initiatives` (with considered-not-chosen), `get_budgets`, `get_owner_workload`, `get_audience`, `get_deadlines`, `draft_outreach`, `list_tasks`, `get_assumptions`, `list_activations`, `describe_schema`, `propose_tasks`.
+- **Copilot:** `draft_outreach(brand)` returns the brand's segment, contact, last interaction, 2025 deal, renewal status and a suggested tier with price [A]. The model writes a short email and a proposal outline from that, tags guesses [A], and says nothing was sent (the app has no way to send email). The **Draft outreach** button on the Renewal list asks for it.
+- **Unread badge:** if a reply arrives while the panel is closed, the chat button shows a count.
 - **Rules:**
   - Every number is tagged **[D]** data, **[A]** assumption or **[S]** simulated.
   - Every answer ends with "More certain with: …".
@@ -188,6 +220,7 @@ Cash counts as "before the event" only if received by 12 Apr 2025, 10:00 IST. Th
 - The browser never talks to Supabase directly. Server routes use the secret key; `npm run check:bundle` scans every client bundle file for the secret names and values (PASS).
 - RLS is on for every table. The anon and publishable keys can only **read** (a select policy), and writes and function calls by anon are refused (tested live).
 - The app has no login: anyone with the URL can edit app data. Every write is in the Edit log, and **Reset demo data** restores the seeded state.
+- **Demo: switch role** is a cookie, not access control. It changes what the pages show (head: team table; owner: own deals, tasks and deadlines), not what anyone can do.
 
 ## Tests and results
 
@@ -227,18 +260,22 @@ Chatbot test bank cases:
 - **Demo workflow (`npm run demo`):** all steps pass on the live site.
 
 ## Demo script (15 Mar 2025, the default date)
-1. Open the app (15 Mar 2025). Point at: 17 of 28, pace 89% (ok), the forecast, and the slide-3 flags. 7-day rule = change.
-2. Chat: **"Why are we behind on partnerships?"** → 17 vs 28; cold campaigns 0 confirmed; 11 idle warm qualified brands. Every number is tagged [D].
-3. Chat: **"What should we do this week?"** → opportunities and proposals for the idle warm brands, with owners.
-4. Chat: **"Create tasks for them"** → a draft with one task per brand → click **Confirm** → open **Tasks**.
-5. **Pipeline** → *Cedar Learning festival partnership* (O032) → stage **partner confirmed** → **Save** → **Overview** shows 18 / 28. **Edit log** shows old and new stage.
-6. Chat: **"How much of that is cash in hand?"** → ₹3,15,000 received by 15 Mar, flagged simulated [S].
-7. Chat: **"What if the warm close rate is 60%?"** → base ₹10.8L, stretch ₹20.4L [A].
-8. Chat: **"Which sponsor has the biggest marketing budget?"** → the data can't answer; says what data would.
-9. Optional: Monday brief → **Replay** (slide to 10 Feb: the cold stop rule fires) → **What changed** 19 → 20 Mar (Cobalt) → **Data checks** (10 of 10 pass) → change the date to 20 Apr (review mode).
-10. **Edit log → Reset demo data** to start clean.
+Turn on **Guided demo** (top right) to be walked through these steps; each step opens its page and can send its question to the analyst.
+1. **Command center** at 15 Mar: the north star (₹3.15L [S] received before the fest so far), forecast, open pipeline, 28 days left; the team table; 17 of 28; pace 89% (ok); slide-3 flags (7-day rule = change).
+2. Chat: **"Why are we behind on partnerships?"** → 17 vs 28; cold campaigns 0 confirmed; 11 idle warm qualified brands; every number tagged [D].
+3. **Initiatives** (Decide). Chat: **"What should we do this week?"** → opportunities and proposals for the idle warm brands, with owners.
+4. Chat: **"Create tasks for them"** → a draft with one task per brand → **Confirm** → open **Tasks** (Execute).
+5. **Deadlines:** all 30 open deals are red (past T-30, the MoU lock on 13 Mar), and 16 also missed T-40. **Create task** on one alert (confirm first).
+6. **Pipeline** → *Cedar Learning festival partnership* (O032) → **partner confirmed** → **Save** → home shows 18 / 28; **Edit log** shows old and new stage.
+7. Chat: **"How much of that is cash in hand?"** → ₹3,15,000 received by 15 Mar, flagged simulated [S].
+8. **Plan 2026:** base ₹16.1L, stretch ₹28.3L; 818 h vs 1,200 h; click **8 weeks** → over capacity. Chat: **"What if the warm close rate is 60%?"** → base ₹10.8L, stretch ₹21.1L [A].
+9. Chat: **"Which sponsor has the biggest marketing budget?"** → the data can't answer; says what data would.
+10. **Renewal list** → **Draft outreach** for a sponsor → an email and outline with [A] guesses; nothing sent.
+11. **Demo: switch role** → *Owner: Riya Kapoor* → home, Deadlines and Tasks show only Riya's work; switch back to *Sponsorship head*.
+12. **Next week →** (Verify: What changed) → **Post-launch → Results** at 20 Apr: 24 of 28, ₹14.4L never closed, 2,050 visitors vs 2,200.
+13. **Edit log → Reset demo data** to start clean.
 
-`npm run demo -- https://sponsorship-growth-center.vercel.app --reset` runs steps 2–6 and 8 and checks each one.
+`npm run demo -- https://sponsorship-growth-center.vercel.app --reset` runs the chat steps (2–4, 7, 9, 10), the stage change (6) and the page checks for Deadlines, Plan and the audience card, checking each one.
 
 ## Tools used
 - **Claude Code**: planning, code, SQL, tests and deployment.
@@ -256,5 +293,13 @@ Chatbot test bank cases:
 - **Back-dating is blocked:** history edits are append-only.
 - **Gemini free tier:** 20 requests per model per day. When quotas run out, the analyst falls back to Flash-Lite or reports the quota; a billed key removes the limit.
 - **Upload and reset are destructive by design:** both sit behind confirm dialogs. Upload restores the original dataset if a load fails.
+- **Deliverables and renewal statuses** start as seeded values (deliverables simulated; renewals "not contacted").
+- **Roles are a demo view**, not access control.
+
+## Future scope
+- **Contact enrichment:** pull job titles, LinkedIn and company size for each sponsor contact, so outreach goes to the partnerships or marketing lead (the lead on all 58 opportunities in 2025).
+- **Email sending:** send the copilot's drafts from the app (with approval), log sends and replies back into `sponsor_interactions`, and measure reply rates live.
+- **Real auth and roles:** sign-in, a head role and owner roles enforced by RLS policies, so owners can edit only their own deals and tasks, and the edit log records real users.
+- Real payments (bank or invoicing integration) to replace the simulated rule, and recorded tier choices so bet 4 can be measured.
 
 More judgment calls are in [DECISIONS.md](DECISIONS.md).

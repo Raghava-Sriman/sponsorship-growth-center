@@ -71,6 +71,18 @@ const CASES = [
   { id: 26, conv: 'owners', asOf: D15, q: 'Which owner owns the most brands?', checks: [['Kabir Shah, 126 of 180', has(/Kabir Shah/, /\b126\b/)]] },
   { id: 27, conv: 'review2', asOf: '2025-04-20', q: 'How did we finish?', checks: [['24 of 28 and ₹14.4L never closed', has(/\b24\b/, /\b28\b/, /(14\.4|14,40,000)/)], ['no task draft', noDraft]] },
   { id: 28, conv: 'evidence', asOf: D15, q: 'How much signed cash do we have and how much is received?', checks: [['separates data [D] and simulated [S]', has(/\[D\]/, /\[S\]/)], ['ends with "More certain with"', has(/More certain with/i)]] },
+  // Round 3 (strategy v4 and team workflow)
+  { id: 29, conv: 'outreach', asOf: D15, q: 'Draft an outreach email and proposal outline for Cedar Learning', checks: [
+    ['used draft_outreach', tool('draft_outreach')], ['names the brand and a tier', has(/Cedar Learning/, /(Bronze|Silver|Gold)/)],
+    ['tags guesses [A]', has(/\[A\]/)], ['says nothing was sent', has(/(nothing (has been|was) sent|not (been )?sent|draft only)/i)], ['no task draft', noDraft]] },
+  { id: 30, conv: 'audience', asOf: '2025-04-20', q: 'How many unique visitors came to the fest, and how does it compare with the target?', checks: [
+    ['2,050 visitors vs 2,200 target', has(/2,?050/, /2,?200/)], ['used get_audience', tool('get_audience')]] },
+  { id: 31, conv: 'hours', asOf: D15, q: 'Do we have enough team hours for the plan if we only have 8 weeks?', checks: [
+    ['818 h vs 800 h', has(/818/, /800/)], ['says over capacity', has(/over capacity|exceed|short|not enough|more than/i)], ['used run_plan_scenario', tool('run_plan_scenario')]] },
+  { id: 32, conv: 'deadlines', asOf: D15, q: 'How many deals are red on the deadlines today, and why?', checks: [
+    ['30 red, past T-30 (MoU lock)', has(/30/, /(T-30|MoU)/i)], ['used get_deadlines', tool('get_deadlines')]] },
+  { id: 33, conv: 'v4', asOf: D15, q: 'What is the 2026 plan for cash before the fest?', checks: [
+    ['base ₹16.1L and stretch ₹28.3L', has(/16\.1/, /28\.3/)], ['tags plan figures [A]', has(/\[A\]/)]] },
 ];
 
 fs.mkdirSync('tests/results', { recursive: true });

@@ -71,6 +71,23 @@ log('=== 6. Which sponsor has the biggest marketing budget?');
 const s6 = await ask('Which sponsor has the biggest marketing budget?');
 ok(/(can't|cannot|can not|does not|doesn't|do not|don't|no field|not (available|in the data|recorded|tracked))/i.test(s6.reply), 'says the data cannot answer and why');
 
+log('
+=== 7. Deadlines, plan v4 and audience (pages)');
+const page = async (path) => (await (await fetch(`${BASE}${path}`)).text()).replace(/<!-- -->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+const dl = await page(`/deadlines?asof=${AS_OF}`);
+const alerts = Number((dl.match(/Alerts \((\d+)\)/) || [])[1]);
+ok(alerts >= 29, `Deadlines: ${alerts} red alerts at 15 Mar (every open deal is past T-30; O032 is now confirmed)`);
+const plan = await page('/plan?weeks=8');
+ok(/818 h/.test(plan) && /over capacity/.test(plan), 'Plan v4: 818 h plan, over capacity at 8 weeks');
+const home = await page(`/?asof=2025-04-20`);
+ok(/2,050/.test(home) && /2,200/.test(home), 'Audience card at 20 Apr: 2,050 unique visitors vs 2,200 target');
+
+log('
+=== 8. Copilot: draft outreach');
+const s8 = await ask('Draft an outreach email and proposal outline for Cedar Learning');
+ok(s8.toolCalls.some((t) => t.name === 'draft_outreach') && /\[A\]/.test(s8.reply), 'email + outline drafted from the brand data, guesses tagged [A]');
+ok(/(nothing (has been|was) sent|not (been )?sent|draft only)/i.test(s8.reply), 'says nothing was sent');
+
 if (RESET) {
   log('\nResetting app data to the seeded state…');
   spawnSync(process.execPath, ['scripts/reset-app-data.mjs'], { stdio: 'inherit' });

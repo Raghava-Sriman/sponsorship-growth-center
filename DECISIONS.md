@@ -118,3 +118,33 @@ Judgment calls made while building, with the reason for each. Corrections from t
    - Cold outreach: 0 deals from 148 cold brands in 2025.
 63. **Bet 3 has two KPIs** (`flag_key2`): an opportunity within 7 days (70% → 90%) and the median days to proposal (10 → 7). Each has its own flag.
 64. **Whole-target change action:** when pace is under 80%, the action is "move inbound-page people to warm intros, send proposals faster". Bet 1 has the highest score per hour, and bet 5 the lowest of the chosen bets.
+65. **Audience card:** only four attendee sheets are loaded (Targets, People, Registrations, Check-ins), into `att_*` tables with their original column names.
+   - The other sheets (interest and engagement, daily marketing, registration history) are not needed for the card.
+   - The 20 repeated check-in `event_id`s are exact copies, so the strict rule still applies: a repeated ID with a different payload would be an error.
+   - "Registered" counts external registrations created by the date, including ones later cancelled. That reproduces the 2,800.
+   - Visitor targets come from the attendee Targets sheet: 1,800 before 15 Mar and 2,200 from 15 Mar.
+   - The attendee data loads with the seed (PGlite and REST) and is not touched by a sponsor-dataset upload or a demo reset.
+66. **Deadlines:**
+   - Milestones are thresholds (T-40, T-30, T-7) counted back from the event start date.
+   - The page shows open deals, plus confirmed cash deals whose simulated invoice is not yet received; otherwise the T-7 rule could never show a red bar. That makes 40 bars at 15 Mar (30 open + 10 awaiting payment).
+   - At 15 Mar T-30 has passed, so all 30 open deals are red. This is what the rule says, not a bug.
+   - "At risk of missing T-30": before T-30, a deal is at risk if it is still before proposal or has had no stage change for 14 days. From T-30 on, every open deal counts as having missed it.
+   - "Create task" reuses the confirm-first draft button.
+67. **Demo roles** are a cookie (`sgc_role`) with no auth, labelled "Demo: switch role".
+   - The head sees the team table on the home and Team pages.
+   - An owner sees only their own deals (home, Pipeline, Deadlines) and tasks (Tasks).
+   - The owner filter is applied on the server, but it is a demo view, not access control. The README says so.
+68. **Navigation:** the three groups follow the brief.
+   - Payments, Budgets and What changed are not in the brief's lists. They sit under "During" so no page becomes unreachable.
+   - "Results" opens at 20 Apr when the current date is before the event ends.
+   - The Owners page is now "Team": the team table plus campaign management.
+69. **Weekly loop:** Measure = Command center, Diagnose = Campaigns, Decide = Initiatives, Execute = Tasks, Verify = What changed. The current step is highlighted from the page you are on (Pipeline and Deadlines count as Diagnose). "Next week" adds 7 days (capped at 20 Apr) and returns to Measure.
+70. **Guided demo:** 12 steps at 15 Mar, ending with Results at 20 Apr. A step can open its page and send its question to the analyst through a browser event. Nothing is written until the user clicks Confirm or Save. Progress is kept in localStorage.
+71. **Simulated badge:** a compact "Simulated" badge sits next to every simulated number: payments (home, Payments, Results), cost lines and totals (Budgets), and deliverables. An edited payment, cost or deliverable keeps or loses the badge depending on whether it is still a seeded value.
+72. **Renewal list** = brands whose opportunity stands confirmed at the end of the data (24). The 2026 status starts as "not contacted" and is app data, logged on edit.
+73. **Deliverables proof log** is simulated: a logo and two posts for every 2025 sponsor, plus a stall for cash sponsors (68 items). Every 7th item is pending and every 5th delivered without proof, so the log has gaps to chase. An edited row stops being simulated.
+74. **draft_outreach:**
+   - The SQL returns context only (segment, contact, last interaction, 2025 deal, renewal status). The model writes the email and outline. Nothing can be sent: there is no email integration.
+   - Tier rule [A]: Gold for an activation or a value ≥ ₹1,50,000, Silver ≥ ₹1,00,000, otherwise Bronze. Prices ₹50,000 / ₹1,00,000 / ₹1,50,000. Without a 2025 deal, the basis is the industry's median confirmed deal.
+   - It is allowed in review mode, because renewal outreach for 2026 is a post-launch task.
+75. **Unread badge:** a reply that arrives while the chat panel is closed raises a count on the chat button. Opening the panel clears it.
