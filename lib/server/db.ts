@@ -179,6 +179,17 @@ export async function rpc<T = Row>(fn: RpcName, args: Record<string, unknown> = 
   finally { rpcTimings.push({ fn, ms: Date.now() - t0, cached: hit }); if (rpcTimings.length > 500) rpcTimings.splice(0, 250); }
 }
 
+// At most MAX_DB_CALLS database calls in flight per server instance. A cold page used to fire 25 queries at once; on the free database that
+// starved the CPU and some of them took 10 to 15 s (see postgres logs, 28 Nov). A short queue is much faster than a pile-up.
+const MAX_DB_CALLS = 5;
+let dbInFlight = 0;
+const dbWaiters: (() => void)[] = [];
+async function limited<T>(f: () => PromiseLike<T>): Promise<T> {
+  if (dbInFlight >= MAX_DB_CALLS) await new Promise<void>((r) => dbWaiters.push(r));
+  dbInFlight++;
+  try { return await f(); } finally { dbInFlight--; dbWaiters.shift()?.(); }
+}
+
 // Display names (lib/names.ts) are applied to every result here, once, so the cache holds display names and source rows stay untouched.
 async function rawRpc<T = Row>(fn: RpcName, args: Record<string, unknown> = {}, ctx?: WriteContext): Promise<T[]> {
   return displayDeep(await rawRpcSource<T>(fn, args, ctx));
@@ -199,11 +210,11 @@ async function rawRpcSource<T = Row>(fn: RpcName, args: Record<string, unknown> 
     return rows as T[]; // type parsers in scripts/lib/db.mjs already match PostgREST's shapes
   }
   const client = ctx ? supabaseWith(headersFor(ctx)) : supabase();
-  let { data, error } = await client.rpc(fn, clean);
+  let { data, error } = await limited(() => client.rpc(fn, clean));
   // A read that hits the database's statement timeout under a burst of cold queries (e.g. right after a reset) is retried once.
   if (error && !ctx && /statement timeout|canceling statement/i.test(error.message)) {
     await new Promise((r) => setTimeout(r, 400));
-    ({ data, error } = await client.rpc(fn, clean));
+    ({ data, error } = await limited(() => client.rpc(fn, clean)));
   }
   if (error) throw new Error(`${fn}: ${error.message}`);
   if (data === null || data === undefined) return [];
