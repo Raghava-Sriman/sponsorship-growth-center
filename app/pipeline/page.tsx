@@ -40,7 +40,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
   const rows = opps
     .filter((o) => show === 'all' || o.is_open)
     .sort((a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage) || b.days_since_change - a.days_since_change);
-  // 7-day rule (bet 2): each idle brand goes to the owner with the fewest open opportunities (get_rebalance_plan); escalate after 7 days.
+  // 7-day rule (bet 2): each idle brand goes to the account owner with the lowest load (open opportunities + open tasks) (get_rebalance_plan); escalate after 7 days.
   const idleTasks = idle.map((b) => {
     const p = suggest.get(b.brand_id);
     return {
@@ -125,14 +125,14 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
 
       <div id="idle" />
       <Card title={`Idle qualified brands (${idle.length})`}
-        subtitle="Latest qualification is 'qualified' but the brand has no opportunity. 7-day rule: each is auto-assigned to the owner with the fewest open opportunities (counting this batch); 7+ days waiting = escalate to the head."
+        subtitle="Latest qualification is 'qualified' but the brand has no opportunity. 7-day rule: each is auto-assigned to the account owner with the lowest load (open opportunities + open tasks) (counting this batch); 7+ days waiting = escalate to the head."
         right={review ? undefined : <div className="flex flex-wrap gap-2">
           <TaskDraftButton label={`Rebalance: draft ${warmIdleTasks.length} warm tasks`} tasks={warmIdleTasks} />
           <TaskDraftButton small label={`All ${idle.length}`} tasks={idleTasks} />
         </div>}>
         <TableWrap>
           <table className="data">
-            <thead><tr><th>Brand</th><th>Source</th><th>Industry</th><th>Owner now</th><th>Assign to (fewest open opps)</th><th>Qualified on</th><th className="r">Days idle</th><th>Task</th><th>Proposal</th><th>Qualification</th></tr></thead>
+            <thead><tr><th>Brand</th><th>Source</th><th>Industry</th><th>Owner now</th><th>Assign to (lowest load)</th><th>Qualified on</th><th className="r">Days idle</th><th>Task</th><th>Proposal</th><th>Qualification</th></tr></thead>
             <tbody>
               {idle.map((b, i) => (
                 <tr key={b.brand_id}>

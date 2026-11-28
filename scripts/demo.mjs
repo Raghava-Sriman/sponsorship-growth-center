@@ -63,12 +63,14 @@ ok(/cold/i.test(s1.reply), 'cold campaigns named');
 
 log('=== 2. Diagnose: owner load');
 const s2 = await ask('Which owners should take those brands?');
-ok(/Kabir Shah/.test(s2.reply) && /(126|0 open|no open|zero open)/i.test(s2.reply + JSON.stringify(s2.toolCalls)), 'owner load: Kabir Shah owns 126 brands with 0 open deals');
+ok(/Kabir/.test(s2.reply) && /(126|0 open|no open|zero open)/i.test(s2.reply + JSON.stringify(s2.toolCalls)), 'Brands stall at the handoff: Kabir owns 126 of 180 brands and no opportunities.');
+log('  ' + 'Brands stall at the handoff: Kabir owns 126 of 180 brands and no opportunities.');
 
-log('=== 3. Decide: rebalance (7-day rule: fewest open opportunities)');
+log('=== 3. Decide: rebalance (7-day rule: lowest load, account owners only)');
 const plan = await (await req(`/api/rebalance?asof=${AS_OF}`)).json();
 const per = plan.rows.reduce((m, r) => ({ ...m, [r.suggested_owner_name]: (m[r.suggested_owner_name] ?? 0) + 1 }), {});
 ok(plan.rows.length === 11, `rebalance plan for ${plan.rows.length} idle warm brands: ${JSON.stringify(per)}`);
+ok(per['Meera Iyer'] === 6 && per['Nisha Rao'] === 3 && per['Riya Kapoor'] === 2 && !per['Kabir Shah'], 'only account owners get brands: Meera 6, Nisha 3, Riya 2, Kabir 0');
 
 log('=== 4. Execute: bot drafts 11 tasks -> user confirms -> tasks appear');
 const s4 = await ask('Create tasks for them');

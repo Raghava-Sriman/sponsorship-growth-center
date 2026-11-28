@@ -422,11 +422,14 @@ describe('group A: credibility fixes', () => {
     assert.ok(num(b.received_by_t7_inr) > 0);
     assert.match((await one(`select metric from get_decision_flags('2025-03-15') where key = 'payment_terms'`)).metric, /scheduled \(due\) by T-7/);
   });
-  test('rebalance: 11 idle warm brands at 15 Mar go to the owners with the fewest open opportunities; escalate after 7 days', async () => {
+  test('rebalance: 11 idle warm brands at 15 Mar go only to account owners (own an opportunity), lowest load first; escalate after 7 days', async () => {
     const r = await all(`select * from get_rebalance_plan('2025-03-15')`);
     assert.equal(r.length, 11);
     const counts = r.reduce((m, x) => ({ ...m, [x.suggested_owner_name]: (m[x.suggested_owner_name] ?? 0) + 1 }), {});
-    assert.deepEqual(counts, { 'Kabir Shah': 9, 'Meera Iyer': 2 });
+    assert.deepEqual(counts, { 'Meera Iyer': 6, 'Nisha Rao': 3, 'Riya Kapoor': 2 });
+    assert.ok(!r.some((x) => x.suggested_owner_id === 'T02'), 'Kabir Shah owns no opportunities, so he is not an assignee');
+    const again = await all(`select * from get_rebalance_plan('2025-03-15')`);
+    assert.deepEqual(again.map((x) => x.suggested_owner_id), r.map((x) => x.suggested_owner_id)); // deterministic
     assert.ok(r.some((x) => x.escalate));
   });
   test('open an opportunity for an idle brand: idle drops, forecast rises, reset removes it', async () => {
@@ -602,7 +605,7 @@ describe('group B: forecast, initiatives, owners, campaigns, edit log, reset', (
     assert.match(b2.kpi, /1 of 60/);
     assert.equal(b2.need2, '0');
     assert.ok(b2.current_value2 && b2.flag2);
-    assert.match(b2.mechanism, /fewest open opportunities/);
+    assert.match(b2.mechanism, /lowest load/);
     assert.match(rows.find((r) => r.id === 'B3').mechanism, /24 sponsors x 2 intro asks x 30%/);
     const t = rows.find((r) => r.id === 'TARGET');
     assert.equal(t.owner_role, 'Head');

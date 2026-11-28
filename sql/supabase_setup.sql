@@ -1532,7 +1532,7 @@ begin
   ('B2', 2, '7-day rule', 'Every qualified brand gets a proposal within 7 days of qualifying', 0, 'high (1.0)', 0, 'T05',
      (select owner_name from list_owners() where owner_id = 'T05'), 'seven_day', 'Proposal sent within 7 days of qualifying (2025: 1 of 60)', '90%',
      'idle_qualified', 'Idle qualified brands (qualified, no opportunity)', '0', 'Under 70% two weeks running: the head clears the backlog', 'Account owners',
-     'Auto-assign each newly qualified brand to the owner with the fewest open opportunities; escalate to the head on day 7'),
+     'Auto-assign each newly qualified brand to the account owner with the lowest load (open opportunities + open tasks); escalate to the head on day 7'),
   ('B3', 3, 'Warm-intro engine', 'Renewals of the 24 2025 sponsors first, then alumni and faculty intros', 0, 'high (1.0)', 0, 'T01',
      (select owner_name from list_owners() where owner_id = 'T01'), 'warm_intros', 'Warm brands per week -> decision-maker meetings', '2 per week',
      null, null, null, 'Under 1 a week from week 4: people back to in-kind', 'Intro lead',
@@ -2043,8 +2043,10 @@ language sql stable as $$
   from a, b, i
 $$;
 
--- Auto-assign rule (bet 2): each idle qualified brand goes to the owner with the fewest open opportunities, counting the brands
--- already handed out in the same batch (each becomes an open opportunity). Ties go to the owner with fewer brands owned.
+-- Auto-assign rule (bet 2): idle qualified brands go only to ACCOUNT OWNERS (people who own at least one opportunity as of the date),
+-- never to a brand-list owner who has no opportunities (Brands stall at the handoff: Kabir owns 126 of 180 brands and no opportunities).
+-- Load = open opportunities + open tasks. Brands are assigned one at a time to the lowest load, counting the brands already handed out
+-- in the same batch (each becomes an open item). Ties go to the owner with fewer brands owned, then the lowest owner_id (deterministic).
 -- Escalate = the brand has waited 7+ days since qualifying. p_kind: 'warm' (default), 'cold' or 'all'.
 create or replace function get_rebalance_plan(as_of date, p_kind text default 'warm')
 returns table (brand_id text, brand_name text, industry text, kind text, campaign_name text, qualified_at timestamptz, days_waiting int,
@@ -2053,9 +2055,10 @@ returns table (brand_id text, brand_name text, industry text, kind text, campaig
 language plpgsql stable as $$
 declare r record; o record; best text; load jsonb := '{}'::jsonb; owned jsonb := '{}'::jsonb; names jsonb := '{}'::jsonb; before jsonb := '{}'::jsonb;
 begin
-  for o in select w.owner_id, w.owner_name, w.open_opportunities, w.brands_owned from get_owner_workload(as_of) w loop
-    load := load || jsonb_build_object(o.owner_id, o.open_opportunities);
-    before := before || jsonb_build_object(o.owner_id, o.open_opportunities);
+  for o in select w.owner_id, w.owner_name, w.open_opportunities + w.open_tasks as total_load, w.brands_owned from get_owner_workload(as_of) w
+           where w.owner_id in (select x.owner_id from opportunities_asof(as_of) x where x.owner_id is not null) loop
+    load := load || jsonb_build_object(o.owner_id, o.total_load);
+    before := before || jsonb_build_object(o.owner_id, o.total_load);
     owned := owned || jsonb_build_object(o.owner_id, o.brands_owned);
     names := names || jsonb_build_object(o.owner_id, o.owner_name);
   end loop;
@@ -2071,7 +2074,7 @@ begin
     suggested_owner_id := best; suggested_owner_name := names->>best;
     owner_open_before := (before->>best)::int; owner_load_after := (load->>best)::int;
     escalate := r.days_since_qualified >= th('sla_days', 7);
-    reason := 'Fewest open opportunities: ' || (names->>best) || ' had ' || (before->>best) || ' open (' || (load->>best) || ' after this batch)'
+    reason := 'Lowest load (open opportunities + open tasks): ' || (names->>best) || ' had ' || (before->>best) || ' open (' || (load->>best) || ' after this batch)'
               || case when r.owner_id = best then '; stays with the current owner' else '; moved from ' || coalesce(r.owner_name, 'no owner') end
               || case when r.days_since_qualified >= th('sla_days', 7) then '. Waiting ' || r.days_since_qualified || ' days: escalate to the head' else '' end;
     return next;
@@ -2231,8 +2234,8 @@ language sql stable as $$
            s.idle_qualified || ' idle (' || s.idle_warm || ' warm); ' || s.idle_over_7_days || ' waiting 7+ days',
            '0', '0 ok; any idle = change; any waiting 7+ days = escalate', s.flag_idle,
            case s.flag_idle when 'ok' then 'No idle qualified brands'
-                            when 'change' then 'Assign each to the owner with the fewest open opportunities'
-                            else 'Escalate: assign each to the owner with the fewest open opportunities and send the proposal this week' end,
+                            when 'change' then 'Assign each to the account owner with the lowest load (open opportunities + open tasks)'
+                            else 'Escalate: assign each to the account owner with the lowest load (open opportunities + open tasks) and send the proposal this week' end,
            case s.flag_idle when 'escalate' then 3 when 'change' then 4 else 43 end
     from sd s
     union all

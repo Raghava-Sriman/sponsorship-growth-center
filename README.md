@@ -20,7 +20,7 @@ Navigation follows the season. A **weekly loop** runs across the top (Measure �
 | | Data checks | 27 live pass/fail checks (every data trap and every expected value in the test bank); download the original dataset; upload a changed `.xlsx` to re-seed and see what moved |
 | During | Command center | North star (cash received before the fest [S]); 4 KPI cards (cash received, forecast with coverage, open pipeline, days left); team table or "my work" by role; targets; audience; pace; forecast with the stage rates used; funnel (prospects → qualified → proposals → signed → cash collected); cash contracted / scheduled / collected; slide-3 flags; trends; warm vs cold |
 | | Monday brief | Pace, red/amber flags, overdue tasks by owner, three actions with owners (draft, then confirm) |
-| | Pipeline | Opportunities with stage, value, owner, days since change, **change stage** (inserts a history row dated to the as-of date) and **2026 tier** (category exclusivity enforced); idle qualified brands with the **rebalance** (owner with the fewest open opportunities, escalate after 7 days) and **Proposal sent** (opens an opportunity); stale deals; projection |
+| | Pipeline | Opportunities with stage, value, owner, days since change, **change stage** (inserts a history row dated to the as-of date) and **2026 tier** (category exclusivity enforced); idle qualified brands with the **rebalance** (account owners only, lowest load = open opportunities + open tasks, escalate after 7 days) and **Proposal sent** (opens an opportunity); stale deals; projection |
 | | Deadlines | One bar per open deal with T-40 (last proposal), T-35 (sign-by), T-30 (MoU) and T-7 (cash) markers; red rows; alerts with **Create task** (confirm first) |
 | | Tasks | Create, edit, complete; filter by owner, status, due date, initiative; overdue highlighted against the as-of date |
 | | Initiatives | Whole target + the deck's five bets in order: role owner, score (standalone × confidence), hours, ₹ budget, KPI current vs need with non-overlapping bands, flag, linked tasks; considered, not chosen; every threshold editable |
@@ -115,7 +115,7 @@ Every metric is a SQL function taking `as_of` (end of that day, IST) in `sql/02_
 | Cash vs weekly plan | `get_cash_plan` | Base scenario cash × share of 2025 cash (simulated) received by the same days before the event |
 | Reply rate by touch | `get_reply_rates_by_touch` | Sends numbered per contact; replies linked by `origin_interaction_id`; follow-up = touch 2+ |
 | Idle qualified brands | `list_idle_qualified` | Qualified, no opportunity by the date; by warm/cold, campaign, owner |
-| Rebalance (7-day rule) | `get_rebalance_plan` | Each idle brand → the owner with the fewest open opportunities (counting the batch); escalate after 7 days |
+| Rebalance (7-day rule) | `get_rebalance_plan` | Each idle brand → the account owner with the lowest load (open opportunities + open tasks) (counting the batch); escalate after 7 days |
 | Proposal within 7 days | `get_seven_day_rule` | Qualified ≥ 7 days ago; a `proposal_sent` within 7 days of first qualifying (1 of 60 at 20 Apr) |
 | Cycle times | `get_cycle_times` | Median qualified → proposal 10 days; proposal → confirm 5 days; created → confirm 10 days |
 | Stale opportunities | `list_stale_opportunities` | Open, no stage change for 14+ days |
@@ -180,7 +180,7 @@ signed cash     = deals × 20/24 × avg cash deal;  cash before fest = signed ca
 | 4 Outcome add-ons | Offer lead | +₹2.0L | low 0.4 | 0.8 | 25 | ₹0 |
 | 5 Inbound sponsor page | Offer lead | +₹1.5L | low-medium 0.5 | 0.75 | 85 | ₹5,000 |
 
-Score = standalone ₹ lakh × confidence. Standalone = the bet alone vs the base pipeline with the 7-day rule (the 7-day rule vs 2025). Mechanisms: bet 2 auto-assigns each newly qualified brand to the owner with the fewest open opportunities and escalates on day 7; bet 3 sources from renewals of the 24 2025 sponsors × 2 intro asks × 30% ≈ 15 brands. The **whole-target** row (owner: head) tracks cash vs the weekly plan and deal pace.
+Score = standalone ₹ lakh × confidence. Standalone = the bet alone vs the base pipeline with the 7-day rule (the 7-day rule vs 2025). Mechanisms: bet 2 auto-assigns each newly qualified brand to the account owner with the lowest load (open opportunities + open tasks) and escalates on day 7; bet 3 sources from renewals of the 24 2025 sponsors × 2 intro asks × 30% ≈ 15 brands. The **whole-target** row (owner: head) tracks cash vs the weekly plan and deal pace.
 
 **Considered, not chosen:** mass cold mailing (keep a 20-brand test, stop at 0 meetings by week 4), decoy pricing, CSR track, F&B package (score 0.40), in-kind counted as cash.
 
@@ -227,7 +227,7 @@ The dataset has no payments. `seed_payments()` creates one invoice per confirmed
 | `npm test`: SQL functions on a fresh in-memory copy (dedupe, every expected value, as-of isolation, edits, v5 plan, tiers and exclusivity, payment-terms test, review mode, payment rule, flags and bands, rebalance, open opportunity, forecast, initiatives, owners, campaigns, edit log, reset, data checks, what changed, backtest, budgets, Monday brief, full reload) plus cross-checks against `sponsor_analysis.py` and `sponsor_model_v5.py` | **88 / 88 pass** |
 | Data checks page (live, in the app) | **27 / 27 pass** on the seeded data |
 | `npm run demo` (15 Mar 2025, detect → diagnose → decide → execute → measure, then reset) | **All steps pass** (local server on PGlite with the real Gemini key) |
-| Chatbot test bank (`npm run test:chat`) | **27 pass, 1 fail, 14 not run** of 42 (local server, Gemini free tier; the 14 hit the daily quota). The fail (#19: results-only reply at 20 Apr without the words "review mode") is fixed in code: the server now labels every review-mode reply; not yet re-run. Details: `tests/results/chat-bank.md` |
+| Chatbot test bank (`npm run test:chat`) | **27 pass, 1 fail, 14 not run** of 42 (local server, Gemini free tier; the 14 hit the daily quota). The fail (#19: results-only reply at 20 Apr without the words "review mode") is fixed in code: the server now labels every review-mode reply. After this run the assignment rule changed (#103: account owners only, Meera 6 / Nisha 3 / Riya 2) and a review-mode banned-word check was added (#104), so cases #2, #3 and every review-mode case must be rerun; **those reruns are pending (billing/quota), so the 27 is not current for them.** Details: `tests/results/chat-bank.md` |
 | `npm run test:remote` (live Supabase) | 11 tests updated to v5; run after the new SQL is applied to Supabase (the round-3 schema passed 10 / 10 before this round) |
 | `npm run check:bundle` | **PASS**: no secret in 57 client files |
 
@@ -247,8 +247,8 @@ Chatbot test bank cases (`scripts/test-chat.mjs`; results in `tests/results/chat
 Turn on **Guided demo** (top right) to be walked through these steps; each step opens its page and can send its question to the analyst. `npm run demo -- <url> --reset` runs the same workflow and checks every step.
 
 1. **Detect.** Command center at 15 Mar: 17 of 28, pace 89% (on target), 28 days left, north star ₹3.2L [S]. Ask: **"Why are we behind on partnerships?"** → 17 vs 28 on the revised plan; 11 idle warm qualified brands; cold campaigns 0 confirmed; tags on every number.
-2. **Diagnose: owner load.** Open **Team**. Ask: **"Which owners should take those brands?"** → Kabir Shah owns 126 of 180 brands but has 0 open deals; Riya and Nisha carry 11 each; the 7-day rule assigns each idle brand to the owner with the fewest open opportunities.
-3. **Decide: rebalance.** **Pipeline → Idle qualified brands**: the "Assign to" column (Kabir 9, Meera 2), escalate marks on brands waiting 7+ days. **Initiatives**: bet 2 is red (1 of 48 within 7 days; 18 idle).
+2. **Diagnose: owner load.** Open **Team**. Ask: **"Which owners should take those brands?"** → Brands stall at the handoff: Kabir owns 126 of 180 brands and no opportunities. Riya and Nisha carry 11 open deals each and Meera Iyer 8; the 7-day rule assigns each idle brand to the account owner with the lowest load (open opportunities + open tasks).
+3. **Decide: rebalance.** **Pipeline → Idle qualified brands**: the "Assign to" column (Meera 6, Nisha 3, Riya 2; Kabir 0 because he owns no opportunities), escalate marks on brands waiting 7+ days. **Initiatives**: bet 2 is red (1 of 48 within 7 days; 18 idle).
 4. **Execute.** Ask: **"Create tasks for them"** → a draft of 11 proposal tasks with the rebalanced owners → **Confirm** → **Tasks** shows 11.
 5. **Measure.** On Pipeline click **Proposal sent** for the idle brands → idle warm 11 → 0, forecast 32 → 37.7 deals, coverage 114% → 135%. The 7-day rate stays 1 of 48: those brands already waited.
 6. **Move a deal.** Pipeline → *Cedar Learning festival partnership* (O032) → **partner confirmed** → **Save** → home shows 18 of 28; a simulated invoice appears; **Edit log** shows old and new stage.

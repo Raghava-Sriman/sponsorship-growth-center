@@ -740,7 +740,7 @@ begin
   ('B2', 2, '7-day rule', 'Every qualified brand gets a proposal within 7 days of qualifying', 0, 'high (1.0)', 0, 'T05',
      (select owner_name from list_owners() where owner_id = 'T05'), 'seven_day', 'Proposal sent within 7 days of qualifying (2025: 1 of 60)', '90%',
      'idle_qualified', 'Idle qualified brands (qualified, no opportunity)', '0', 'Under 70% two weeks running: the head clears the backlog', 'Account owners',
-     'Auto-assign each newly qualified brand to the owner with the fewest open opportunities; escalate to the head on day 7'),
+     'Auto-assign each newly qualified brand to the account owner with the lowest load (open opportunities + open tasks); escalate to the head on day 7'),
   ('B3', 3, 'Warm-intro engine', 'Renewals of the 24 2025 sponsors first, then alumni and faculty intros', 0, 'high (1.0)', 0, 'T01',
      (select owner_name from list_owners() where owner_id = 'T01'), 'warm_intros', 'Warm brands per week -> decision-maker meetings', '2 per week',
      null, null, null, 'Under 1 a week from week 4: people back to in-kind', 'Intro lead',

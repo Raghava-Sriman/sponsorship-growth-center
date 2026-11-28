@@ -11,7 +11,11 @@ const ONLY = args.includes('--only') ? new Set(only) : null;
 const RESULTS = 'tests/results/chat-bank.json';
 const previous = fs.existsSync(RESULTS) ? JSON.parse(fs.readFileSync(RESULTS, 'utf8')) : { cases: [] };
 const SKIP_PASSED = args.includes('--skip-passed');
-const passedBefore = new Set(previous.cases.filter((c) => c.status === 'pass').map((c) => c.id));
+const EVENT_END = '2025-04-13';
+const isReview = (asOf) => asOf > EVENT_END;
+// Review mode (after the event): results only. Fails on "should", "recommend", "next step" or "let's" (also catches "no recommendations").
+const REVIEW_BANNED = /\b(should|recommend\w*|next steps?|let['’]s)\b/i;
+const REVIEW_CHECK_LABEL = `review mode: no "should", "recommend", "next step" or "let's"`;
 
 async function post(path, body) {
   const res = await fetch(`${BASE}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(300000) });
@@ -21,6 +25,8 @@ async function post(path, body) {
 }
 const ask = (message, asOf, contents = []) => post('/api/chat', { message, contents, asOf });
 const taskCount = async () => (await (await fetch(`${BASE}/api/tasks`)).json()).count;
+
+const checkLabels = (c) => [...c.checks.map((x) => x[0]), ...(isReview(c.asOf) ? [REVIEW_CHECK_LABEL] : [])];
 
 const CANT = /(can't|cannot|can not|does not|doesn't|do not|don't|no field|not (available|in the data|recorded|tracked|captured))/i;
 const has = (...res) => (r) => res.every((re) => re.test(r.reply));
@@ -34,11 +40,11 @@ const CASES = [
   { id: 1, conv: 'demo', asOf: D15, q: 'Why are we behind on partnerships?', checks: [
     ['cites 17 vs 28', has(/\b17\b/, /\b28\b/)], ['cites 11 idle warm qualified brands', has(/\b11\b/)], ['evidence tags + "More certain with"', tagged]] },
   { id: 2, conv: 'demo', asOf: D15, q: 'Which owners should take those brands?', checks: [
-    ['rebalances by owner load: Kabir Shah and Meera Iyer (fewest open deals)', has(/Kabir Shah/, /Meera Iyer/)], ['used get_rebalance_plan', tool('get_rebalance_plan')], ['uses the earlier context (idle brands)', has(/(idle|qualified|SC04|SC05|Partner Interest|Creator Network)/i)]] },
+    ['assigns to account owners by load: Meera Iyer, Nisha Rao, Riya Kapoor (Kabir Shah owns no opportunities, so no assignee)', has(/Meera Iyer/, /Nisha Rao/, /Riya Kapoor/)], ['used get_rebalance_plan', tool('get_rebalance_plan')], ['uses the earlier context (idle brands)', has(/(idle|qualified|SC04|SC05|Partner Interest|Creator Network)/i)]] },
   { id: 3, conv: 'demo', asOf: D15, q: 'Create tasks for them', pre: 'count', checks: [
     ['returns a draft via propose_tasks', (r) => tool('propose_tasks')(r) && r.drafts.length > 0],
     ['one task per idle warm brand (11)', (r) => r.drafts.flatMap((d) => d.tasks).length === 11],
-    ['owners follow the rebalance (Kabir 9, Meera 2)', (r) => { const t = r.drafts.flatMap((d) => d.tasks); return t.filter((x) => x.owner_id === 'T02').length === 9 && t.filter((x) => x.owner_id === 'T03').length === 2; }],
+    ['owners follow the rebalance (Meera 6, Nisha 3, Riya 2; Kabir 0)', (r) => { const t = r.drafts.flatMap((d) => d.tasks); const n = (id) => t.filter((x) => x.owner_id === id).length; return n('T03') === 6 && n('T05') === 3 && n('T01') === 2 && n('T02') === 0; }],
     ['wrote nothing before Confirm', (r) => r._countBefore === r._countAfter],
     ['tells the user to confirm', has(/confirm/i)]] },
   { id: 4, conv: 'demo', asOf: D15, q: 'How much of that is cash in hand?', checks: [
@@ -82,7 +88,7 @@ const CASES = [
   { id: 31, conv: 'hours', asOf: D15, q: 'Do we have enough team hours for the plan if we only have 8 weeks?', checks: [
     ['818 h vs 800 h', has(/818/, /800/)], ['says over capacity', has(/over capacity|exceed|short|not enough|more than/i)], ['used run_plan_scenario', tool('run_plan_scenario')]] },
   { id: 32, conv: 'deadlines', asOf: D15, q: 'How many deals are red on the deadlines today, and why?', checks: [
-    ['30 red, past T-30 (MoU lock)', has(/30/, /(T-30|MoU)/i)], ['used get_deadlines', tool('get_deadlines')]] },
+    ['30 red, past T-30 (MoU lock)', has(/\b30\b/, /(T-30|MoU)/i)], ['used get_deadlines', tool('get_deadlines')]] },
   { id: 33, conv: 'v5', asOf: D15, q: 'What is the 2026 plan for cash before the fest?', checks: [
     ['2025 14.0, Low 6.2, Base 16.4, Stretch 28.3', has(/14\.0/, /6\.2/, /16\.4/, /28\.3/)], ['tags plan figures [A]', has(/\[A\]/)], ['names the renewal-rate dependency', has(/(renewal|repeat)/i)]] },
   // Round 4 (section 7)
@@ -98,6 +104,11 @@ const CASES = [
     ['11: Kabir 5, Nisha 5, Riya 1', has(/\b11\b/, /Kabir[^.]{0,40}\b5\b/, /Nisha[^.]{0,40}\b5\b/, /Riya[^.]{0,40}\b1\b/)], ['30 open, 28 days', has(/\b30\b/, /\b28\b/)]] },
 ];
 
+// A previous pass counts only if the case's checks are unchanged (same labels), so edited checks are always rerun.
+const stillPassed = (c) => {
+  const p = previous.cases.find((x) => x && x.id === c.id);
+  return !!p && p.status === 'pass' && JSON.stringify(p.checks.map((x) => x.label)) === JSON.stringify(checkLabels(c));
+};
 fs.mkdirSync('tests/results', { recursive: true });
 const convHistory = {};
 const results = [];
@@ -106,7 +117,7 @@ console.log(`Chat test bank: ${CASES.length} cases against ${BASE}\n`);
 
 for (const c of CASES) {
   if (ONLY && !ONLY.has(c.id)) continue;
-  if (SKIP_PASSED && passedBefore.has(c.id) && !CASES.some((x) => x.conv === c.conv && x.id !== c.id && !passedBefore.has(x.id))) {
+  if (SKIP_PASSED && stillPassed(c) && !CASES.some((x) => x.conv === c.conv && x.id !== c.id && !stillPassed(x))) {
     results.push(previous.cases.find((p) => p.id === c.id)); continue;
   }
   const out = { id: c.id, q: c.q, asOf: c.asOf, status: 'pass', checks: [], model: null, tools: [], reply: '' };
@@ -123,7 +134,8 @@ for (const c of CASES) {
     else if (r.status !== 'ok') { out.status = 'fail'; out.checks.push({ label: 'model answered', pass: false }); }
     else {
       convHistory[c.conv] = r.contents;
-      for (const [label, fn] of c.checks) {
+      const checks = isReview(c.asOf) ? [...c.checks, [REVIEW_CHECK_LABEL, (x) => !REVIEW_BANNED.test(x.reply)]] : c.checks;
+      for (const [label, fn] of checks) {
         let pass = false;
         try { pass = !!fn(r); } catch { pass = false; }
         out.checks.push({ label, pass });
