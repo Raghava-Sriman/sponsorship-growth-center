@@ -239,11 +239,16 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
       // Warm unless the user's own message asks for cold or all idle brands (the model tended to widen "those brands" to all 18).
       const asked = /(^|[^a-z])(cold|all)([^a-z]|$)|every/i.test(ctx.userText ?? '');
       const k = asked && ['cold', 'all'].includes(String(args.kind)) ? String(args.kind) : 'warm';
-      const rows = await q('get_rebalance_plan', { as_of: asOf, p_kind: k });
+      const [rows, load] = await Promise.all([q('get_rebalance_plan', { as_of: asOf, p_kind: k }), q('get_owner_workload', { as_of: asOf })]);
+      const totalBrands = load.reduce((n, r) => n + Number(r.brands_owned ?? 0), 0);
+      const stuck = load.filter((r) => Number(r.brands_owned) > 0 && Number(r.open_opportunities) === 0)
+        .map((r) => `${r.owner_name} owns ${r.brands_owned} of ${totalBrands} brands and has ${r.open_opportunities} open opportunities`);
       const by: Record<string, number> = {};
       for (const r of rows) by[String(r.suggested_owner_name)] = (by[String(r.suggested_owner_name)] ?? 0) + 1;
       return { evidence: '[D] (open opportunities and idle brands from the dataset; the assignment rule is bet 2 of the plan [A])',
         rule: 'Idle qualified brands go only to account owners (people who own at least one opportunity), never to a brand-list owner with no opportunities (Kabir Shah owns 126 of 180 brands and no opportunities: brands stall at the handoff). Load = open opportunities + open tasks; one brand at a time to the lowest load, counting brands already assigned in this batch; ties go to the owner with fewer brands owned, then owner_id. 7+ days waiting = escalate to the head.',
+        handoff_bottleneck: stuck.length ? `Brands stall at the handoff: ${stuck.join('; ')}.` : 'No brand-list owner without opportunities.',
+        answer_must_start_with: 'the handoff_bottleneck sentence (computed from the data), then the suggested owners per brand count',
         brands: rows.length, suggested_per_owner: by, ...compact(rows) };
     }
     case 'get_segments': return { evidence: '[D]', note: 'avg_deal_all_inr includes in-kind reported value; avg_deal_cash_inr counts cash deals only. Always say which definition you quote.', ...compact(await q('get_segments', { as_of: asOf })) };
