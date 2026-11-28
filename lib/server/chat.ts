@@ -194,8 +194,10 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
     }
     case 'get_funnel': return { evidence: '[D]', ...compact(await q('get_funnel', { as_of: asOf, campaign_id: s(args.campaign_id), p_channel: s(args.channel), p_kind: s(args.kind) })) };
     case 'compare_campaigns': {
-      const [c, cu] = await Promise.all([q('compare_campaigns', { as_of: asOf }), q('get_cold_unqualified', { as_of: asOf })]);
-      return { evidence: '[D]', ...compact(c), cold_opportunities_for_never_qualified_brands: cu[0] };
+      const [c, cu, warm, cold] = await Promise.all([q('compare_campaigns', { as_of: asOf }), q('get_cold_unqualified', { as_of: asOf }),
+        q('get_funnel', { as_of: asOf, p_kind: 'warm' }), q('get_funnel', { as_of: asOf, p_kind: 'cold' })]);
+      const tot = (r: Record<string, unknown> | undefined) => r ? { qualified_brands: r.qualified_brands, opportunities: r.opportunities, proposals: r.proposals, confirmed: r.confirmed, confirmed_value_inr: r.confirmed_value_inr } : null;
+      return { evidence: '[D]', note: 'totals_by_kind adds the campaigns of each kind (warm = SC02, SC04, SC05; cold = SC01, SC03, SC06). Quote these totals when the question is about warm versus cold.', totals_by_kind: { warm: tot(warm[0]), cold: tot(cold[0]) }, ...compact(c), cold_opportunities_for_never_qualified_brands: cu[0] };
     }
     case 'get_reply_rates_by_touch': {
       const [touch, follow] = await Promise.all([
@@ -205,8 +207,9 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
       return { evidence: '[D]', by_touch: compact(touch).rows, follow_up_summary: follow[0] };
     }
     case 'list_idle_qualified': {
-      const [summary, brands] = await Promise.all([q('get_idle_qualified_summary', { as_of: asOf }), q('list_idle_qualified', { as_of: asOf })]);
-      return { evidence: '[D]', summary_counts: summary, brands: compact(brands).rows };
+      const [summary, brands, fun] = await Promise.all([q('get_idle_qualified_summary', { as_of: asOf }), q('list_idle_qualified', { as_of: asOf }), q('get_funnel', { as_of: asOf })]);
+      const total = summary.find((r) => r.level === 'total')?.idle_brands;
+      return { evidence: '[D]', idle_of_qualified: `${total} of ${fun[0]?.qualified_brands} qualified brands have no opportunity`, summary_counts: summary, brands: compact(brands).rows };
     }
     case 'list_stale_opportunities': return { evidence: '[D]', ...compact(await q('list_stale_opportunities', { as_of: asOf, days: Number(args.days) || 14 })) };
     case 'list_opportunities': {

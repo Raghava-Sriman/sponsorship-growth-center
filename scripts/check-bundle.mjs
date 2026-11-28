@@ -12,6 +12,8 @@ if (!fs.existsSync(ROOT)) { console.error('No .next/static: run `npm run build` 
 const secrets = {
   SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
   GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+  GROQ_API_KEY: process.env.GROQ_API_KEY,
+  OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
   SUPABASE_DB_URL: process.env.SUPABASE_DB_URL,
 };
 const files = [];

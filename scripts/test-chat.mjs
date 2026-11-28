@@ -34,7 +34,9 @@ const taskCount = async () => (await (await fetch(`${BASE}/api/tasks`)).json()).
 const checkLabels = (c) => [...c.checks.map((x) => x[0]), ...(isReview(c.asOf) ? [REVIEW_CHECK_LABEL] : [])];
 
 const CANT = /(can't|cannot|can not|does not|doesn't|do not|don't|no field|not (available|in the data|recorded|tracked|captured))/i;
-const has = (...res) => (r) => res.every((re) => re.test(r.reply));
+// Models sometimes put a non-breaking space inside a name; compare on plain spaces.
+const plain = (s) => [160, 8239, 8201].reduce((a, c) => a.split(String.fromCharCode(c)).join(' '), s);
+const has = (...res) => (r) => res.every((re) => re.test(plain(r.reply)));
 const tool = (name) => (r) => r.toolCalls.some((t) => t.name === name);
 const noDraft = (r) => (r.drafts || []).length === 0;
 const tagged = (r) => /\[D\]/.test(r.reply) && /More certain with/i.test(r.reply);
@@ -91,7 +93,7 @@ const CASES = [
   { id: 30, conv: 'audience', asOf: '2025-04-20', q: 'How many unique visitors came to the fest, and how does it compare with the target?', checks: [
     ['2,050 visitors vs 2,200 target', has(/2,?050/, /2,?200/)], ['used get_audience', tool('get_audience')]] },
   { id: 31, conv: 'hours', asOf: D15, q: 'Do we have enough team hours for the plan if we only have 8 weeks?', checks: [
-    ['818 h vs 800 h', has(/818/, /800/)], ['says over capacity', has(/over capacity|exceed|short|not enough|more than/i)], ['used run_plan_scenario', tool('run_plan_scenario')]] },
+    ['818 h (817.5) vs 800 h', has(/81[78]/, /800/)], ['says over capacity', has(/over capacity|exceed|short|not enough|more than/i)], ['used run_plan_scenario', tool('run_plan_scenario')]] },
   { id: 32, conv: 'deadlines', asOf: D15, q: 'How many deals are red on the deadlines today, and why?', checks: [
     ['30 red, past T-30 (MoU lock)', has(/\b30\b/, /(T-30|MoU)/i)], ['used get_deadlines', tool('get_deadlines')]] },
   { id: 33, conv: 'v5', asOf: D15, q: 'What is the 2026 plan for cash before the fest?', checks: [
