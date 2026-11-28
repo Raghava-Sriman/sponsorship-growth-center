@@ -34,7 +34,8 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       rpc<R>('get_forecast_stages', { as_of: asOf }),
       rpcOne<R>('get_kind_overlap', { as_of: asOf }),
     ]);
-    const [audience, team, deadlines, tasks, brief, suggestions, progress, completion] = await Promise.all([
+    // One parallel batch for the rest (each batch costs a round trip to the database).
+    const [audience, team, deadlines, tasks, brief, suggestions, progress, completion, brands, campaigns, owners, tiers] = await Promise.all([
       rpcOne<R>('get_audience', { as_of: asOf }),
       rpc<R>('get_team', { as_of: asOf }),
       ownerId ? rpc<R>('get_deadlines', { as_of: asOf }) : Promise.resolve([] as R[]),
@@ -43,11 +44,9 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       ownerId ? rpc<R>('get_todo_suggestions', { as_of: asOf, p_owner_id: ownerId }) : Promise.resolve([] as R[]),
       ownerId ? rpc<R>('get_todo_progress', { as_of: asOf, p_owner_id: ownerId }) : Promise.resolve([] as R[]),
       ownerId ? Promise.resolve([] as R[]) : rpc<R>('get_team_completion', { as_of: asOf }),
-    ]);
-    data = { targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap, audience, team, deadlines, tasks, brief, suggestions, progress, completion };
-    const [brands, campaigns, owners, tiers] = await Promise.all([
       rpc<R>('list_brands', {}), rpc<R>('list_campaigns'), rpc<R>('list_owners'), rpc<R>('get_tier_inventory', {}),
     ]);
+    data = { targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap, audience, team, deadlines, tasks, brief, suggestions, progress, completion };
     deal = { brands, campaigns, owners, tiers: tiers.map((x) => ({ tier: x.tier, price_inr: x.price_inr })) };
   } catch (e) {
     return <ErrorBox error={e} />;

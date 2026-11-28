@@ -80,7 +80,8 @@ function supabaseWith(headers: Record<string, string>): SupabaseClient {
 // data older than its own last write and at most VERSION_TTL_MS older than a write made elsewhere. Identical concurrent calls share one query.
 const FIRST_WRITE = RPC_FUNCTIONS.indexOf('put_chat_cache');
 const NEVER_CACHE = new Set<string>(['get_data_version', 'get_chat_cache', 'get_edit_log', 'get_import_log']);
-const isRead = (fn: RpcName) => RPC_FUNCTIONS.indexOf(fn) < FIRST_WRITE && !NEVER_CACHE.has(fn);
+const READS_IN_WRITE_LIST = new Set<string>(['list_brands', 'list_deal_details']); // read-only lists kept beside the New deal writes
+const isRead = (fn: RpcName) => (RPC_FUNCTIONS.indexOf(fn) < FIRST_WRITE || READS_IN_WRITE_LIST.has(fn)) && !NEVER_CACHE.has(fn);
 const VERSION_TTL_MS = 1500;
 let versionMemo: { at: number; v: Promise<number | null> } | null = null;
 const readCache = new Map<string, Promise<unknown[]>>();
