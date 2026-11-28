@@ -36,7 +36,7 @@ export default async function Initiatives({ searchParams }: { searchParams: Prom
         {inits.map((i) => {
           const linked = tasks.filter((t) => t.initiative_id === i.id);
           return (
-            <Card key={i.id} title={<span>{i.id === 'TARGET' ? 'Whole target' : `Bet ${i.bet_no}: ${i.name}`} <span className="ml-1 text-xs font-normal text-muted">owner: {i.owner_role}</span></span>}
+            <div key={i.id} id={i.id} className="scroll-mt-28"><Card title={<span>{i.id === 'TARGET' ? 'Whole target' : `Bet ${i.bet_no}: ${i.name}`} <span className="ml-1 text-xs font-normal text-muted">owner: {i.owner_role}</span></span>}
               subtitle={<>{i.description}{i.mechanism && <span className="mt-1 block text-ink">{i.mechanism}</span>}</>} right={<Flag flag={i.flag ?? 'no data'} />}>
               <div className="grid gap-4 lg:grid-cols-[18rem_1fr_1fr]">
                 <div className="grid grid-cols-2 gap-2 text-center">
@@ -86,7 +86,7 @@ export default async function Initiatives({ searchParams }: { searchParams: Prom
                   <Link className="mt-1 inline-block text-xs font-semibold text-accent" href={withAsOf(`/tasks?initiative=${i.id}`, asOf)}>All tasks for this bet →</Link>
                 </div>
               </div>
-            </Card>
+            </Card></div>
           );
         })}
       </div>

@@ -808,3 +808,96 @@ describe('group D: data checks, replay, what changed, budgets, reload, Monday br
     }
   });
 });
+
+describe('edits update analytics everywhere (owner requirement 5)', () => {
+  const AS = '2025-03-15';
+  const snap = async () => ({
+    funnel: await one(`select * from get_funnel('${AS}')`),
+    targets: await one(`select * from get_targets('${AS}')`), // what the chatbot's get_targets / get_funnel tools return
+    forecast: await one(`select * from get_forecast('${AS}')`),
+    cash: await one(`select * from get_cash_position('${AS}')`),
+    flags: await all(`select key, metric, flag from get_decision_flags('${AS}') order by key`),
+    inits: await all(`select id, flag, current_value from get_initiatives('${AS}') order by id`),
+    deadlines: await all(`select opportunity_id, stage, value_inr, is_red from get_deadlines('${AS}') order by opportunity_id`),
+    strategy: await one(`select * from get_deadline_strategy('${AS}')`),
+    brief: await all(`select section, title, detail from get_monday_brief('${AS}') order by ord`),
+  });
+  test('confirming one opportunity moves the funnel, forecast, cash, flags, deadlines and the chatbot tool answers; reset restores them', async () => {
+    await db.query('begin');
+    try {
+      const before = await snap();
+      const prev = await one(`select * from get_targets('2025-03-14')`);
+      await db.query(`select change_opportunity_stage('O032', 'partner_confirmed', '${AS} 12:00:00+05:30')`);
+      const after = await snap();
+      // funnel
+      assert.equal(num(after.funnel.confirmed), num(before.funnel.confirmed) + 1);
+      assert.equal(num(after.funnel.open_opportunities), num(before.funnel.open_opportunities) - 1);
+      assert.equal(num(after.funnel.confirmed_cash_inr), num(before.funnel.confirmed_cash_inr) + 55000);
+      // the numbers the chatbot tools return (get_targets / get_funnel run these same functions)
+      assert.equal(num(after.targets.partnerships_actual), num(before.targets.partnerships_actual) + 1);
+      assert.equal(num(after.targets.partnerships_gap), num(before.targets.partnerships_gap) - 1);
+      // forecast
+      assert.notEqual(after.forecast.projected_confirmed, before.forecast.projected_confirmed);
+      assert.ok(num(after.forecast.projected_confirmed) > num(before.forecast.projected_confirmed) - 0.0001);
+      // cash: signed cash rises, and the new invoice appears
+      assert.equal(num(after.cash.signed_cash_inr), num(before.cash.signed_cash_inr) + 55000);
+      assert.equal(num(after.cash.invoices), num(before.cash.invoices) + 1);
+      // initiative flags: the pace metric text and the initiatives' current values are recomputed
+      assert.notDeepEqual(after.flags, before.flags);
+      assert.notDeepEqual(after.inits, before.inits);
+      // deadlines: the deal changes stage (now a confirmed cash deal awaiting payment)
+      const d0 = before.deadlines.find((r) => r.opportunity_id === 'O032');
+      const d1 = after.deadlines.find((r) => r.opportunity_id === 'O032');
+      assert.ok(d0 && d1);
+      assert.notEqual(d1.stage, d0.stage);
+      assert.equal(d1.stage, 'partner_confirmed');
+      // earlier date unchanged (snapshots stay correct)
+      assert.equal(num((await one(`select * from get_targets('2025-03-14')`)).partnerships_actual), num(prev.partnerships_actual));
+      // reset restores everything
+      await db.query('select reset_demo_data()');
+      const reset = await snap();
+      assert.equal(num(reset.funnel.confirmed), num(before.funnel.confirmed));
+      assert.equal(num(reset.cash.signed_cash_inr), num(before.cash.signed_cash_inr));
+    } finally {
+      await db.query('rollback');
+    }
+  });
+  test('a task edit refreshes owner workload (open and overdue) and the rebalance load', async () => {
+    await db.query('begin');
+    try {
+      const w0 = (await all(`select * from get_owner_workload('${AS}')`)).find((r) => r.owner_id === 'T03');
+      await db.query(`select create_tasks('[{"title":"edit propagation","owner_id":"T03","due_date":"2025-03-01"}]'::jsonb, 'user')`);
+      const w1 = (await all(`select * from get_owner_workload('${AS}')`)).find((r) => r.owner_id === 'T03');
+      assert.equal(num(w1.open_tasks), num(w0.open_tasks) + 1);
+      assert.equal(num(w1.overdue_tasks), num(w0.overdue_tasks) + 1);
+      // the rebalance counts open tasks in the load, so Meera's batch share shrinks
+      const plan = await all(`select suggested_owner_id from get_rebalance_plan('${AS}')`);
+      assert.ok(plan.filter((r) => r.suggested_owner_id === 'T03').length <= 6);
+    } finally {
+      await db.query('rollback');
+    }
+  });
+});
+
+describe('deadline strategy flag', () => {
+  for (const d of ['2025-03-01', '2025-03-15', '2025-04-07']) {
+    test(`strategy at ${d}: counts match the deadlines, flag follows the 30% / 50% bands, initiative linked`, async () => {
+      const rows = await all(`select * from get_deadlines('${d}')`);
+      const s = await one(`select * from get_deadline_strategy('${d}')`);
+      const red = rows.filter((r) => r.is_red).length;
+      assert.equal(num(s.open_deals), rows.length);
+      assert.equal(num(s.red_deals), red);
+      const share = rows.length ? red / rows.length : 0;
+      const expected = rows.length === 0 ? 'insufficient data' : red >= 3 && share >= 0.5 ? 'stop' : red >= 3 && share >= 0.3 ? 'change' : 'on target';
+      assert.equal(s.flag, expected);
+      if (expected === 'change' || expected === 'stop') {
+        assert.ok(['B1', 'B2', 'TARGET'].includes(s.initiative_id));
+        assert.ok(s.action && /Review the matching initiative/.test(s.action));
+      }
+    });
+  }
+  test('no strategy action in review mode', async () => {
+    const s = await one(`select * from get_deadline_strategy('2025-04-20')`);
+    assert.equal(s.action, null);
+  });
+});

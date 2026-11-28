@@ -33,6 +33,7 @@ const GROUPS: { key: string; label: string; items: Item[] }[] = [
     { href: '/payments', label: 'Payments', note: 'simulated' },
     { href: '/budgets', label: 'Budgets (cost table)' },
     { href: '/changes', label: 'What changed' },
+    { href: '/about', label: 'About and future scope' },
     { href: '/deliverables', label: 'Deliverables proof log', note: 'simulated' },
   ] },
 ];
@@ -105,6 +106,40 @@ function WeeklyLoop({ asOf, pathname, go }: { asOf: string; pathname: string; go
           Next week → {next.slice(8)}/{next.slice(5, 7)}
         </button>
       </div>
+    </div>
+  );
+}
+
+// One line per view: which phase it belongs to and the decision it supports (owner's brief: past / present / future views).
+const VIEWS: { prefix: string; phase: string; decision: string }[] = [
+  { prefix: '/plan', phase: 'Pre-launch (future)', decision: 'How many partnerships and how much cash to commit to for 2026, and which bets to fund.' },
+  { prefix: '/replay', phase: 'Pre-launch (past)', decision: 'Would our flags have told us earlier in 2025? Which signals to trust in 2026.' },
+  { prefix: '/data', phase: 'Pre-launch (past)', decision: 'Can we trust the numbers? Every dataset trap and whether the app handles it.' },
+  { prefix: '/brief', phase: 'During (now)', decision: 'What are the three things the team does this week, and who owns each.' },
+  { prefix: '/pipeline', phase: 'During (now)', decision: 'Which deals to move, which idle qualified brands to hand to whom, and which stale deals to close or drop.' },
+  { prefix: '/deadlines', phase: 'During (now)', decision: 'Which deals are behind T-40, T-35, T-30 or T-7 and need action today, or a change of strategy.' },
+  { prefix: '/tasks', phase: 'During (now)', decision: 'Who does what by when; what is overdue.' },
+  { prefix: '/initiatives', phase: 'During (now)', decision: 'Scale, change or stop each of the five bets.' },
+  { prefix: '/campaigns', phase: 'During (now)', decision: 'Which sponsor sources to scale, change or stop.' },
+  { prefix: '/owners', phase: 'During (now)', decision: 'Is work balanced across owners, and who is at risk of missing T-30.' },
+  { prefix: '/results', phase: 'Post-launch (past)', decision: 'How did we finish against target, and what never closed.' },
+  { prefix: '/report', phase: 'Post-launch (past)', decision: 'What to show each sponsor, and when to start the renewal conversation (T+14).' },
+  { prefix: '/renewals', phase: 'Post-launch (future)', decision: 'Which 2025 sponsors to approach first for 2026, and with what offer.' },
+  { prefix: '/log', phase: 'Post-launch (past)', decision: 'Who changed what, and when.' },
+  { prefix: '/payments', phase: 'During (now)', decision: 'Which simulated invoices to chase so cash lands before the event.' },
+  { prefix: '/budgets', phase: 'During (now)', decision: 'Is each campaign and bet worth its cost per rupee raised.' },
+  { prefix: '/changes', phase: 'During (now)', decision: 'Did the actions from the week before move the numbers (the Verify step).' },
+  { prefix: '/deliverables', phase: 'Post-launch (past)', decision: 'Which promised sponsor deliverables have proof, and which are still owed.' },
+  { prefix: '/about', phase: 'About', decision: 'What this tool does, how it is built, and what is deliberately not built yet.' },
+  { prefix: '/', phase: 'During (now)', decision: 'Are we on track for the target, and what are the top three actions this week.' },
+];
+
+function ViewStrip({ pathname }: { pathname: string }) {
+  const v = VIEWS.find((x) => (x.prefix === '/' ? pathname === '/' : pathname.startsWith(x.prefix)));
+  if (!v) return null;
+  return (
+    <div className="border-b border-line bg-surface px-4 py-1 text-xs text-muted">
+      <div className="mx-auto max-w-[1400px]"><b className="text-ink">{v.phase}</b> · Decision this view supports: {v.decision}</div>
     </div>
   );
 }
@@ -196,6 +231,7 @@ export default function Nav({ owners = [] }: { owners?: { owner_id: string; owne
         </div>
       </header>
       {!isPlan && <WeeklyLoop asOf={asOf} pathname={pathname} go={go} />}
+      <ViewStrip pathname={pathname} />
       {!isPlan && isReviewMode(asOf) && <ReviewBanner asOf={asOf} />}
     </>
   );

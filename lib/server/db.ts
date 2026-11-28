@@ -11,7 +11,7 @@ export const RPC_FUNCTIONS = [
   'get_assumptions', 'describe_schema', 'get_owner_workload', 'list_owners', 'get_projection', 'get_decision_flags',
   'get_proposal_sla', 'get_warm_intake', 'get_lost_deal_pricing', 'opportunities_asof', 'list_activations',
   'plan_2026', 'get_target_trend', 'list_payments', 'get_settings', 'get_flag_thresholds', 'get_pace', 'get_seven_day_rule',
-  'get_inbound_page', 'get_outreach_context', 'get_renewals', 'list_deliverables', 'get_deadlines', 'get_team', 'get_audience', 'plan_bets', 'plan_capacity', 'get_considered_bets', 'get_top_action', 'get_stage_close_rates', 'get_forecast_stages', 'get_forecast', 'get_review_summary',
+  'get_inbound_page', 'get_outreach_context', 'get_renewals', 'list_deliverables', 'get_deadlines', 'get_deadline_strategy', 'get_team', 'get_audience', 'plan_bets', 'plan_capacity', 'get_considered_bets', 'get_top_action', 'get_stage_close_rates', 'get_forecast_stages', 'get_forecast', 'get_review_summary',
   'get_cold_unqualified', 'get_kind_overlap', 'get_initiatives', 'get_budget_summary', 'list_costs', 'get_data_checks',
   'explain_change', 'replay_weeks', 'get_replay_week', 'get_backtest', 'get_monday_brief', 'get_edit_log', 'get_import_log',
   'list_campaigns', 'plan_scenarios', 'get_tier_inventory', 'get_payment_terms_test', 'get_team_roles', 'get_rebalance_plan',

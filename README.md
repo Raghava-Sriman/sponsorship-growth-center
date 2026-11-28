@@ -297,10 +297,11 @@ No peer-reviewed paper on speed of response to sponsor leads was found; the 4-da
 - **Gemini free tier:** about 20 requests per model per day. When quotas run out the analyst falls back to Flash-Lite, then says the quota is spent; a billed key removes the limit.
 - **Upload and reset are destructive by design** and sit behind confirm dialogs.
 
-## Future scope
-- **Contact enrichment:** job titles, LinkedIn and company size for each sponsor contact, so outreach goes to the partnerships or marketing lead (the contact on all 58 opportunities in 2025).
+## Future scope (NOT built; also listed on the in-app **About and future scope** page, `/about`)
+- **Contact scraping / enrichment:** job titles, LinkedIn and company size for each sponsor contact, so outreach goes to the partnerships or marketing lead (the contact on all 58 opportunities in 2025).
 - **Email sending:** send the copilot's drafts from the app (with approval), log sends and replies back into `sponsor_interactions`, and measure reply rates live.
 - **Real auth and roles:** sign-in with a head role and owner roles enforced by RLS, so owners edit only their own deals and tasks and the edit log records real users.
+- **Live CRM integration:** a two-way sync with a CRM (HubSpot, Salesforce) instead of the one-off spreadsheet load.
 - Real payments (bank or invoicing integration) to replace the simulated rule.
 
 More judgment calls are in [DECISIONS.md](DECISIONS.md); the brief-by-brief status is in [STATUS.md](STATUS.md).

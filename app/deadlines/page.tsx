@@ -1,8 +1,9 @@
 import { rpc } from '@/lib/server/db';
 import { getRole } from '@/lib/server/role';
-import { parseAsOf, inr, istDate, label, isReviewMode } from '@/lib/format';
+import { parseAsOf, inr, istDate, label, isReviewMode, withAsOf } from '@/lib/format';
 import { addDays } from '@/lib/dates';
-import { Card, ErrorBox, Note, PageHeader, Pill, SimulatedBadge } from '@/components/ui';
+import Link from 'next/link';
+import { Card, ErrorBox, Flag, Note, PageHeader, Pill, SimulatedBadge } from '@/components/ui';
 import { TaskDraftButton } from '@/components/pipeline';
 
 export const dynamic = 'force-dynamic';
@@ -16,8 +17,10 @@ export default async function Deadlines({ searchParams }: { searchParams: Promis
   const review = isReviewMode(asOf);
   const { role, ownerId } = await getRole();
   let rows: R[];
+  let strat: R | undefined;
   try {
     rows = await rpc<R>('get_deadlines', { as_of: asOf });
+    strat = (await rpc<R>('get_deadline_strategy', { as_of: asOf }))[0];
   } catch (e) {
     return <ErrorBox error={e} />;
   }
@@ -46,6 +49,15 @@ export default async function Deadlines({ searchParams }: { searchParams: Promis
         <SimulatedBadge />
       </PageHeader>
       {review && <Note tone="warn">Review mode: the event is over. Bars show where each deal stood; no tasks are suggested.</Note>}
+      {!ownerId && strat && strat.flag !== 'insufficient data' && (
+        <Card title="Strategy flag: how many deals are red" right={<Flag flag={strat.flag} />}
+          subtitle={`${strat.red_deals} of ${strat.open_deals} open deals are red (${Math.round(Number(strat.red_share ?? 0) * 100)}%): ${strat.red_t40} past T-40 without a proposal, ${strat.red_t35} unsigned at T-35, ${strat.red_t30} unconfirmed at T-30, ${strat.red_t7} unpaid at T-7 (simulated). Change at 30% red, stop at 50% (3+ deals).`}>
+          {strat.action ? (
+            <p className="text-sm">{strat.action}{' '}
+              <Link href={`${withAsOf('/initiatives', asOf)}#${strat.initiative_id}`} className="font-semibold text-accent underline">Open {strat.initiative_name ?? 'the whole-target row'} to change or stop it →</Link></p>
+          ) : <p className="text-sm text-muted">{review ? 'Review mode: no recommendations.' : 'Red deals are within the limit: handle them one by one with the alerts below.'}</p>}
+        </Card>
+      )}
 
       <Card title={`Timeline (${rows.length} deals, ${reds.length} red)`} subtitle="Hover a bar for details. The dashed line is the as-of date. Cash status uses simulated payments.">
         {rows.length === 0 ? <p className="text-sm text-muted">No open deals on this date.</p> : (

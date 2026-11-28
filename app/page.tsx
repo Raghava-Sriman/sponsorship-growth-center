@@ -5,6 +5,7 @@ import { Card, ErrorBox, Flag, Note, PageHeader, Sim, SimulatedBadge, Stat, Tabl
 import { FunnelBars, TrendChart } from '@/components/charts';
 import { MyWork, TeamTable } from '@/components/team';
 import { getRole } from '@/lib/server/role';
+import { TaskDraftButton } from '@/components/pipeline';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,13 +31,14 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       rpc<R>('get_forecast_stages', { as_of: asOf }),
       rpcOne<R>('get_kind_overlap', { as_of: asOf }),
     ]);
-    const [audience, team, deadlines, tasks] = await Promise.all([
+    const [audience, team, deadlines, tasks, brief] = await Promise.all([
       rpcOne<R>('get_audience', { as_of: asOf }),
       rpc<R>('get_team', { as_of: asOf }),
       ownerId ? rpc<R>('get_deadlines', { as_of: asOf }) : Promise.resolve([] as R[]),
       ownerId ? rpc<R>('list_tasks', { p_owner_id: ownerId, p_open_only: true, as_of: asOf }) : Promise.resolve([] as R[]),
+      rpc<R>('get_monday_brief', { as_of: asOf }),
     ]);
-    data = { targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap, audience, team, deadlines, tasks };
+    data = { targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap, audience, team, deadlines, tasks, brief };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
@@ -78,6 +80,8 @@ export default async function Overview({ searchParams }: { searchParams: Promise
             sub={p.days_to_event > 0 ? 'to the event (12 Apr 2025, 10:00)' : 'event held 12–13 Apr 2025'} />
         </div>
       </div>
+
+      <TopActions rows={data.brief} asOf={asOf} review={review} ownerId={ownerId} myDeals={myDeals} />
 
       {ownerId ? <MyWork name={myName} deals={myDeals} tasks={data.tasks} asOf={asOf} /> : <TeamTable rows={team} asOf={asOf} />}
 
@@ -245,5 +249,38 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         )}
       </Card>
     </div>
+  );
+}
+
+// Top 3 actions for the selected date and role (from get_monday_brief). One click opens the place to act; Create task shows a draft first.
+function TopActions({ rows, asOf, review, ownerId, myDeals }: { rows: R[]; asOf: string; review: boolean; ownerId: string | null; myDeals: R[] }) {
+  if (review) return <Note tone="warn">Review mode: results only, so no actions are suggested for this date.</Note>;
+  const actions = rows.filter((r) => r.section === 'action' && (!ownerId || r.owner_id === ownerId)).slice(0, 3);
+  const where = (a: R) => a.initiative_id === 'B2' ? '/pipeline#idle' : a.initiative_id === 'B1' ? '/payments' : /stale/i.test(a.title) ? '/pipeline' : '/initiatives';
+  // An owner with no brief action still sees their most urgent deals (red first, then at risk).
+  const own = ownerId && actions.length === 0 ? [...myDeals].sort((a, b) => Number(b.is_red) - Number(a.is_red) || Number(b.at_risk_t30) - Number(a.at_risk_t30)).slice(0, 3) : [];
+  return (
+    <Card title={ownerId ? 'Your top 3 actions' : 'Top 3 actions this week'}
+      subtitle={ownerId ? 'Demo role: only your work.' : 'Where we are behind and what to do about it. Each opens the page where you act; Create task shows a draft first.'}>
+      {actions.length === 0 && own.length === 0 ? <p className="text-sm text-muted">No open actions on this date.</p> : (
+        <ol className="divide-y divide-line">
+          {actions.map((a, i) => (
+            <li key={i} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+              <div><b>{i + 1}. {a.title}</b><div className="text-xs text-muted">{a.detail} · owner {a.owner_name ?? 'unassigned'}</div></div>
+              <div className="flex items-center gap-2">
+                <Link href={withAsOf(where(a), asOf)} className="text-xs font-semibold text-accent underline">Open →</Link>
+                <TaskDraftButton small label="Create task" tasks={[{ title: a.title, description: a.detail, owner_id: a.owner_id, owner_name: a.owner_name, related_campaign_id: a.related_campaign_id, initiative_id: a.initiative_id, due_date: a.due_date }]} />
+              </div>
+            </li>
+          ))}
+          {own.map((d, i) => (
+            <li key={d.opportunity_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+              <div><b>{i + 1}. {d.is_red ? 'Red' : 'At risk'}: {d.opportunity_name}</b><div className="text-xs text-muted">{d.reasons ?? 'Close, advance or drop before T-30.'}</div></div>
+              <Link href={withAsOf('/deadlines', asOf)} className="text-xs font-semibold text-accent underline">Open →</Link>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Card>
   );
 }

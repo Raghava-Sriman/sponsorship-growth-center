@@ -990,6 +990,40 @@ language sql stable as $$
   order by (f.r40 or f.r35 or f.r30 or f.r7) desc, f.r7 desc, f.r40 desc, f.created_at
 $$;
 
+-- Strategy flag for the Deadlines page: too many red deals is a strategy problem, not a task problem.
+-- change = red share >= 30% (and 3+ red deals); stop = >= 50%. The dominant reason picks the matching initiative:
+-- before proposal at T-40 -> B2 (7-day rule), not signed by T-35 or cash unpaid at T-7 -> B1 (payment terms), not confirmed at T-30 -> TARGET (pace).
+create or replace function get_deadline_strategy(as_of date)
+returns table (open_deals int, red_deals int, red_share numeric, red_t40 int, red_t35 int, red_t30 int, red_t7 int,
+               flag text, initiative_id text, initiative_name text, action text)
+language sql stable as $$
+  with d as (select * from get_deadlines(as_of)),
+  c as (
+    select count(*)::int n, count(*) filter (where is_red)::int r,
+           count(*) filter (where red_t40)::int r40, count(*) filter (where red_t35)::int r35,
+           count(*) filter (where red_t30)::int r30, count(*) filter (where red_t7)::int r7 from d
+  ),
+  k as (
+    select c.*, round(c.r::numeric / nullif(c.n, 0), 4) share,
+           case when c.n = 0 then 'insufficient data'
+                when c.r >= 3 and c.r::numeric / c.n >= th('deadline_red_stop', 0.5) then 'stop'
+                when c.r >= 3 and c.r::numeric / c.n >= th('deadline_red_change', 0.3) then 'change'
+                else 'on target' end flag,
+           case when greatest(c.r40, c.r35 + c.r7, c.r30) = c.r35 + c.r7 and c.r35 + c.r7 > 0 then 'B1'
+                when greatest(c.r40, c.r35 + c.r7, c.r30) = c.r40 and c.r40 > 0 then 'B2'
+                when c.r30 > 0 then 'TARGET' end init
+    from c
+  )
+  select k.n, k.r, k.share, k.r40, k.r35, k.r30, k.r7, k.flag, k.init, i.name,
+         case when is_review_mode(as_of) then null
+              when k.flag in ('change', 'stop') then initcap(k.flag) || ': ' || k.r || ' of ' || k.n || ' open deals are red (' || round(k.share * 100) || '%). Most are '
+                || case k.init when 'B1' then 'unsigned at T-35 or unpaid at T-7' when 'B2' then 'still pre-proposal after T-40' else 'unconfirmed after T-30' end
+                || '. Review the matching initiative: ' || coalesce(i.name, 'whole target') || '.'
+              else null end
+  from k left join initiatives i on i.id = k.init
+$$;
+
+
 -- Team view for the sponsorship head: per owner, brands, open deals, tasks, overdue tasks, deals at risk of missing T-30.
 create or replace function get_team(as_of date)
 returns table (owner_id text, owner_name text, brands_owned int, open_deals int, open_pipeline_inr numeric, confirmed_deals int,
