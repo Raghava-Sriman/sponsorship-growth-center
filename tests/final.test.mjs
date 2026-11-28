@@ -268,3 +268,86 @@ describe('stored answers and wording stay in step with the SQL', () => {
     for (const f of files) for (const re of BAD) assert.ok(!re.test(read(f)), `${f} matches ${re}`);
   });
 });
+
+describe('per-table cache keys are sound: a write never changes a function that does not list the written table', () => {
+  const tx = async (fn) => { await db.query('begin'); try { await fn(); } finally { await db.query('rollback'); } };
+  const D = '2025-03-15';
+  test('dependency map: funnel ignores tasks and payments, tasks list ignores the deal history, forecast reads the ledger', async () => {
+    const m = Object.fromEntries((await all('select fn, tables, all_tables from get_rpc_deps()')).map((r) => [r.fn, r]));
+    assert.ok(m.get_funnel.tables.includes('opportunity_history') && !m.get_funnel.tables.includes('tasks') && !m.get_funnel.tables.includes('payments'));
+    assert.ok(m.list_tasks.tables.includes('tasks') && !m.list_tasks.tables.includes('opportunity_history'));
+    assert.ok(m.get_forecast.tables.includes('payment_receipts') && m.get_cash_position.tables.includes('payment_receipts'));
+  });
+  test('a write bumps only the tables it touched', async () => tx(async () => {
+    const v = async () => Object.fromEntries((await all('select tbl, v from get_table_versions()')).map((r) => [r.tbl, Number(r.v)]));
+    const a = await v();
+    await db.query(`select * from create_tasks('[{"title":"dep probe","owner_id":"T03"}]'::jsonb)`);
+    const b = await v();
+    assert.ok((b.tasks ?? 0) > (a.tasks ?? 0)); assert.equal(b.opportunity_history ?? 0, a.opportunity_history ?? 0); assert.equal(b.payments ?? 0, a.payments ?? 0);
+  }));
+  test('soundness over every single-date function and five kinds of write', async () => {
+    const fns = (await all(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.pronargs = 1 and p.proargnames[1] = 'as_of'
+                            and p.proargtypes::text = '1082' and p.provolatile in ('s','i') and p.proretset order by 1`)).map((r) => r.proname);
+    assert.ok(fns.length > 30);
+    const deps = Object.fromEntries((await all('select fn, tables, all_tables from get_rpc_deps()')).map((r) => [r.fn, r]));
+    const snap = async () => { const o = {}; for (const f of fns) o[f] = JSON.stringify((await all(`select coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb) j from ${f}('${D}') t`))[0].j); return o; };
+    const verions = async () => Object.fromEntries((await all('select tbl, v from get_table_versions()')).map((r) => [r.tbl, Number(r.v)]));
+    const open = (await all(`select f.opportunity_id, f.stage from get_forecast_deals('${D}') f where not f.is_new and (select max(effective_at) from opportunity_history h where h.opportunity_id = f.opportunity_id) < '2025-03-15T00:00:00+05:30' limit 1`))[0];
+    const pay = (await all('select id from payments order by id limit 1'))[0];
+    const writes = [
+      `select * from create_tasks('[{"title":"soundness","owner_id":"T03","due_date":"2025-03-10"}]'::jsonb)`,
+      `select update_payment(${pay.id}, '{"received_amount_inr":"1000","received_at":"2025-03-10T12:00:00+05:30"}'::jsonb)`,
+      `select * from change_opportunity_stage('${open.opportunity_id}', 'partner_confirmed', '2025-03-15T12:00:00+05:30'::timestamptz)`,
+      `select update_setting('payment_terms_days', 14)`,
+      `select update_flag_threshold('sla_days', 6)`,
+    ];
+    let checked = 0;
+    for (const w of writes) await tx(async () => {
+      const before = await snap(); const v0 = await verions();
+      await db.query(w);
+      const after = await snap(); const v1 = await verions();
+      const bumped = Object.keys(v1).filter((t) => v1[t] !== (v0[t] ?? 0));
+      assert.ok(bumped.length > 0, `no table bumped for ${w}`);
+      for (const f of fns) {
+        if (before[f] === after[f]) continue;
+        const d = deps[f];
+        assert.ok(d && (d.all_tables || d.tables.some((t) => bumped.includes(t))), `${f} changed after "${w.slice(0, 60)}" but lists ${d?.tables?.join(',')}; bumped ${bumped.join(',')}`);
+        checked++;
+      }
+    });
+    assert.ok(checked > 10, `only ${checked} changed outputs were checked`);
+  });
+});
+
+describe('cash target (E23), edit snapshots, editable handoff hours', () => {
+  const tx = async (fn) => { await db.query('begin'); try { await fn(); } finally { await db.query('rollback'); } };
+  test('E23: target Rs 28.3L to Rs 25L recalculates attainment and gap; a what-if never saves; saving does', async () => tx(async () => {
+    const a = (await all(`select * from get_cash_target('2025-04-20')`))[0];
+    assert.equal(Number(a.target_inr), 2830000); assert.match(a.target_source, /saved target/);
+    const b = (await all(`select * from get_cash_target('2025-04-20', 2500000)`))[0];
+    assert.equal(Number(b.target_inr), 2500000); assert.match(b.target_source, /what-if/);
+    assert.ok(Number(b.attainment_received) > Number(a.attainment_received));
+    assert.equal(Number(b.gap_to_target_inr), Math.max(2500000 - Number(b.forecast_cash_inr), 0));
+    assert.equal(Number((await all(`select * from get_cash_target('2025-04-20')`))[0].target_inr), 2830000);   // not saved
+    await db.query(`select update_setting('cash_target_inr', 2500000)`);
+    const c = (await all(`select * from get_cash_target('2025-04-20')`))[0];
+    assert.equal(Number(c.target_inr), 2500000); assert.match(c.target_source, /saved/);
+  }));
+  test('headline numbers and edit snapshots (a log table: it never bumps a table version)', async () => tx(async () => {
+    const h = (await all(`select * from get_headline('2025-03-15')`))[0];
+    assert.equal(Number(h.confirmed), 17); assert.equal(Number(h.projected_deals), 24.6);
+    const v0 = Number((await all(`select coalesce(sum(v),0) s from get_table_versions()`))[0].s);
+    await db.query(`select record_edit_snapshot('2025-03-15', 'change_stage', 'probe', '{"confirmed":17}'::jsonb, '{"confirmed":18}'::jsonb)`);
+    assert.equal((await all(`select * from get_edit_snapshots(5)`))[0].action, 'change_stage');
+    assert.equal(Number((await all(`select coalesce(sum(v),0) s from get_table_versions()`))[0].s), v0);
+    await db.query(`select reset_demo_data()`);
+    assert.equal((await all(`select * from get_edit_snapshots(5)`)).length, 0);
+  }));
+  test('hours per handoff is an editable assumption [A]: 1 h gives near capacity, 1.5 h gives over capacity', async () => tx(async () => {
+    const p = async () => (await all(`select * from get_team('2025-03-15') where owner_id = 'T02'`))[0];
+    assert.match((await p()).load_label, /near capacity/);
+    await db.query(`select update_assumption('handoff_hours', 1.5)`);
+    const q = await p();
+    assert.equal(Number(q.est_hours_week), 12); assert.match(q.load_label, /over capacity/); assert.equal(q.overloaded, true);
+  }));
+});

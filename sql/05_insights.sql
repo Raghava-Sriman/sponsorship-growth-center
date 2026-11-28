@@ -598,6 +598,20 @@ language sql stable as $$
   from e, c, b, w
 $$;
 
+-- Cash target: attainment and gap against the saved target (setting, default Stretch Rs 28.3L) or a what-if target that is never saved.
+create or replace function get_cash_target(as_of date, p_target numeric default null)
+returns table (as_of_date date, target_inr numeric, target_source text, received_before_event_inr numeric, forecast_cash_inr numeric,
+               attainment_received numeric, attainment_forecast numeric, gap_to_target_inr numeric, still_needed_from_receipts_inr numeric)
+language sql stable as $$
+  with c as (select * from get_cash_position(as_of)), f as (select * from get_forecast(as_of)),
+  t as (select coalesce(p_target, setting_num('cash_target_inr', 2830000)) v,
+               case when p_target is not null then 'what-if target (not saved)' when exists (select 1 from settings where key = 'cash_target_inr') then 'saved target [A]' else 'default: Stretch [A]' end src)
+  select as_of, t.v, t.src, c.received_before_event_inr, f.projected_cash_before_event_inr,
+         round(c.received_before_event_inr / nullif(t.v, 0), 4), round(f.projected_cash_before_event_inr / nullif(t.v, 0), 4),
+         greatest(t.v - f.projected_cash_before_event_inr, 0), greatest(t.v - c.received_before_event_inr, 0)
+  from c, f, t
+$$;
+
 -- ---------- review mode summary (after the event) ----------
 create or replace function get_review_summary(as_of date)
 returns table (review_mode boolean, confirmed int, target numeric, confirmed_value_inr numeric, never_closed_inr numeric,
@@ -1366,7 +1380,7 @@ language sql stable as $$
   idle as (select owner_id, count(*) n from list_idle_qualified(as_of) group by 1),
   meet as (select owner_id, sum(case stage when 'prospecting' then 2.5 when 'contacted' then 2.5 when 'proposal_sent' then 2 when 'negotiating' then 1 else 0 end) h
            from opportunities_asof(as_of) where is_open group by 1),
-  t as (select w.*, coalesce((select n from idle where idle.owner_id = w.owner_id), 0) * 1.0
+  t as (select w.*, coalesce((select n from idle where idle.owner_id = w.owner_id), 0) * assumption_num('handoff_hours', 1)
                     + coalesce((select h from meet where meet.owner_id = w.owner_id), 0) + w.open_tasks * 1.0 hrs,
                assumption_num('team_hours_per_week', 10) cap
         from get_owner_workload(as_of) w)
@@ -1377,11 +1391,11 @@ language sql stable as $$
          round(t.hrs, 1), t.cap, t.hrs > t.cap,
          coalesce((select n from idle where idle.owner_id = t.owner_id), 0)::int,
          (t.overdue_tasks + (select count(*) from list_stale_opportunities(as_of, 14) s where s.owner_id = t.owner_id))::int,
-         coalesce((select n from idle where idle.owner_id = t.owner_id), 0) * 1.0,
-         case when t.hrs > t.cap then 'overloaded'
+         coalesce((select n from idle where idle.owner_id = t.owner_id), 0) * assumption_num('handoff_hours', 1),
+         case when t.hrs > t.cap then 'over capacity'
               when t.hrs >= 0.8 * t.cap then 'near capacity'
               else 'has room' end
-           || case when coalesce((select n from idle where idle.owner_id = t.owner_id), 0) * 2 >= t.hrs and t.hrs > 0 then ' (mostly handoffs)' else '' end
+           || case when coalesce((select n from idle where idle.owner_id = t.owner_id), 0) * assumption_num('handoff_hours', 1) * 2 >= t.hrs and t.hrs > 0 then ' (mostly handoffs)' else '' end
   from t
   order by t.open_opportunities desc, t.owner_name
 $$;

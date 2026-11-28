@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-28T21:33:37.710Z",
+  "at": "2026-11-28T22:39:54.735Z",
   "as_of": "2025-03-15",
   "live_ai_calls": 0,
   "results": [
@@ -371,6 +371,308 @@
       "detail": [
         "get_targets"
       ]
+    },
+    {
+      "name": "post-edit value change: explain_edit and get_forecast called, forecast cash before and after, no refusal",
+      "ok": true,
+      "detail": {
+        "names": [
+          "get_forecast",
+          "explain_edit"
+        ],
+        "pe_e1": {
+          "id": 3,
+          "at": "2026-11-28T22:39:51.243Z",
+          "as_of": "2025-03-15",
+          "action": "change_stage",
+          "summary": "change_stage: opportunity_id=O048, stage=negotiating, effective_at=2025-03-15T23:59:00+05:30, proposed_value_inr=180000",
+          "before": {
+            "confirmed": 17,
+            "qualified": 55,
+            "open_deals": 30,
+            "projected_deals": 24.6,
+            "forecast_cash_inr": 1632325,
+            "forecast_cash_inr_text": "₹16,32,325 (₹16.3L)",
+            "confirmed_value_inr": 1505000,
+            "confirmed_value_inr_text": "₹15,05,000 (₹15.1L)",
+            "invoiced_unpaid_inr": 930000,
+            "invoiced_unpaid_inr_text": "₹9,30,000 (₹9.3L)",
+            "received_before_event_inr": 315000,
+            "received_before_event_inr_text": "₹3,15,000 (₹3.1L)"
+          },
+          "after": {
+            "confirmed": 17,
+            "qualified": 55,
+            "open_deals": 30,
+            "projected_deals": 24.7,
+            "forecast_cash_inr": 1666525,
+            "forecast_cash_inr_text": "₹16,66,525 (₹16.7L)",
+            "confirmed_value_inr": 1505000,
+            "confirmed_value_inr_text": "₹15,05,000 (₹15.1L)",
+            "invoiced_unpaid_inr": 930000,
+            "invoiced_unpaid_inr_text": "₹9,30,000 (₹9.3L)",
+            "received_before_event_inr": 315000,
+            "received_before_event_inr_text": "₹3,15,000 (₹3.1L)"
+          }
+        }
+      },
+      "case": "value change"
+    },
+    {
+      "name": "post-edit stage change: confirmed goes up by one, before and after in the reply, no refusal",
+      "ok": true,
+      "detail": {
+        "names": [
+          "get_forecast",
+          "list_opportunities",
+          "explain_edit"
+        ],
+        "pe_e2": {
+          "id": 4,
+          "at": "2026-11-28T22:39:51.953Z",
+          "as_of": "2025-03-15",
+          "action": "change_stage",
+          "summary": "change_stage: opportunity_id=O058, stage=partner_confirmed, effective_at=2025-03-15T23:59:00+05:30",
+          "before": {
+            "confirmed": 17,
+            "qualified": 55,
+            "open_deals": 30,
+            "projected_deals": 24.7,
+            "forecast_cash_inr": 1666525,
+            "forecast_cash_inr_text": "₹16,66,525 (₹16.7L)",
+            "confirmed_value_inr": 1505000,
+            "confirmed_value_inr_text": "₹15,05,000 (₹15.1L)",
+            "invoiced_unpaid_inr": 930000,
+            "invoiced_unpaid_inr_text": "₹9,30,000 (₹9.3L)",
+            "received_before_event_inr": 315000,
+            "received_before_event_inr_text": "₹3,15,000 (₹3.1L)"
+          },
+          "after": {
+            "confirmed": 18,
+            "qualified": 55,
+            "open_deals": 29,
+            "projected_deals": 26.4,
+            "forecast_cash_inr": 1766949,
+            "forecast_cash_inr_text": "₹17,66,949 (₹17.7L)",
+            "confirmed_value_inr": 1595000,
+            "confirmed_value_inr_text": "₹15,95,000 (₹15.9L)",
+            "invoiced_unpaid_inr": 1020000,
+            "invoiced_unpaid_inr_text": "₹10,20,000 (₹10.2L)",
+            "received_before_event_inr": 315000,
+            "received_before_event_inr_text": "₹3,15,000 (₹3.1L)"
+          }
+        }
+      },
+      "case": "stage change"
+    },
+    {
+      "name": "post-edit payment marked: explain_edit and get_cash_position called, simulated caveat, no refusal",
+      "ok": true,
+      "detail": {
+        "names": [
+          "get_cash_position",
+          "explain_edit"
+        ],
+        "ed": "ok",
+        "pe_e3": {
+          "id": 5,
+          "at": "2026-11-28T22:39:52.592Z",
+          "as_of": "2025-03-15",
+          "action": "update_payment",
+          "summary": "update_payment: id=2",
+          "before": {
+            "confirmed": 18,
+            "qualified": 55,
+            "open_deals": 29,
+            "projected_deals": 26.4,
+            "forecast_cash_inr": 1766949,
+            "forecast_cash_inr_text": "₹17,66,949 (₹17.7L)",
+            "confirmed_value_inr": 1595000,
+            "confirmed_value_inr_text": "₹15,95,000 (₹15.9L)",
+            "invoiced_unpaid_inr": 1020000,
+            "invoiced_unpaid_inr_text": "₹10,20,000 (₹10.2L)",
+            "received_before_event_inr": 315000,
+            "received_before_event_inr_text": "₹3,15,000 (₹3.1L)"
+          },
+          "after": {
+            "confirmed": 18,
+            "qualified": 55,
+            "open_deals": 29,
+            "projected_deals": 26.4,
+            "forecast_cash_inr": 1766949,
+            "forecast_cash_inr_text": "₹17,66,949 (₹17.7L)",
+            "confirmed_value_inr": 1595000,
+            "confirmed_value_inr_text": "₹15,95,000 (₹15.9L)",
+            "invoiced_unpaid_inr": 1010000,
+            "invoiced_unpaid_inr_text": "₹10,10,000 (₹10.1L)",
+            "received_before_event_inr": 325000,
+            "received_before_event_inr_text": "₹3,25,000 (₹3.3L)"
+          }
+        }
+      },
+      "case": "payment marked"
+    },
+    {
+      "name": "post-edit deal withdrawn: explain_edit and get_forecast called, projected deals before and after, no refusal",
+      "ok": true,
+      "detail": {
+        "names": [
+          "get_forecast",
+          "explain_edit"
+        ],
+        "pe_e4": {
+          "id": 6,
+          "at": "2026-11-28T22:39:53.235Z",
+          "as_of": "2025-03-15",
+          "action": "close_deal",
+          "summary": "close_deal: opportunity_id=O053, outcome=withdrawn, reason=mock test, effective_at=2025-03-15T23:59:00+05:30",
+          "before": {
+            "confirmed": 18,
+            "qualified": 55,
+            "open_deals": 29,
+            "projected_deals": 26.4,
+            "forecast_cash_inr": 1766949,
+            "forecast_cash_inr_text": "₹17,66,949 (₹17.7L)",
+            "confirmed_value_inr": 1595000,
+            "confirmed_value_inr_text": "₹15,95,000 (₹15.9L)",
+            "invoiced_unpaid_inr": 1010000,
+            "invoiced_unpaid_inr_text": "₹10,10,000 (₹10.1L)",
+            "received_before_event_inr": 325000,
+            "received_before_event_inr_text": "₹3,25,000 (₹3.3L)"
+          },
+          "after": {
+            "confirmed": 18,
+            "qualified": 55,
+            "open_deals": 28,
+            "projected_deals": 25.8,
+            "forecast_cash_inr": 1725704,
+            "forecast_cash_inr_text": "₹17,25,704 (₹17.3L)",
+            "confirmed_value_inr": 1595000,
+            "confirmed_value_inr_text": "₹15,95,000 (₹15.9L)",
+            "invoiced_unpaid_inr": 1010000,
+            "invoiced_unpaid_inr_text": "₹10,10,000 (₹10.1L)",
+            "received_before_event_inr": 325000,
+            "received_before_event_inr_text": "₹3,25,000 (₹3.3L)"
+          }
+        }
+      },
+      "case": "deal withdrawn"
+    },
+    {
+      "name": "E23 target changed: get_cash_target called with target_inr 2500000, what-if not saved, attainment and gap in the reply",
+      "ok": true,
+      "detail": {
+        "a": {
+          "as_of": "2025-03-15",
+          "target_inr": 2500000
+        },
+        "tt": {
+          "as_of_date": "2025-03-15",
+          "target_inr": 2500000,
+          "target_inr_text": "₹25,00,000 (₹25.0L)",
+          "target_source": "what-if target (not saved)",
+          "received_before_event_inr": 325000,
+          "received_before_event_inr_text": "₹3,25,000 (₹3.3L)",
+          "forecast_cash_inr": 1725704,
+          "forecast_cash_inr_text": "₹17,25,704 (₹17.3L)",
+          "attainment_received": 0.13,
+          "attainment_forecast": 0.6903,
+          "gap_to_target_inr": 774296,
+          "gap_to_target_inr_text": "₹7,74,296 (₹7.7L)",
+          "still_needed_from_receipts_inr": 2175000,
+          "still_needed_from_receipts_inr_text": "₹21,75,000 (₹21.8L)"
+        }
+      },
+      "case": "E23"
+    },
+    {
+      "name": "E15 cold underperformance: compare_campaigns + reply rates by touch; observed leakage, no invented causes",
+      "ok": true,
+      "detail": [
+        "compare_campaigns",
+        "get_reply_rates_by_touch"
+      ],
+      "case": "E15"
+    },
+    {
+      "name": "E17 five extra hours: get_monday_brief; ranked by cash per hour with urgency as the tie-break, hours tagged [G]",
+      "ok": true,
+      "detail": [
+        "get_monday_brief"
+      ],
+      "case": "E17"
+    },
+    {
+      "name": "E18 unlikely to close: forecast and open deals; stage age, assumptions named",
+      "ok": true,
+      "detail": [
+        "get_forecast",
+        "list_opportunities"
+      ],
+      "case": "E18"
+    },
+    {
+      "name": "E19 inbound spend: initiatives and budgets; thresholds, minimum sample, backtest caveat",
+      "ok": true,
+      "detail": [
+        "get_budgets",
+        "get_initiatives"
+      ],
+      "case": "E19"
+    },
+    {
+      "name": "E20 forecast declined: explain_change between two snapshots seven days apart plus the forecast",
+      "ok": true,
+      "detail": {
+        "names": [
+          "get_forecast",
+          "explain_change"
+        ],
+        "ec": {
+          "date_a": "2025-03-08",
+          "date_b": "2025-03-15"
+        }
+      },
+      "case": "E20"
+    },
+    {
+      "name": "E21 Gold uptake: guardrails required (average deal, cash per proposal, margin), minimum offers, backtest caveat",
+      "ok": true,
+      "detail": [
+        "get_initiatives",
+        "get_deal_stats"
+      ],
+      "case": "E21"
+    },
+    {
+      "name": "E26 worst campaign then why: the follow-up keeps the campaign context (same campaign id passed to the reply-rate tool)",
+      "ok": true,
+      "detail": {
+        "worst": "SC01",
+        "a": {
+          "as_of": "2025-03-15",
+          "campaign_id": "SC01"
+        }
+      },
+      "case": "E26"
+    },
+    {
+      "name": "E27 collection 90%: run_plan_scenario with prefest_collection_base 0.9; hypothetical, nothing saved",
+      "ok": true,
+      "detail": {
+        "overrides": {
+          "prefest_collection_base": 0.9
+        }
+      },
+      "case": "E27"
+    },
+    {
+      "name": "E29 manager opinion: describe_schema; says the data cannot answer and the answer is unknown",
+      "ok": true,
+      "detail": [
+        "describe_schema"
+      ],
+      "case": "E29"
     }
   ]
 }

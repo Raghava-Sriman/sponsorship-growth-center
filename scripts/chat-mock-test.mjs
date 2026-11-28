@@ -22,7 +22,7 @@ const tool = (res, name) => {
   return null;
 };
 const results = [];
-const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : `  ${JSON.stringify(detail).slice(0, 300)}`}`); };
+const check = (name, ok, detail, caseId) => { results.push({ name, ok: !!ok, detail, ...(caseId ? { case: caseId } : {}) }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : `  ${JSON.stringify(detail).slice(0, 300)}`}`); };
 
 try {
   await wait();
@@ -83,6 +83,79 @@ try {
   const after = await (await fetch(`${BASE}/payments?asof=${AS}`)).text();
   const used = (r.toolCalls ?? []).map((t) => t.name);
   check('E40: the analyst cannot mark an invoice paid (read-only tools, payments unchanged)', !used.some((n) => /payment|update|record|verify/.test(n)) && before.length > 1000 && (before.match(/part paid|received/g) ?? []).length === (after.match(/part paid|received/g) ?? []).length, used);
+
+  // ---------- 12. post-edit questions: the Copilot must use the edit and forecast tools and never say the data cannot answer ----------
+  const EOD = `${AS}T23:59:00+05:30`;
+  const names = (res) => (res.toolCalls ?? []).map((t) => t.name);
+  const argsOf = (res, n) => (res.toolCalls ?? []).find((t) => t.name === n)?.args ?? {};
+  const REFUSE = /can.?t answer|cannot answer|data can.?t|not (modifiable|tracked)/i;
+  let want = 0;
+  const askAfterEdit = async (question, tag) => {
+    want++;
+    for (let i = 0; i < 40; i++) {                       // the snapshot is written in the background after the edit
+      const res = await ask(question);
+      const n = tool(res, 'explain_edit')?.edits_newest_first?.length ?? 0;
+      const e = tool(res, 'explain_edit')?.edits_newest_first?.[0];
+      if (e && (e.summary ?? '').includes(tag)) return res;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    return ask(question);
+  };
+  const num = (v) => Number(v);
+  // value change
+  let ed = await post('change_stage', { opportunity_id: 'O048', stage: 'negotiating', proposed_value_inr: 180000, effective_at: EOD });
+  const pe_r1 = await askAfterEdit('I changed the value of Evergreen Pantry (O048) from 90,000 to 1,80,000. What is the forecast now?', 'O048');
+  const pe_e1 = tool(pe_r1, 'explain_edit')?.edits_newest_first?.[0];
+  check('post-edit value change: explain_edit and get_forecast called, forecast cash before and after, no refusal',
+    ed.ok && names(pe_r1).includes('explain_edit') && names(pe_r1).includes('get_forecast') && pe_e1 && num(pe_e1.after.forecast_cash_inr) > num(pe_e1.before.forecast_cash_inr) && /was .* and is now/.test(pe_r1.reply) && !REFUSE.test(pe_r1.reply), { names: names(pe_r1), pe_e1 }, 'value change');
+  // stage change
+  ed = await post('change_stage', { opportunity_id: 'O058', stage: 'partner_confirmed', effective_at: EOD });
+  const pe_r2 = await askAfterEdit('I moved Fable Pantry (O058) to partner confirmed. What changed?', 'O058');
+  const pe_e2 = tool(pe_r2, 'explain_edit')?.edits_newest_first?.[0];
+  check('post-edit stage change: confirmed goes up by one, before and after in the reply, no refusal',
+    ed.ok && names(pe_r2).includes('explain_edit') && pe_e2 && num(pe_e2.after.confirmed) === num(pe_e2.before.confirmed) + 1 && !REFUSE.test(pe_r2.reply), { names: names(pe_r2), pe_e2 }, 'stage change');
+  // payment marked
+  const inv = (await (await fetch(`${BASE}/api/tour?asof=${AS}`)).json()).invoice;
+  ed = inv ? await post('update_payment', { id: inv.id, patch: { received_amount_inr: 10000, received_at: `${AS}T12:00:00+05:30`, note: 'mock test' } }) : { ok: false };
+  const pe_r3 = await askAfterEdit('I marked the invoice for ' + (inv?.brand ?? 'the sponsor') + ' as paid. What is our cash position now?', 'update_payment');
+  const pe_e3 = tool(pe_r3, 'explain_edit')?.edits_newest_first?.[0];
+  check('post-edit payment marked: explain_edit and get_cash_position called, simulated caveat, no refusal',
+    (ed.ok || ed.error) && names(pe_r3).includes('explain_edit') && names(pe_r3).includes('get_cash_position') && /simulated/i.test(pe_r3.reply) && !REFUSE.test(pe_r3.reply), { names: names(pe_r3), ed: ed.error ?? 'ok', pe_e3 }, 'payment marked');
+  // deal withdrawn
+  ed = await post('close_deal', { opportunity_id: 'O053', outcome: 'withdrawn', reason: 'mock test', effective_at: EOD });
+  const pe_r4 = await askAfterEdit('The sponsor withdrew Evergreen Living (O053). What is the forecast now?', 'O053');
+  const pe_e4 = tool(pe_r4, 'explain_edit')?.edits_newest_first?.[0];
+  check('post-edit deal withdrawn: explain_edit and get_forecast called, projected deals before and after, no refusal',
+    ed.ok && names(pe_r4).includes('explain_edit') && names(pe_r4).includes('get_forecast') && pe_e4 && num(pe_e4.after.projected_deals) <= num(pe_e4.before.projected_deals) && !REFUSE.test(pe_r4.reply), { names: names(pe_r4), pe_e4 }, 'deal withdrawn');
+  // target changed (what-if: nothing saved)
+  const pe_r5 = await ask('What if the cash target is Rs 25L instead of Rs 28.3L?');
+  const tt = tool(pe_r5, 'get_cash_target')?.rows?.[0];
+  check('E23 target changed: get_cash_target called with target_inr 2500000, what-if not saved, attainment and gap in the reply',
+    argsOf(pe_r5, 'get_cash_target').target_inr === 2500000 && tt && num(tt.target_inr) === 2500000 && /what-if/.test(tt.target_source) && /nothing was saved/.test(pe_r5.reply) && /attainment/.test(pe_r5.reply) && /gap/.test(pe_r5.reply), { a: argsOf(pe_r5, 'get_cash_target'), tt }, 'E23');
+
+  // ---------- 13. PRD cases that need wording: correct tools, correct inputs, required facts and caveats in the reply ----------
+  r = await ask('Why did cold email underperform?');
+  check('E15 cold underperformance: compare_campaigns + reply rates by touch; observed leakage, no invented causes', names(r).includes('compare_campaigns') && names(r).includes('get_reply_rates_by_touch') && /observed leakage/.test(r.reply) && /not show why|will not give causes/.test(r.reply), names(r), 'E15');
+  r = await ask('Where should we allocate five extra hours?');
+  check('E17 five extra hours: get_monday_brief; ranked by cash per hour with urgency as the tie-break, hours tagged [G]', names(r).includes('get_monday_brief') && /cash per hour/.test(r.reply) && /tie-break/.test(r.reply) && /\[G\]/.test(r.reply), names(r), 'E17');
+  r = await ask('Which deals are unlikely to close in time?');
+  check('E18 unlikely to close: forecast and open deals; stage age, assumptions named', names(r).includes('get_forecast') && names(r).includes('list_opportunities') && /stage factor/.test(r.reply) && /assumption/.test(r.reply), names(r), 'E18');
+  r = await ask('Should we increase inbound spend?');
+  check('E19 inbound spend: initiatives and budgets; thresholds, minimum sample, backtest caveat', names(r).includes('get_initiatives') && names(r).includes('get_budgets') && /minimum sample/.test(r.reply) && /2026 pilot is needed/.test(r.reply), names(r), 'E19');
+  r = await ask('Why did the forecast decline?');
+  const ec = argsOf(r, 'explain_change');
+  check('E20 forecast declined: explain_change between two snapshots seven days apart plus the forecast', names(r).includes('explain_change') && names(r).includes('get_forecast') && ec.date_b === AS && ec.date_a === '2025-03-08' && /changes recorded/.test(r.reply), { names: names(r), ec }, 'E20');
+  r = await ask('Does Gold uptake prove the add-on succeeded?');
+  check('E21 Gold uptake: guardrails required (average deal, cash per proposal, margin), minimum offers, backtest caveat', names(r).includes('get_initiatives') && /does not prove/.test(r.reply) && /fulfilment margin/.test(r.reply) && /15 offers/.test(r.reply), names(r), 'E21');
+  r = await ask('Which is our worst campaign?');
+  const first = tool(r, 'compare_campaigns')?.rows ?? [];
+  const worst = [...first].sort((a, b) => num(a.confirmed_value_inr) - num(b.confirmed_value_inr))[0];
+  const r26 = await ask('Why?', r.contents);
+  check('E26 worst campaign then why: the follow-up keeps the campaign context (same campaign id passed to the reply-rate tool)', names(r26).includes('get_reply_rates_by_touch') && argsOf(r26, 'get_reply_rates_by_touch').campaign_id === worst?.sponsor_campaign_id && /same campaign/.test(r26.reply), { worst: worst?.sponsor_campaign_id, a: argsOf(r26, 'get_reply_rates_by_touch') }, 'E26');
+  r = await ask('What if collection is 90%?');
+  check('E27 collection 90%: run_plan_scenario with prefest_collection_base 0.9; hypothetical, nothing saved', argsOf(r, 'run_plan_scenario').overrides?.prefest_collection_base === 0.9 && /nothing was saved/.test(r.reply), argsOf(r, 'run_plan_scenario'), 'E27');
+  r = await ask("What is the manager's personal opinion of Brand Leader LinkedIn?");
+  check('E29 manager opinion: describe_schema; says the data cannot answer and the answer is unknown', names(r).includes('describe_schema') && /cannot answer/.test(r.reply) && /unknown/.test(r.reply), names(r), 'E29');
 } catch (e) {
   check('run', false, String(e));
 } finally {

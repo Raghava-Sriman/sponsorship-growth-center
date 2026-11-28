@@ -8,7 +8,7 @@ import { displayDeep } from '../names';
 
 export const RPC_FUNCTIONS = [
   'get_targets', 'get_funnel', 'compare_campaigns', 'get_reply_rates_by_touch', 'get_follow_up_summary',
-  'list_idle_qualified', 'get_idle_qualified_summary', 'list_stale_opportunities', 'get_deal_stats', 'get_cash_position', 'get_cash_pace', 'get_population', 'get_rule_actions', 'list_tasks',
+  'list_idle_qualified', 'get_idle_qualified_summary', 'list_stale_opportunities', 'get_deal_stats', 'get_cash_position', 'get_cash_pace', 'get_cash_target', 'get_edit_snapshots', 'get_headline', 'get_population', 'get_rule_actions', 'list_tasks',
   'get_assumptions', 'describe_schema', 'get_owner_workload', 'list_owners', 'get_forecast_deals', 'get_decision_flags',
   'get_proposal_sla', 'get_warm_intake', 'get_lost_deal_pricing', 'opportunities_asof', 'list_activations',
   'plan_2026', 'get_target_trend', 'list_payments', 'get_settings', 'get_flag_thresholds', 'get_pace', 'get_seven_day_rule',
@@ -17,10 +17,10 @@ export const RPC_FUNCTIONS = [
   'explain_change', 'replay_weeks', 'get_replay_week', 'get_backtest', 'get_monday_brief', 'get_edit_log', 'get_import_log',
   'list_campaigns', 'plan_scenarios', 'get_tier_inventory', 'get_payment_terms_test', 'get_team_roles', 'get_rebalance_plan', 'get_todo_suggestions', 'get_todo_progress', 'get_team_completion',
   'get_cash_plan', 'get_payment_terms_kpi', 'get_segments', 'get_sponsor_report', 'get_cutoff_snapshot', 'get_cycle_times', 'list_opportunity_tiers',
-  'list_receipts', 'get_data_version', 'get_chat_cache', 'get_replay_store', 'get_loop_status', 'get_llm_usage',
+  'list_receipts', 'get_table_versions', 'get_rpc_deps', 'get_data_version', 'get_chat_cache', 'get_replay_store', 'get_loop_status', 'get_llm_usage',
   // writes
   'put_chat_cache', 'llm_reserve', 'llm_mark_exhausted', 'visitor_take', 'loop_mark', 'refresh_replay_store',
-  'record_payment', 'record_refund', 'verify_payment',
+  'record_payment', 'record_refund', 'verify_payment', 'record_edit_snapshot',
   'change_opportunity_stage', 'change_qualification', 'create_tasks', 'update_task', 'update_payment', 'update_assumption',
   'update_setting', 'update_flag_threshold', 'update_initiative', 'upsert_budget', 'upsert_cost', 'delete_cost', 'upsert_campaign',
   'reset_demo_data', 'update_renewal', 'update_deliverable', 'clear_all_data', 'record_import', 'seed_app_data',
@@ -82,8 +82,8 @@ function supabaseWith(headers: Record<string, string>): SupabaseClient {
 // data older than its own last write and at most VERSION_TTL_MS older than a write made elsewhere. Identical concurrent calls share one query.
 const FIRST_WRITE = RPC_FUNCTIONS.indexOf('put_chat_cache');
 // state that changes without a data-version bump is never cached; ops writes that do not change data never clear the cache
-const NEVER_CACHE = new Set<string>(['get_data_version', 'get_chat_cache', 'get_edit_log', 'get_import_log', 'get_replay_store', 'get_loop_status', 'get_llm_usage']);
-const OPS_WRITES = new Set<string>(['put_chat_cache', 'llm_reserve', 'llm_mark_exhausted', 'visitor_take', 'loop_mark', 'refresh_replay_store']);
+const NEVER_CACHE = new Set<string>(['get_edit_snapshots', 'get_table_versions', 'get_rpc_deps', 'get_data_version', 'get_chat_cache', 'get_edit_log', 'get_import_log', 'get_replay_store', 'get_loop_status', 'get_llm_usage']);
+const OPS_WRITES = new Set<string>(['record_edit_snapshot', 'put_chat_cache', 'llm_reserve', 'llm_mark_exhausted', 'visitor_take', 'loop_mark', 'refresh_replay_store']);
 const READS_IN_WRITE_LIST = new Set<string>(['list_brands', 'list_deal_details']); // read-only lists kept beside the New deal writes
 const isRead = (fn: RpcName) => (RPC_FUNCTIONS.indexOf(fn) < FIRST_WRITE || READS_IN_WRITE_LIST.has(fn)) && !NEVER_CACHE.has(fn);
 const VERSION_TTL_MS = 1500;
@@ -100,18 +100,46 @@ function currentVersion(): Promise<number | null> {
   versionMemo = { at: Date.now(), v };
   return v;
 }
-function clearReadCache() { readCache.clear(); versionMemo = null; }
+// A write no longer clears the read cache. Each entry is keyed by the versions of the tables its function reads (get_rpc_deps), so only the
+// entries whose tables changed miss; the rest keep serving. Functions without a known dependency list fall back to the global data version.
+type Deps = Map<string, { tables: string[]; all: boolean }>;
+let depsMemo: { at: number; p: Promise<Deps> } | null = null;
+const DEPS_TTL_MS = 10 * 60 * 1000;
+function depsMap(): Promise<Deps> {
+  if (depsMemo && Date.now() - depsMemo.at < DEPS_TTL_MS) return depsMemo.p;
+  const p = rawRpc<{ fn: string; tables: string[] | null; all_tables: boolean }>('get_rpc_deps', {}).then((rows) => {
+    const m: Deps = new Map();
+    for (const r of rows) m.set(r.fn, { tables: r.tables ?? [], all: Boolean(r.all_tables) });
+    return m;
+  }).catch(() => new Map() as Deps);
+  depsMemo = { at: Date.now(), p };
+  return p;
+}
+let tvMemo: { at: number; p: Promise<Map<string, number> | null> } | null = null;
+function tableVersions(): Promise<Map<string, number> | null> {
+  if (tvMemo && Date.now() - tvMemo.at < VERSION_TTL_MS) return tvMemo.p;
+  const p = rawRpc<{ tbl: string; v: number | string }>('get_table_versions', {}).then((rows) => new Map(rows.map((r) => [r.tbl, Number(r.v)] as [string, number]))).catch(() => null);
+  tvMemo = { at: Date.now(), p };
+  return p;
+}
+async function cacheKeyFor(fn: string, args: Record<string, unknown>): Promise<string | null> {
+  const [d, tv] = await Promise.all([depsMap(), tableVersions()]);
+  const dep = d.get(fn);
+  if (dep && !dep.all && dep.tables.length > 0 && tv) return `t:${dep.tables.map((t) => `${t}=${tv.get(t) ?? 0}`).join(',')}|${fn}|${JSON.stringify(args)}`;
+  const version = await currentVersion();
+  return version === null ? null : `${version}|${fn}|${JSON.stringify(args)}`;
+}
+function noteWrite() { versionMemo = null; tvMemo = null; }
 
 export async function rpc<T = Row>(fn: RpcName, args: Record<string, unknown> = {}, ctx?: WriteContext): Promise<T[]> {
   if (!RPC_FUNCTIONS.includes(fn)) throw new Error(`Function not allowed: ${fn}`);
   const t0 = Date.now();
   if (!isRead(fn) || ctx || process.env.RPC_CACHE === 'off') {
     try { return await rawRpc<T>(fn, args, ctx); }
-    finally { if (!isRead(fn) && !NEVER_CACHE.has(fn) && !OPS_WRITES.has(fn)) clearReadCache(); rpcTimings.push({ fn, ms: Date.now() - t0, cached: false }); }
+    finally { if (!isRead(fn) && !NEVER_CACHE.has(fn) && !OPS_WRITES.has(fn)) noteWrite(); rpcTimings.push({ fn, ms: Date.now() - t0, cached: false }); }
   }
-  const version = await currentVersion();
-  if (version === null) return rawRpc<T>(fn, args, ctx);
-  const key = `${version}|${fn}|${JSON.stringify(args)}`;
+  const key = await cacheKeyFor(fn, args);
+  if (key === null) return rawRpc<T>(fn, args, ctx);
   const hit = readCache.has(key);
   if (!hit) {
     const p = rawRpc<T>(fn, args).catch((e) => { readCache.delete(key); throw e; });

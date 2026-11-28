@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
+import { prewarm } from '@/lib/server/prewarm';
 import { rpc, type RpcName } from '@/lib/server/db';
 import { DEFAULT_AS_OF } from '@/lib/format';
 
@@ -117,9 +118,29 @@ export async function POST(req: Request) {
     const { fn, args } = make(body.args ?? {});
     const actor = body?.args?.created_by === 'chatbot' ? 'chatbot draft, confirmed by web user' : 'web user';
     const asOf = typeof body?.asOf === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.asOf) ? body.asOf : DEFAULT_AS_OF;
+    // Headline numbers before the edit: the last snapshot's "after" when it is for the same date (no extra query), else computed once.
+    let before: unknown = null;
+    if (fn !== 'reset_demo_data') {
+      try {
+        const last = (await rpc<{ as_of: string; after: unknown }>('get_edit_snapshots', { p_limit: 1 }))[0];
+        before = last && String(last.as_of).slice(0, 10) === asOf && last.after ? last.after : (await rpc('get_headline', { as_of: asOf }))[0] ?? null;
+      } catch { before = null; }
+    }
     const rows = await rpc(fn, args, { actor, asOf });
     // The precomputed Replay is NOT rebuilt here: on the free-tier database a rebuild competes with the user's next page loads.
     // The Replay page rebuilds a stale copy in the background when it is opened (app/replay/page.tsx).
+    if (fn !== 'reset_demo_data') {
+      // The write has answered. In the background: refill the cache entries the next page needs, then record what the edit changed
+      // (headline numbers before and after) so the Copilot can explain it. Nothing here is on the request path.
+      const summary = `${String(body.action)}: ${Object.entries(args).filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object').map(([k, v]) => `${k.replace(/^p_/, '')}=${String(v).slice(0, 40)}`).join(', ')}`.slice(0, 300);
+      after(async () => {
+        await prewarm(asOf);
+        try {
+          const aft = (await rpc('get_headline', { as_of: asOf }))[0] ?? null;
+          await rpc('record_edit_snapshot', { p_as_of: asOf, p_action: String(body.action), p_summary: summary, p_before: before, p_after: aft });
+        } catch { /* a missing snapshot only means the Copilot has no before/after for this edit */ }
+      });
+    }
     return NextResponse.json({ ok: true, rows });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 400 });

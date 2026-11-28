@@ -14,6 +14,7 @@ begin
   ('default_as_of', 'Default as-of date', null, '2025-03-15', 'Start of the revised target plan (55 qualified / 28 partnerships)', 20),
   ('season_start', 'Season start (week 1)', null, '2025-01-15', '"By week N" rules count weeks from this date', 30),
   ('review_after', 'Review mode after', null, '2025-04-13', 'Event end date. Later dates show results only, no recommendations', 40),
+  ('cash_target_inr', 'Cash target before the fest (Rs) [A]', 2830000, null, 'Default: the 2026 Stretch Rs 28.3L (deck). Edit it on the Collections page; what-ifs on the target never save', 60),
   ('pay_on_time_prob', 'Payment scenario [A]: share of invoices paid on time', 1, null, 'Default 1.0 = the 2025 replay (paid on the due date). The 2026 what-if uses 0.97 [A]; change it on the Collections page and Save as default', 50),
   ('pay_late_share', 'Payment scenario [A]: share paid late', 0, null, 'Late payers miss the event in the forecast (conservative)', 51),
   ('pay_late_delay_days', 'Payment scenario [A]: average delay of late payers (days)', 7, null, 'Shown for planning; late payments count after the event', 52),
@@ -97,6 +98,7 @@ begin
   ('team_people', 'Sponsorship team size', 10, '10', 'count', 'assumption',
      '3 account owners, 4 on warm intros, 1 on inbound and add-ons, 1 on contracts, 1 head', 120),
   ('team_hours_per_week', 'Hours per person per week', 10, '10 h', 'hours', 'assumption', 'Student team, part time', 121),
+  ('handoff_hours', 'Hours per handoff (a qualified brand waiting for a deal)', 1, '1 h', 'hours', 'assumption', 'Team view: waiting handoffs x this = hours; the label turns to near capacity at 80% of the weekly hours and over capacity above them', 123),
   ('plan_weeks', 'Weeks of selling before the fest', 12, '12', 'count', 'assumption', '12 weeks = 1,200 h; at 8 weeks (800 h) the 818 h plan is over capacity', 122),
   ('inventory_slots', 'Sponsor inventory (slots)', 40, '40', 'count', 'assumption',
      '1 Title, 8 Gold, 31 Partner/Associate slots incl. stalls and stage branding', 130),
@@ -1198,7 +1200,7 @@ create or replace function clear_all_data() returns void language plpgsql as $$
 begin
   perform skip_edit_log();
   delete from deliverables where true; delete from renewals where true; delete from opportunity_tiers where true;
-  delete from tasks where true; delete from payments where true; delete from costs where true; delete from budgets where true;
+  delete from edit_snapshots where true; delete from tasks where true; delete from payments where true; delete from costs where true; delete from budgets where true;
   delete from initiatives where true; delete from sponsor_activations where true; delete from opportunity_history where true;
   delete from partner_opportunities where true; delete from brand_qualification where true; delete from sponsor_interactions where true;
   delete from sponsor_contacts where true; delete from sponsor_campaigns_original where true; delete from sponsor_campaigns where true;
@@ -1320,6 +1322,7 @@ create or replace function reset_demo_data() returns int language plpgsql as $$
 declare n int; v_actor text := edit_actor(); v_asof date := edit_as_of();
 begin
   perform skip_edit_log();
+  delete from edit_snapshots where true;
   delete from tasks where true;
   delete from todo_dismissals where true;
   delete from loop_progress where true;

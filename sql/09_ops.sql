@@ -8,6 +8,25 @@
 
 create table if not exists data_state (id int primary key default 1 check (id = 1), clean boolean not null default false);
 insert into data_state (id, clean) values (1, false) on conflict (id) do nothing;
+-- Headline numbers before and after each UI edit, so the Copilot can say what an edit changed (explain_edit). A log table: it never bumps a version.
+create table if not exists edit_snapshots (
+  id bigint generated always as identity primary key, at timestamptz not null default now(), as_of date not null,
+  action text not null, summary text, before jsonb, after jsonb
+);
+create or replace function record_edit_snapshot(p_as_of date, p_action text, p_summary text, p_before jsonb, p_after jsonb) returns bigint language sql volatile as $$
+  insert into edit_snapshots (as_of, action, summary, before, after) values (p_as_of, p_action, p_summary, p_before, p_after) returning id
+$$;
+create or replace function get_edit_snapshots(p_limit int default 5) returns table (id bigint, at timestamptz, as_of date, action text, summary text, before jsonb, after jsonb)
+language sql stable as $$ select id, at, as_of, action, summary, before, after from edit_snapshots order by id desc limit greatest(1, least(coalesce(p_limit, 5), 50)) $$;
+-- The headline numbers the snapshots compare (one cheap call).
+create or replace function get_headline(as_of date) returns table (confirmed int, qualified int, open_deals int, projected_deals numeric, forecast_cash_inr numeric,
+  received_before_event_inr numeric, invoiced_unpaid_inr numeric, confirmed_value_inr numeric)
+language sql stable as $$
+  select t.partnerships_actual::int, t.qualified_actual::int, f.open_opportunities::int, fc.projected_confirmed, fc.projected_cash_before_event_inr,
+         c.received_before_event_inr, c.invoiced_unpaid_inr, f.confirmed_value_inr
+  from get_targets(as_of) t, get_funnel(as_of) f, get_forecast(as_of) fc, get_cash_position(as_of) c
+$$;
+
 create table if not exists llm_usage (day date not null, provider text not null, model text not null, calls int not null default 0,
   exhausted boolean not null default false, updated_at timestamptz not null default now(), primary key (day, provider, model));
 create table if not exists visitor_usage (sid text not null, hour timestamptz not null, n int not null default 0, primary key (sid, hour));
