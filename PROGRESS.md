@@ -13,6 +13,6 @@ Status: done / partial / blocked. Commit = the commit that finished the section.
 | 6 | Population drill-downs | done | `/populations`, `get_population`, tests for 55 / 18 / 12 / 1 of 48 / 33 of 48. |
 | 7 | Workload and actions | done | Team table hours vs 10 h, handoffs, follow-ups; rule-based actions with confirm; top 3 actions already ranked by cash per hour. |
 | 8 | Pipeline usability | done | Search, sortable columns, stage age, next action. Kanban skipped (P1). |
-| 9 | Copilot | partial | "How I got this" trace, Proof page, evals E01-E40 (tool layer), idempotent confirm. 3 live calls not yet used (see FINAL_REPORT). |
-| 10 | PM quality pass | partial | See AUDIT.md and USABILITY.md. |
-| 11 | Tour, demo, docs, ship | partial | See FINAL_REPORT.md. |
+| 9 | Copilot | done | "How I got this" trace, Proof page, evals E01-E40 (tool layer: 19 pass, 11 covered elsewhere, 10 not run here), idempotent confirm, 3 live questions asked (1 pass, 1 data-only, 1 fail), mocked checks 11/11. |
+| 10 | PM quality pass | partial | AUDIT.md, USABILITY.md (persona tests 10 of 10 automated pass); contrast and 390 px not audited. |
+| 11 | Tour, demo, docs, ship | done, with a caveat | Docs done; shipped and reset. Tour passes 23/23 on a local production build, not on production (timing; BLOCKED.md). See FINAL_REPORT.md. |
