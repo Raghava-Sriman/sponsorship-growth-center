@@ -40,3 +40,5 @@ do $$ begin
   alter table tasks add constraint tasks_source_check check (source in ('user', 'chatbot', 'rule'));
 exception when duplicate_object then null; end $$;
 update tasks set source = 'chatbot' where created_by = 'chatbot' and source = 'user';
+
+create table if not exists chat_cache (key text primary key, value jsonb not null, created_at timestamptz not null default now());

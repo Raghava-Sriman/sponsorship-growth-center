@@ -7,6 +7,8 @@ import {
   runFallback, toOpenAIMessages, toOpenAITools, GROQ_FALLBACK_MODELS, OPENROUTER_FALLBACK_MODELS, type Provider,
 } from './llm';
 import { compactSystemPrompt, toolNamesForQuestion } from './slim';
+import { devLog } from './llm';
+import { createHash } from 'node:crypto';
 
 // Gemini (Google AI Studio) first, then Groq, then OpenRouter, all with function calling (see llm.ts). The model never sees raw tables and never does arithmetic:
 // every number comes from a tool that runs a SQL function.
@@ -107,6 +109,7 @@ ${review ? `REVIEW MODE: ${asOf} is after the event (13 Apr 2025). Report result
 SYSTEM INSTRUCTION (review mode): results only, no recommendations. Never use the words "should", "recommend", "next step" or "let's" anywhere in the reply, not even to say that you are not recommending; describe what happened and stop. If asked what to do, give the final results and say the event is over and the data can only report them.` : ''}
 
 RULES
+0. Request EVERY tool you need in your FIRST reply (several calls at once). You then get exactly one more turn, to write the answer, and cannot call tools in it.
 1. Answer only from tool results. Call tools first; never guess or use outside knowledge about brands. Prefer ONE composite tool (diagnose_partnership_gap, get_monday_brief, explain_change) over several small ones; call independent tools in the same turn.
 2. Do not do arithmetic. Quote numbers exactly as tools return them (gaps, deltas, rates, averages and totals are already computed). For money, copy the matching *_text field (e.g. "₹14,40,000 (₹14.4L)"); never format rupees yourself. Rates are fractions: 0.4111 = 41%.
 3. A follow-up such as "and by value?" asks for the same measure on the same date expressed as confirmed value (the total, e.g. confirmed_value_inr from get_targets), not the value of that day's changes.
@@ -333,6 +336,7 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
 class RetryableError extends Error {}
 class QuotaError extends RetryableError {}
 const exhaustedUntil = new Map<string, number>();
+const geminiCalls = new Map<string, number>();
 const isExhausted = (m: string) => (exhaustedUntil.get(m) ?? 0) > Date.now();
 
 async function callGemini(model: string, body: Record<string, unknown>) {
@@ -354,6 +358,9 @@ async function callGemini(model: string, body: Record<string, unknown>) {
       throw new RetryableError(`${model}: ${e instanceof Error ? e.name : 'network error'}`);
     }
     console.log(`[chat] ${model} ${res.status} ${Date.now() - t0}ms`);
+    const dayKey = `${new Date().toISOString().slice(0, 10)} ${model}`;
+    geminiCalls.set(dayKey, (geminiCalls.get(dayKey) ?? 0) + 1);
+    devLog(`gemini ${model} quota: ${geminiCalls.get(dayKey)} calls today from this server instance (free tier is about 20 requests per model per day)`);
     if (res.ok) return res.json();
     const text = await res.text();
     last = `${model} ${res.status}: ${text.slice(0, 200)}`;
@@ -396,9 +403,10 @@ const withSignatures = (history: Content[]): Content[] => history.map((c) => ({
 }));
 
 async function geminiSession(day: string, toolCount: () => number, turnStartOf: () => number): Promise<Session> {
-  const candidates = await candidateModels();
+  // Two Gemini models from the live list, each with its own free daily quota; exhausted ones are skipped.
+  const candidates = (await candidateModels()).filter((m) => !isExhausted(m)).slice(0, 2);
+  if (!candidates.length) throw new ProviderError('quota', 'gemini: both free-tier models are out of quota for today', 429);
   let modelIdx = 0;
-  while (modelIdx < candidates.length - 1 && isExhausted(candidates[modelIdx])) modelIdx++;
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const callAny = async (history: Content[], round: number) => {
     const makeBody = () => ({
@@ -406,7 +414,8 @@ async function geminiSession(day: string, toolCount: () => number, turnStartOf: 
       contents: withSignatures(history),
       tools: [{ functionDeclarations: DECLARATIONS }],
       // Round 0 must call a tool: answers always rest on fresh SQL results, never on memory.
-      toolConfig: { functionCallingConfig: { mode: round === 0 ? 'ANY' : 'AUTO' } },
+      // Round 0 must request every tool it needs (fresh SQL, never memory); round 1 must answer and cannot call tools.
+      toolConfig: { functionCallingConfig: { mode: round === 0 ? 'ANY' : 'NONE' } },
       generationConfig: { temperature: 0.2, thinkingConfig: { thinkingLevel: 'low' } },
     });
     let midTurnRetries = 0;
@@ -482,7 +491,7 @@ async function openAISession(p: 'groq' | 'openrouter', day: string): Promise<Ses
       let last: unknown = new ProviderError('error', `${p}: no model available`);
       for (const model of models) { // models of the SAME provider; the history is neutral so switching is safe
         try {
-          const msg = await openAIComplete({ baseUrl, key, model, headers }, { messages: toOpenAIMessages(system, history), tools: toolsFor(history), toolChoice: round === 0 ? 'required' : 'auto' });
+          const msg = await openAIComplete({ baseUrl, key, model, headers }, { messages: toOpenAIMessages(system, history), tools: toolsFor(history), toolChoice: round === 0 ? 'required' : 'none' });
           const parts = fromOpenAIMessage(msg, TOOL_NAMES);
           if (!parts.length) throw new ProviderError('error', `${model}: empty answer`);
           used = model;
@@ -494,6 +503,7 @@ async function openAISession(p: 'groq' | 'openrouter', day: string): Promise<Ses
   };
 }
 
+const MAX_ROUNDS = 2;
 type Attempt = { history: Content[]; toolCalls: ToolCallLog[]; ctx: Ctx; model: string | null; reply: string };
 
 // One whole question on one provider, from the original history.
@@ -505,9 +515,11 @@ async function attempt(provider: Provider, base: Content[], message: string, day
   const toolCalls: ToolCallLog[] = [];
   const session = provider === 'gemini' ? await geminiSession(day, () => toolCalls.length, () => turnStart) : await openAISession(provider, day);
   let model = session.model();
-  for (let round = 0; round < 6; round++) {
+  // At most 2 LLM calls per question: round 0 requests all the tools at once, round 1 writes the answer.
+  for (let round = 0; round < MAX_ROUNDS; round++) {
     const out = await session.gen(history, round);
     model = out.model;
+    if (round === MAX_ROUNDS - 1) out.parts = out.parts.filter((p) => !p.functionCall); // the answer round may not call tools
     const calls = out.parts.filter((p) => p.functionCall);
     const bad = calls.find((p) => !TOOL_NAMES.has(p.functionCall!.name));
     if (bad) throw new ProviderError('malformed', `${model}: unknown tool "${bad.functionCall!.name.slice(0, 60)}"`);
@@ -539,7 +551,7 @@ async function attempt(provider: Provider, base: Content[], message: string, day
 
 export type ChatResult = {
   reply: string; contents: Content[]; toolCalls: ToolCallLog[]; drafts: Draft[]; model: string | null; provider: Provider | null; asOf: string;
-  status: 'ok' | 'quota' | 'model_error';
+  status: 'ok' | 'quota' | 'model_error' | 'data_only'; cached?: boolean; data_version?: number;
 };
 
 const GEMINI_QUOTA_MESSAGE = 'The AI analyst has used up its free Gemini quota for today (Google allows 20 requests per model per day on the free tier). Every dashboard, flag and page still works. Try again after the daily reset (about 13:30 IST), or add a billed Gemini key to lift the limit.';
@@ -552,12 +564,26 @@ export async function chat({ contents, message, asOf, provider }: { contents: Co
   const forced = (PROVIDER_ORDER as string[]).includes(String(provider)) ? (provider as Provider) : null;
   const order = forced ? [forced] : PROVIDER_ORDER;
 
+  // Answer cache: same normalised question, same earlier questions in the conversation, same as-of date and same data version
+  // -> the stored answer, with no LLM call. Any write bumps the data version, so a cached answer never outlives its data.
+  const version = await dataVersion();
+  const key = cacheKey(message, base, day, version, forced);
+  const hit = version === null ? null : await cacheGet(key);
+  if (hit) {
+    devLog(`cache hit (data version ${version}): no LLM call`);
+    return { ...hit, contents: [...base, ...hit.turn], asOf: day, status: 'ok', cached: true, data_version: version ?? undefined } as ChatResult;
+  }
+
   const run = await runFallback(order, (p) => attempt(p, base, message, day),
     (f) => console.log(`[chat] provider ${f.provider} failed (${f.kind}): ${f.message.slice(0, 160)}`));
   if (!run.provider) {
-    const quota = allQuota(run.failures);
-    const reply = forced === 'gemini' && quota ? GEMINI_QUOTA_MESSAGE : UNAVAILABLE_MESSAGE;
-    return { reply, contents: base, toolCalls: [], drafts: [], model: null, provider: null, asOf: day, status: quota ? 'quota' : 'model_error' };
+    if (forced) {
+      const quota = allQuota(run.failures);
+      const reply = forced === 'gemini' && quota ? GEMINI_QUOTA_MESSAGE : UNAVAILABLE_MESSAGE;
+      return { reply, contents: base, toolCalls: [], drafts: [], model: null, provider: null, asOf: day, status: quota ? 'quota' : 'model_error' };
+    }
+    // Every provider failed: data-only mode. The same SQL tools run, and code (not a model) writes a short summary.
+    return dataOnly(message, base, day);
   }
   const { history, toolCalls, ctx, model, reply } = run.value;
   // Review mode is stated by the app, not left to the model: after 13 Apr 2025 every answer is results only and carries no drafts.
@@ -565,5 +591,97 @@ export async function chat({ contents, message, asOf, provider }: { contents: Co
     ? `Review mode (${day} is after the event): results only.
 
 ${reply}` : reply;
-  return { reply: shown, contents: history, toolCalls, drafts: isReviewMode(day) ? [] : ctx.drafts, model, provider: run.provider, asOf: day, status: 'ok' };
+  const result: ChatResult = { reply: shown, contents: history, toolCalls, drafts: isReviewMode(day) ? [] : ctx.drafts, model, provider: run.provider, asOf: day, status: 'ok', data_version: version ?? undefined };
+  if (version !== null) await cachePut(key, { reply: shown, turn: history.slice(base.length), toolCalls, drafts: result.drafts, model, provider: run.provider });
+  return result;
+}
+
+// ---------- answer cache ----------
+const normalise = (t: string) => t.toLowerCase().replace(/\s+/g, ' ').replace(/[?.!,;:'"]+/g, '').trim();
+const userQuestions = (base: Content[]) => base.filter((c) => c.role === 'user').map((c) => (c.parts ?? []).map((p) => p.text ?? '').join(' ').trim()).filter(Boolean);
+function cacheKey(message: string, base: Content[], day: string, version: number | null, forced: Provider | null) {
+  const prior = userQuestions(base).slice(-6).map(normalise);
+  return createHash('sha256').update(JSON.stringify({ q: normalise(message), prior, day, version, forced })).digest('hex');
+}
+async function dataVersion(): Promise<number | null> {
+  try { const r = await rpc<{ get_data_version: number }>('get_data_version'); const v = r[0] as unknown; return Number(typeof v === 'object' && v ? Object.values(v)[0] : v); }
+  catch { return null; } // no cache if the version cannot be read
+}
+type Cached = { reply: string; turn: Content[]; toolCalls: ToolCallLog[]; drafts: Draft[]; model: string | null; provider: Provider | null };
+const memCache = new Map<string, Cached>();
+async function cacheGet(key: string): Promise<Cached | null> {
+  if (memCache.has(key)) return memCache.get(key)!;
+  try {
+    const r = await rpc('get_chat_cache', { p_key: key });
+    const v = r[0] as unknown;
+    const val = (v && typeof v === 'object' && 'get_chat_cache' in (v as object) ? (v as { get_chat_cache: unknown }).get_chat_cache : v) as Cached | null;
+    if (val && typeof val === 'object' && 'reply' in val) { memCache.set(key, val); return val; }
+  } catch { /* cache miss */ }
+  return null;
+}
+async function cachePut(key: string, value: Cached) {
+  memCache.set(key, value);
+  if (memCache.size > 500) memCache.delete(memCache.keys().next().value as string);
+  try { await rpc('put_chat_cache', { p_key: key, p_value: value }); } catch (e) { devLog('cache write failed', e instanceof Error ? e.message : e); }
+}
+
+// ---------- data-only mode (every provider failed) ----------
+const DATA_ONLY_LABEL = 'AI unavailable - showing data only';
+const SKIP_DATA_ONLY = new Set(['propose_tasks', 'draft_outreach', 'explain_change', 'describe_schema', 'list_tasks']);
+type Rec = Record<string, unknown>;
+const money = (o: Rec, k: string) => (typeof o[`${k}_text`] === 'string' ? String(o[`${k}_text`]) : o[k] !== undefined && o[k] !== null ? String(o[k]) : null);
+function firstRow(r: Rec): Rec {
+  if (r.forecast && typeof r.forecast === 'object') return r.forecast as Rec;
+  const rows = (r as { rows?: Rec[] }).rows; return Array.isArray(rows) ? rows[0] ?? {} : r;
+}
+function summarise(name: string, r: Rec): string[] {
+  const ev = typeof r.evidence === 'string' ? ` ${String(r.evidence).match(/\[[DAS]\]/)?.[0] ?? '[D]'}` : ' [D]';
+  const x = firstRow(r);
+  const n = (k: string) => (x[k] === undefined || x[k] === null ? null : String(x[k]));
+  switch (name) {
+    case 'get_targets':
+      return [`Confirmed partnerships: ${n('partnerships_actual')} of ${n('partnerships_goal')}${ev}; qualified brands: ${n('qualified_actual')} of ${n('qualified_goal')}${ev} (${n('target_version') ?? 'target in force'}).`];
+    case 'get_funnel':
+      return [`Funnel: ${n('prospects')} prospects, ${n('positive_reply_brands')} positive-reply brands, ${n('qualified_brands')} qualified, ${n('opportunities')} opportunities, ${n('confirmed')} confirmed${ev}; confirmed value ${money(x, 'confirmed_value_inr')}${ev}.`];
+    case 'get_cash_position':
+      return [`Cash (simulated payments): signed ${money(x, 'signed_cash_inr')} [D], received before the event so far ${money(x, 'received_before_event_inr')} [S], due before the event ${money(x, 'due_before_event_inr')} [S].`];
+    case 'get_forecast':
+      return [`Forecast: ${n('projected_confirmed')} deals projected vs ${n('target')} target${ev}; coverage ${n('coverage')}.`];
+    default: {
+      const rows = (r as { rows?: Rec[] }).rows;
+      if (Array.isArray(rows)) {
+        // a label (the first *name field) and one figure per row, first 3 rows only
+        const sample = rows.slice(0, 3).map((row) => {
+          const label = (Object.entries(row).find(([k, v]) => /(title|headline|text|action|summary)$/.test(k) && typeof v === 'string') ?? Object.entries(row).find(([k, v]) => /name$/.test(k) && typeof v === 'string'))?.[1];
+          const fig = Object.entries(row).find(([k, v]) => /_inr_text$/.test(k) && typeof v === 'string') ?? Object.entries(row).find(([k, v]) => typeof v === 'number' && !/_id$|^ord$|sort/.test(k));
+          return [label, fig ? `${fig[0].replace(/_text$/, '').replace(/_/g, ' ')} ${fig[1]}` : null].filter(Boolean).join(' ');
+        }).filter(Boolean);
+        return [`${name.replace(/_/g, ' ')}: ${rows.length} row${rows.length === 1 ? '' : 's'}${ev}${sample.length ? `, e.g. ${sample.join('; ')}` : ''}`];
+      }
+      const pairs = Object.entries(r).filter(([k, v]) => k !== 'evidence' && (typeof v === 'number' || (typeof v === 'string' && v.length < 60))).slice(0, 6);
+      return pairs.length ? [`${name.replace(/_/g, ' ')}: ${pairs.map(([k, v]) => `${k.replace(/_/g, ' ')} ${v}`).join(', ')}${ev}`] : [];
+    }
+  }
+}
+async function dataOnly(message: string, base: Content[], day: string): Promise<ChatResult> {
+  const users = [...userQuestions(base), message];
+  const names = toolNamesForQuestion(users).filter((t) => !SKIP_DATA_ONLY.has(t) && t !== 'diagnose_partnership_gap');
+  const order = ['get_targets', 'get_forecast', 'get_cash_position', ...names.filter((t) => !['get_targets', 'get_forecast', 'get_cash_position', 'get_funnel'].includes(t)), 'get_funnel'];
+  const chosen = [...new Set(order)].filter((t) => names.includes(t) || ['get_targets', 'get_forecast'].includes(t)).slice(0, 5);
+  const ctx: Ctx = { asOf: day, drafts: [], cache: new Map(), userText: message };
+  const toolCalls: ToolCallLog[] = [];
+  const lines: string[] = [];
+  for (const name of chosen) {
+    try {
+      const result = withMoneyText(await runTool(name, { as_of: day }, ctx)) as Rec;
+      toolCalls.push({ name, args: { as_of: day }, rows: Array.isArray((result as { rows?: unknown[] }).rows) ? (result as { rows: unknown[] }).rows.length : 1 });
+      lines.push(...summarise(name, result));
+    } catch (e) { toolCalls.push({ name, args: { as_of: day }, rows: 0, error: e instanceof Error ? e.message : String(e) }); }
+  }
+  const reply = `**${DATA_ONLY_LABEL}** (as of ${day}). No AI provider answered, so these are the app's own numbers for your question, written by code, not a model.${isReviewMode(day) ? ' Review mode: results only.' : ''}
+
+${lines.map((l) => `- ${l}`).join('\n') || '- No matching data for this question.'}
+
+More certain with: an AI answer once a provider is available again (ask again later); the pages show every number in full.`;
+  return { reply, contents: [...base, { role: 'user', parts: [{ text: message }] }, { role: 'model', parts: [{ text: reply }] }], toolCalls, drafts: [], model: null, provider: null, asOf: day, status: 'data_only' };
 }

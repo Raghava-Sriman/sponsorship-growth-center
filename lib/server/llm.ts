@@ -95,7 +95,16 @@ export function fromOpenAIMessage(msg: { content?: string | null; tool_calls?: {
 
 // ---------- OpenAI-compatible call ----------
 export type OAIConfig = { baseUrl: string; key: string; model: string; headers?: Record<string, string>; timeoutMs?: number; fetchImpl?: typeof fetch };
-export async function openAIComplete(cfg: OAIConfig, body: { messages: OAIMessage[]; tools: unknown[]; toolChoice: 'required' | 'auto' }) {
+// Remaining-quota hints go to the server log in development only (or with CHAT_DEBUG=1), never to the UI.
+export const devLog = (...a: unknown[]) => { if (process.env.NODE_ENV !== 'production' || process.env.CHAT_DEBUG) console.log('[chat:dev]', ...a); };
+export function quotaHint(provider: string, model: string, headers: Headers) {
+  const pick = (k: string) => headers.get(k);
+  const hint = ['x-ratelimit-remaining-requests', 'x-ratelimit-remaining-tokens', 'x-ratelimit-remaining', 'x-ratelimit-reset-requests']
+    .map((k) => (pick(k) ? `${k.replace('x-ratelimit-', '')}=${pick(k)}` : null)).filter(Boolean).join(' ');
+  devLog(`${provider} ${model} quota: ${hint || 'no rate-limit headers'}`);
+}
+
+export async function openAIComplete(cfg: OAIConfig, body: { messages: OAIMessage[]; tools: unknown[]; toolChoice: 'required' | 'auto' | 'none' }) {
   const f = cfg.fetchImpl ?? fetch;
   const make = (toolChoice: string) => JSON.stringify({ model: cfg.model, messages: body.messages, tools: body.tools, tool_choice: toolChoice, temperature: 0.2, stream: false });
   const post = async (payload: string) => {
@@ -118,6 +127,7 @@ export async function openAIComplete(cfg: OAIConfig, body: { messages: OAIMessag
       text = res.ok ? '' : await res.text();
     }
   }
+  quotaHint(cfg.baseUrl.includes('groq') ? 'groq' : 'openrouter', cfg.model, res.headers);
   if (!res.ok) throw new ProviderError(classifyHttp(res.status), `${cfg.model} ${res.status}: ${text.slice(0, 160)}`, res.status);
   let j: { choices?: { message?: { content?: string | null; tool_calls?: { id?: string; function?: { name?: string; arguments?: string } }[] }; finish_reason?: string }[]; error?: { message?: string; code?: number } };
   try { j = await res.json(); } catch { throw new ProviderError('error', `${cfg.model}: response was not JSON`); }

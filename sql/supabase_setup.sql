@@ -21,7 +21,7 @@ end $$;
 
 drop table if exists att_checkins, att_registrations, att_people, att_targets cascade;
 drop table if exists renewals, deliverables, opportunity_tiers, tiers, team_roles cascade;
-drop table if exists todo_dismissals, edit_log, import_log, costs, budgets, tasks, considered_bets, initiatives, payments, assumptions, settings, flag_thresholds, sponsor_campaigns_original cascade;
+drop table if exists chat_cache, todo_dismissals, edit_log, import_log, costs, budgets, tasks, considered_bets, initiatives, payments, assumptions, settings, flag_thresholds, sponsor_campaigns_original cascade;
 drop table if exists sponsor_activations, opportunity_history, partner_opportunities, brand_qualification,
   sponsor_interactions, sponsor_campaigns, sponsor_contacts, brands, targets, event, field_guide, read_me cascade;
 drop sequence if exists app_history_seq;
@@ -255,6 +255,9 @@ create table opportunity_tiers (
 create table team_roles (
   role text primary key, people int not null, owns text, initiative_ids text, source text not null default 'assumption', sort_order int
 );
+
+-- Chatbot answer cache (app data, never shown as data; see sql/08_chat.sql)
+create table chat_cache (key text primary key, value jsonb not null, created_at timestamptz not null default now());
 
 
 -- ===== 02_metrics.sql =====
@@ -3371,6 +3374,46 @@ language sql stable as $$
   from get_todo_progress(as_of) p join get_team(as_of) t on t.owner_id = p.owner_id
   order by p.owner_id
 $$;
+
+
+-- ===== 08_chat.sql =====
+-- 08_chat.sql: data version and the chatbot answer cache (free-tier design, see README "Chatbot on free tiers").
+-- Data version: a sequence bumped by a statement-level trigger on every table except the cache and the logs, so ANY write
+-- (UI action, chatbot confirm, reset, dataset upload, seed) changes it. Cached answers are keyed by question + as-of date + this version,
+-- so a cached answer can never describe data that has since changed.
+create sequence if not exists data_version_seq;
+
+create or replace function bump_data_version() returns trigger language plpgsql as $$
+begin
+  perform nextval('data_version_seq');
+  return null;
+end $$;
+
+do $$
+declare t text;
+begin
+  for t in select tablename from pg_tables where schemaname = 'public'
+           and tablename not in ('chat_cache', 'edit_log', 'import_log', '_migration_chunks') loop
+    execute format('drop trigger if exists zz_data_version on %I', t);
+    execute format('create trigger zz_data_version after insert or update or delete or truncate on %I for each statement execute function bump_data_version()', t);
+  end loop;
+end $$;
+
+create or replace function get_data_version() returns bigint language sql stable as $$
+  select case when is_called then last_value else 0 end from data_version_seq
+$$;
+
+-- Answer cache. key = sha of (normalised question, earlier user questions in the conversation, as-of date, data version).
+create or replace function get_chat_cache(p_key text) returns jsonb language sql stable as $$
+  select value from chat_cache where key = p_key
+$$;
+
+create or replace function put_chat_cache(p_key text, p_value jsonb) returns int language plpgsql as $$
+begin
+  insert into chat_cache (key, value) values (p_key, p_value) on conflict (key) do update set value = excluded.value, created_at = now();
+  delete from chat_cache where created_at < now() - interval '7 days';
+  return 1;
+end $$;
 
 
 -- ===== 04_security.sql =====

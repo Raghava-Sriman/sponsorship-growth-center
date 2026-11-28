@@ -17,7 +17,7 @@ end $$;
 
 drop table if exists att_checkins, att_registrations, att_people, att_targets cascade;
 drop table if exists renewals, deliverables, opportunity_tiers, tiers, team_roles cascade;
-drop table if exists todo_dismissals, edit_log, import_log, costs, budgets, tasks, considered_bets, initiatives, payments, assumptions, settings, flag_thresholds, sponsor_campaigns_original cascade;
+drop table if exists chat_cache, todo_dismissals, edit_log, import_log, costs, budgets, tasks, considered_bets, initiatives, payments, assumptions, settings, flag_thresholds, sponsor_campaigns_original cascade;
 drop table if exists sponsor_activations, opportunity_history, partner_opportunities, brand_qualification,
   sponsor_interactions, sponsor_campaigns, sponsor_contacts, brands, targets, event, field_guide, read_me cascade;
 drop sequence if exists app_history_seq;
@@ -251,3 +251,6 @@ create table opportunity_tiers (
 create table team_roles (
   role text primary key, people int not null, owns text, initiative_ids text, source text not null default 'assumption', sort_order int
 );
+
+-- Chatbot answer cache (app data, never shown as data; see sql/08_chat.sql)
+create table chat_cache (key text primary key, value jsonb not null, created_at timestamptz not null default now());

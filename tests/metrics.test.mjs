@@ -578,6 +578,26 @@ describe('group E: copilot outreach context', () => {
   });
 });
 
+describe('chatbot cache support: data version', () => {
+  test('every write bumps the data version; the chat cache itself does not', async () => {
+    const v = async () => num((await one('select get_data_version() v')).v);
+    await db.query('begin');
+    try {
+      const v0 = await v();
+      await db.query(`select put_chat_cache('k1', '{"reply":"x"}'::jsonb)`);
+      assert.equal(await v(), v0); // caching an answer is not a data change
+      assert.equal((await one(`select get_chat_cache('k1') c`)).c.reply, 'x');
+      await db.query(`select * from create_tasks('[{"title":"t","owner_id":"T03"}]'::jsonb)`);
+      const v1 = await v();
+      assert.ok(v1 > v0, 'a task write bumps the version');
+      await db.query(`select update_assumption('close_rate_new', 0.4)`);
+      assert.ok(await v() > v1, 'an assumption edit bumps the version');
+    } finally {
+      await db.query('rollback');
+    }
+  });
+});
+
 describe('group B: forecast, initiatives, owners, campaigns, edit log, reset', () => {
   test('forecast: 2025 stage-to-confirmed rates shown; projection vs target and plan', async () => {
     const rates = await all(`select * from get_stage_close_rates('2025-03-15')`);
