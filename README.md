@@ -397,6 +397,21 @@ The analyst runs on free tiers only, so it is built to use as few model calls as
 
 ## Tests and results
 
+### Final build (29 Nov 2026; only tests that were actually run)
+
+| Suite | Result |
+|---|---|
+| `npm test` (SQL functions on a fresh in-memory copy, display names, ledger, forecast, PRD fixture, drill-downs, rules, stored answers, wording) | **232 / 232 pass** |
+| PRD controlled fixture on the metric engine (`forecast_cash_formula`, never seeded into demo data) | Before: signed Rs 3L, receipts Rs 1.8L, outstanding Rs 1.2L, collection 60%, weighted open Rs 0.96L, forecast Rs 3.60L. After a verified Rs 0.5L to A: receipts Rs 2.3L, outstanding Rs 0.7L, collection 76.67%, forecast Rs 3.75L. **Pass** |
+| PRD evaluation cases E01-E40 (`tests/evals.test.mjs`, `tests/results/evals.json`) | **19 pass** at the tool layer; **11** covered in `tests/final.test.mjs` (E09, E12, E14, E22, E34-E40: ledger and drafts); **10 not run here** (need the analyst's wording, or E23 deferred), listed with reasons on `/proof` |
+| `node scripts/chat-mock-test.mjs` (the real tools with a scripted model, 0 AI calls) | **11 / 11 pass** (adds the 7-day rule 1 of 48, approving a draft twice, the analyst cannot mark an invoice paid) |
+| `node scripts/persona-test.mjs <prod>` (headless Edge, mocked analyst) | **10 of 10 automated tasks pass**; "add a new deal" not automated; see USABILITY.md |
+| `npm run check:pages -- <prod>` | 22 pages x 4 views, see FINAL_REPORT.md for the last run |
+| `npm run test:rpc:live` (production) | **3 / 3 pass** |
+| Three live AI calls (`scripts/live-proof.mjs`, `tests/results/live-proof.json`) | Q1 **pass** (Groq: 1 cold deal confirmed on 15 Mar, Rs 80,000); Q5 **data-only** (every provider out of quota); Q9 **fail** (Gemini wrongly said the data cannot answer). Shown as they happened on `/proof` |
+
+The tables below are earlier runs and keep their own dates.
+
 | Suite | Result |
 |---|---|
 | `npm test`: SQL functions on a fresh in-memory copy (dedupe, every expected value, as-of isolation, edits, v5 plan, tiers and exclusivity, payment-terms test, review mode, payment rule, flags and bands, rebalance, open opportunity, one forecast engine (per-deal chance, cash, gaps), one rules table and forbidden wording, date-correct findings, payment controls vs the north star and forecast, data version, initiatives, owners, campaigns, edit log, reset, data checks, what changed, backtest, budgets, Monday brief, full reload, the full Supabase setup and migration run with Supabase's roles) plus cross-checks against `sponsor_analysis.py` and `sponsor_model_v5.py` | **181 / 181 pass** |
