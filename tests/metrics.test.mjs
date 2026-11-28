@@ -399,7 +399,7 @@ describe('group A: credibility fixes', () => {
   });
   test('slide-3 flags: one row per KPI, non-overlapping bands, insufficient data under 10 cases', async () => {
     const rows = await all(`select * from get_decision_flags('2025-03-15')`);
-    assert.deepEqual(rows.map((r) => r.key).sort(), ['addons', 'cash_plan', 'idle_qualified', 'inbound_page', 'pace', 'payment_on_time', 'payment_terms', 'seven_day', 'seven_day_coverage', 'warm_intros']);
+    assert.deepEqual(rows.map((r) => r.key).sort(), ['addons', 'cash_plan', 'idle_qualified', 'inbound_page', 'pace', 'payment_on_time', 'payment_terms', 'renewal_check', 'seven_day', 'seven_day_coverage', 'warm_intros']);
     const by = Object.fromEntries(rows.map((r) => [r.key, r]));
     assert.equal(by.addons.flag, 'insufficient data'); // no tiers recorded in 2025
     assert.equal(by.payment_terms.threshold, 'Scale: 85%+ -> keep the terms in every proposal; Change: 70% to under 85% -> escalate to sponsor finance; Stop: under 70% scheduled at T-30 -> ask 50% upfront; minimum evidence: 10 matured invoices');
@@ -730,7 +730,7 @@ describe('consistency pass: one forecast engine, one rules table, date-correct f
   });
   test('one rules table: every flag action and band text comes from decision_rules (deck slide 3)', async () => {
     const rules = Object.fromEntries((await all('select * from decision_rules')).map((r) => [r.key, r]));
-    assert.deepEqual(Object.keys(rules).sort(), ['addons', 'inbound_page', 'payment_terms', 'seven_day', 'warm_intros', 'whole_target']);
+    assert.deepEqual(Object.keys(rules).sort(), ['addons', 'inbound_page', 'payment_terms', 'renewal_check', 'seven_day', 'warm_intros', 'whole_target']);
     assert.equal(rules.inbound_page.stop_rule, 'under 1 for 3 weeks');
     assert.equal(rules.warm_intros.stop_action, 'move people to closing');
     for (const d of ['2025-02-01', '2025-03-01', '2025-03-15', '2025-04-05']) {

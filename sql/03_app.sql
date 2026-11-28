@@ -444,7 +444,10 @@ begin
      'hold', '15 offers', 5),
   ('inbound_page', 'Bet 5 Inbound sponsor page', 'Inbound brands per week', '1 a week',
      '2+', 'promote via partner colleges', '1 to under 2', 'promote via sponsors', 'under 1 for 3 weeks', 'stop',
-     'hold', '3 weeks', 6);
+     'hold', '3 weeks', 6),
+  ('renewal_check', 'Renewal check (inside Bet 3, not a sixth bet)', 'Share of the 24 sponsors from 2025 who requalified (in talks or renewed)', '50%',
+     '50%+ requalified', 'keep the renewal pitch', '25% to under 50%', 'change the renewal pitch', 'under 25%', 'escalate',
+     'hold', '12 renewal asks', 7);
   perform set_config('sgc.skip_log', 'off', true);
 end $$;
 

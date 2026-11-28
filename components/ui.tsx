@@ -64,6 +64,17 @@ export function Flag({ flag }: { flag: string }) {
   );
 }
 
+// A 2026 bet judged on 2025 data is never a bare verdict: it carries the signal and the pilot caveat.
+export function BacktestFlag({ flag, signal }: { flag: string; signal: string }) {
+  const verdict = ['scale', 'change', 'stop', 'escalate'].includes(flag);
+  return (
+    <span className="inline-flex flex-col gap-0.5">
+      <Flag flag={flag} />
+      {verdict && <span className="max-w-[16rem] text-[11px] leading-tight text-muted">2025 backtest: {signal}. A 2026 pilot is needed to confirm.</span>}
+    </span>
+  );
+}
+
 export function Pill({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'info' | 'good' | 'warn' | 'bad' }) {
   const cls = {
     neutral: 'bg-neutral-bg text-muted', info: 'bg-info-bg text-info', good: 'bg-good-bg text-good',

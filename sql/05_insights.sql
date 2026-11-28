@@ -328,6 +328,19 @@ language sql stable as $$
                                     when a.addons::numeric / a.tiered >= th('addon_need', 0.25) then 'scale'
                                     else 'change' end f) af
     union all
+    select 'renewal_check', 'Renewal check (inside Bet 3)', 'Share of the 2025 sponsors who requalified',
+           rn.requal || ' of ' || rn.sponsors || ' 2025 sponsors requalified (' || rn.asks || ' renewal asks so far)',
+           (select need from decision_rules where key = 'renewal_check'), rule_bands('renewal_check'), rf.f,
+           case when rf.f = 'scale' then 'Keep the renewal pitch' when rf.f = 'change' then 'Change the renewal pitch' when rf.f = 'stop' then 'Escalate'
+                when rf.f = 'insufficient data' then 'Not enough evidence yet: needs ' || (select min_evidence from decision_rules where key = 'renewal_check') else 'Hold' end,
+           case rf.f when 'stop' then 11 when 'change' then 12 else 48 end, 'renewal_check'
+    from (select count(*)::int sponsors, count(*) filter (where status <> 'not contacted')::int asks,
+                 count(*) filter (where status in ('in talks', 'renewed'))::int requal from renewals) rn,
+         lateral (select case when rn.asks < th('renewal_min_asks', 12) then 'insufficient data'
+                              when rn.requal::numeric / nullif(rn.sponsors, 0) >= th('renewal_keep', 0.50) then 'scale'
+                              when rn.requal::numeric / nullif(rn.sponsors, 0) >= th('renewal_change', 0.25) then 'change'
+                              else 'stop' end f) rf
+    union all
     select 'inbound_page', 'Bet 5 Inbound sponsor page', 'New inbound brands per week -> meeting rate',
            n.last_week || ' last week, ' || n.prev_week || ' the week before, ' || n.third_week || ' the week before that (' || n.per_week || ' a week); '
              || n.total_inbound || ' inbound brands so far; season week ' || n.season_week,

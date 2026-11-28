@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { rpc, rpcOne } from '@/lib/server/db';
 import { parseAsOf, inr, lakh, pct, istDate, withAsOf, n, label, isReviewMode } from '@/lib/format';
-import { Card, ErrorBox, Flag, Note, PageHeader, Sim, SimulatedBadge, Stat, TableWrap } from '@/components/ui';
+import { BacktestFlag, Card, ErrorBox, Flag, Note, PageHeader, Sim, SimulatedBadge, Stat, TableWrap } from '@/components/ui';
 import { FunnelBars, TrendChart } from '@/components/charts';
 import { MyWork, TeamTable } from '@/components/team';
 import { MyTodos } from '@/components/todos';
@@ -231,7 +231,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
                   <td className="whitespace-nowrap font-medium">{r.bet}</td><td>{r.rule}</td>
                   <td className="num max-w-[24rem]">{r.metric}</td><td className="whitespace-nowrap">{r.need}</td>
                   <td className="text-xs text-muted">{r.threshold}</td>
-                  <td><Flag flag={r.flag} /></td><td>{r.action}</td>
+                  <td>{['pace', 'cash_plan'].includes(r.key) ? <Flag flag={r.flag} /> : <BacktestFlag flag={r.flag} signal={r.metric} />}</td><td>{r.action}</td>
                   <td>{['stop', 'escalate', 'change'].includes(r.flag) && !review && (
                     <Link data-flag-open={r.key} href={withAsOf(`${FLAG_PAGE[r.key] ?? '/initiatives'}${(FLAG_PAGE[r.key] ?? '').includes('?') ? '&' : '?'}flag=${r.key}`, asOf)} className="whitespace-nowrap text-xs font-semibold text-accent">Open →</Link>
                   )}</td>
