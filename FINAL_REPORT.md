@@ -66,3 +66,13 @@ See `USABILITY.md`. Head: cash vs target 0 clicks, why behind 1, assign idle bra
 2. Read `/proof` (Copilot proof): it shows Q5 and Q9 honestly. If you want Q9 to be a pass, ask it again once the provider quota resets (free quota resets daily); the deterministic tests already cover the calculation.
 3. Decide whether Prem should read "overloaded": it needs a handoff cost above 1.25 h. The 1 h is a constant in `get_team` (not yet an editable assumption), so changing it is a small SQL edit.
 4. Optional clean-up: the empty staging table `public._migration_chunks` on Supabase can be dropped (`drop table public._migration_chunks;`).
+
+## Final production checks (29 Nov 2026, after the last deploy `b44f7sn8i`, commit 5f9861b plus docs)
+
+- `npm run check:pages`: **88 of 88** page loads OK (22 pages x 4 views).
+- `npm run test:rpc:live`: **3 of 3** pass.
+- Production state after the last reset: data version 0, 0 tasks, 20 simulated receipts, 17 of 28 confirmed on 15 Mar, forecast 24.6 deals, the six `pay_*` settings present, Experiments shows the B1 on-time need as "85% (plan assumes 97% [A])".
+- Persona tests on production: 10 of 10 automated tasks pass (run before the last small SQL change, which only edited that one label).
+- Guided tour: **23 of 23 pass locally on the production build** (in-memory data, mocked chat, 0 AI calls). On production the tour timed out on cold pages after writes, so it is not claimed as passed there (see `BLOCKED.md`).
+- Speed: a cold home page right after a write takes about 6 s (it was 2.7 s on 28 Nov); warm 0.5 s. See the README "Speed" update.
+- `public._migration_chunks` is empty (its rows were deleted); dropping the table itself is left to you.

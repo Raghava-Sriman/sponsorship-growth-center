@@ -14,5 +14,4 @@ Nothing was blocked by a login: GitHub, Vercel and the Supabase MCP all worked. 
 | Task deletion with undo | The app has no task delete, so there is nothing to undo | n/a |
 | Contrast (WCAG AA) and 390 px layout audit | No audit tool was run in this session | Listed as open in USABILITY.md |
 | New-deal-under-a-minute persona test | The form has seven fields; not automated | The tour step performs it in one click |
-
 | Guided-tour test on production | Steps 9, 11-13 and owner steps 1 and 4 timed out on cold pages after writes (cold home page about 6 s, up to 20 s under load, was 2.7 s). The 11 tasks were in the database, so these were timing failures, not missing data. Later runs looked stalled because the test's output is buffered | The same test passes 23 of 23 locally on the production build with in-memory data and a mocked analyst (`tests/results/tour-test.json`); the persona test passes on production |
