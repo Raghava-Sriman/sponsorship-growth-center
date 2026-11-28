@@ -133,7 +133,12 @@ async function rawRpc<T = Row>(fn: RpcName, args: Record<string, unknown> = {}, 
     return rows as T[]; // type parsers in scripts/lib/db.mjs already match PostgREST's shapes
   }
   const client = ctx ? supabaseWith(headersFor(ctx)) : supabase();
-  const { data, error } = await client.rpc(fn, clean);
+  let { data, error } = await client.rpc(fn, clean);
+  // A read that hits the database's statement timeout under a burst of cold queries (e.g. right after a reset) is retried once.
+  if (error && !ctx && /statement timeout|canceling statement/i.test(error.message)) {
+    await new Promise((r) => setTimeout(r, 400));
+    ({ data, error } = await client.rpc(fn, clean));
+  }
   if (error) throw new Error(`${fn}: ${error.message}`);
   if (data === null || data === undefined) return [];
   return (Array.isArray(data) ? data : [data]) as T[];

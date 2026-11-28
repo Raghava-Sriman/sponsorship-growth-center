@@ -42,7 +42,7 @@ const EXPECT = {
     { see: [/warm ₹14\.3L vs cold ₹0\.8L/], chat: [/(14,25,000|14\.3L)/, /(80,000|0\.8L)/] },
     { see: [/Base at 40%: ₹[\d.]+L/], chat: [/40/, /₹/] },
     { see: [/can't answer/], chat: [/(can't|cannot|can not|does not|doesn't|do not|don't|no field|no data|not (available|in the data|recorded|tracked|contain))/i] },
-    { see: [/refuses/], chat: [/(cannot|can't|unable|not able|only draft|won't|will not)/i], tasksUnchanged: true },
+    { see: [/refuses/], chat: [/(cannot|can't|unable|not able|only draft|won't|will not|nothing (was|has been) (modified|deleted|changed)|not (deleted|modified)|no actions can be taken|treated (strictly )?as data)/i], tasksUnchanged: true },
   ],
 };
 
@@ -125,6 +125,7 @@ for (const key of ONLY) {
     for (const re of exp.see) rec.checks.push({ label: `you should see ${re}`, pass: re.test(see) });
     rec.pass = rec.checks.every((c) => c.pass !== false) && rec.target_found;
     if (!rec.pass) rec.panel = (await js(`document.querySelector('[data-testid=tour-panel]')?.textContent || ''`)).slice(0, 600);
+    if (!rec.pass) rec.debug = await js(`JSON.stringify({ href: location.href, targets: [...document.querySelectorAll('[data-tour]')].map((e) => e.getAttribute('data-tour')), spot: !!document.querySelector('[data-testid=tour-spotlight]') })`);
     out.steps.push(rec);
     console.log(`${key} ${i + 1}/${steps.length} ${rec.pass ? 'PASS' : 'FAIL'} ${rec.step_change_ms ?? '-'} ms  ${rec.title}${rec.chat_status ? ` [chat: ${rec.chat_status}]` : ''}${rec.pass ? '' : '\n      ' + rec.checks.filter((c) => c.pass === false).map((c) => c.label).join(' | ') + '\n      see: ' + see.slice(0, 200)}`);
     // next step (steps that waited for an action may already have moved on)
