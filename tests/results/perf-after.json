@@ -1,0 +1,503 @@
+{
+  "summary": {
+    "base": "https://sponsorship-growth-center.vercel.app",
+    "label": "after",
+    "at": "2026-11-28T15:46:00.927Z",
+    "median_cold_ms": 516,
+    "median_warm_ms": 282,
+    "max_warm_ms": 591,
+    "pages_under_2s_warm": 20,
+    "pages": 20
+  },
+  "pages": [
+    {
+      "page": "/",
+      "cold_ms": 2673,
+      "warm_ms": 309,
+      "status": "200/200/200"
+    },
+    {
+      "page": "/plan",
+      "cold_ms": 1455,
+      "warm_ms": 591,
+      "status": "200/200/200"
+    },
+    {
+      "page": "/pipeline",
+      "cold_ms": 712,
+      "warm_ms": 491,
+      "status": "200/200/200"
+    },
+    {
+      "page": "/deadlines",
+      "cold_ms": 516,
+      "warm_ms": 282,
+      "status": "200/200/200"
+    },
+    {
+      "page": "/tasks",
+      "cold_ms": 727,
+      "warm_ms": 232,
+      "status": "200/200/200"
+    },
+    {
+      "page": "/initiatives",
+      "cold_ms": 324,
+      "warm_ms": 450,
+      "status": "200/200/200"
+    },
+    {
+      "page": "/campaigns",
+      "cold_ms": 826,
+      "warm_ms": 307,
+      "status": "200/200/200"
+    },
+    {
+      "page": "/owners",
+      "cold_ms": 240,
+      "warm_ms": 353,
+      "status": "200/200/200"
+    },
+    {
+      "page": "/brief",
+      "cold_ms": 305,
+      "warm_ms": 241,
+      "status": "200/200/200"
+    },
+    {
+      "page": "/payments",
+      "cold_ms": 397,
+      "warm_ms": 247,
+      "status": "200/200/200"
+    },
+    {
+      "page": "/budgets",
+      "cold_ms": 292,
+      "warm_ms": 232,
+      "status": "200/200/200"
+    },
+    {
+      "page": "/replay",
+      "cold_ms": 3232,
+      "warm_ms": 304,
+      "status": "200/200/200"
+    },
+    {
+      "page": "/changes",
+      "cold_ms": 1230,
+      "warm_ms": 236,
+      "status": "200/200/200"
+    },
+    {
+      "page": "/data",
+      "cold_ms": 1941,
+      "warm_ms": 395,
+      "status": "200/200/200"
+    },
+    {
+      "page": "/results",
+      "cold_ms": 1971,
+      "warm_ms": 226,
+      "status": "200/200/200"
+    },
+    {
+      "page": "/renewals",
+      "cold_ms": 252,
+      "warm_ms": 245,
+      "status": "200/200/200"
+    },
+    {
+      "page": "/report",
+      "cold_ms": 351,
+      "warm_ms": 240,
+      "status": "200/200/200"
+    },
+    {
+      "page": "/deliverables",
+      "cold_ms": 315,
+      "warm_ms": 250,
+      "status": "200/200/200"
+    },
+    {
+      "page": "/log",
+      "cold_ms": 351,
+      "warm_ms": 330,
+      "status": "200/200/200"
+    },
+    {
+      "page": "/about",
+      "cold_ms": 238,
+      "warm_ms": 227,
+      "status": "200/200/200"
+    }
+  ],
+  "perf": {
+    "region": "syd1",
+    "db_ping_ms": 108,
+    "total_ms": 17079,
+    "rpcs": [
+      {
+        "fn": "get_targets",
+        "cold_ms": 65,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_funnel",
+        "cold_ms": 122,
+        "cached_ms": 0
+      },
+      {
+        "fn": "compare_campaigns",
+        "cold_ms": 364,
+        "cached_ms": 349
+      },
+      {
+        "fn": "get_reply_rates_by_touch",
+        "cold_ms": 178,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_follow_up_summary",
+        "cold_ms": 181,
+        "cached_ms": 0
+      },
+      {
+        "fn": "list_idle_qualified",
+        "cold_ms": 48,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_idle_qualified_summary",
+        "cold_ms": 45,
+        "cached_ms": 0
+      },
+      {
+        "fn": "list_stale_opportunities",
+        "cold_ms": 47,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_deal_stats",
+        "cold_ms": 95,
+        "cached_ms": 1
+      },
+      {
+        "fn": "get_cash_position",
+        "cold_ms": 54,
+        "cached_ms": 30
+      },
+      {
+        "fn": "list_tasks",
+        "cold_ms": 24,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_assumptions",
+        "cold_ms": 39,
+        "cached_ms": 0
+      },
+      {
+        "fn": "describe_schema",
+        "cold_ms": 150,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_owner_workload",
+        "cold_ms": 49,
+        "cached_ms": 0
+      },
+      {
+        "fn": "list_owners",
+        "cold_ms": 26,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_projection",
+        "cold_ms": 58,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_decision_flags",
+        "cold_ms": 401,
+        "cached_ms": 39
+      },
+      {
+        "fn": "get_proposal_sla",
+        "cold_ms": 39,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_warm_intake",
+        "cold_ms": 51,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_lost_deal_pricing",
+        "cold_ms": 57,
+        "cached_ms": 0
+      },
+      {
+        "fn": "opportunities_asof",
+        "cold_ms": 65,
+        "cached_ms": 0
+      },
+      {
+        "fn": "list_activations",
+        "cold_ms": 54,
+        "cached_ms": 0
+      },
+      {
+        "fn": "plan_2026",
+        "cold_ms": 44,
+        "cached_ms": 1
+      },
+      {
+        "fn": "get_target_trend",
+        "cold_ms": 44,
+        "cached_ms": 0
+      },
+      {
+        "fn": "list_payments",
+        "cold_ms": 41,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_settings",
+        "cold_ms": 39,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_flag_thresholds",
+        "cold_ms": 27,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_pace",
+        "cold_ms": 59,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_seven_day_rule",
+        "cold_ms": 57,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_inbound_page",
+        "cold_ms": 44,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_outreach_context",
+        "cold_ms": 87,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_renewals",
+        "cold_ms": 45,
+        "cached_ms": 0
+      },
+      {
+        "fn": "list_deliverables",
+        "cold_ms": 42,
+        "cached_ms": 39
+      },
+      {
+        "fn": "get_deadlines",
+        "cold_ms": 56,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_deadline_strategy",
+        "cold_ms": 389,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_team",
+        "cold_ms": 136,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_audience",
+        "cold_ms": 145,
+        "cached_ms": 0
+      },
+      {
+        "fn": "plan_bets",
+        "cold_ms": 102,
+        "cached_ms": 0
+      },
+      {
+        "fn": "plan_capacity",
+        "cold_ms": 805,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_considered_bets",
+        "cold_ms": 48,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_top_action",
+        "cold_ms": 155,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_forecast_stages",
+        "cold_ms": 49,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_forecast_backtest",
+        "cold_ms": 84,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_forecast",
+        "cold_ms": 68,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_review_summary",
+        "cold_ms": 63,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_cold_unqualified",
+        "cold_ms": 43,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_kind_overlap",
+        "cold_ms": 46,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_initiatives",
+        "cold_ms": 175,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_budget_summary",
+        "cold_ms": 72,
+        "cached_ms": 0
+      },
+      {
+        "fn": "list_costs",
+        "cold_ms": 42,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_data_checks",
+        "cold_ms": 478,
+        "cached_ms": 241
+      },
+      {
+        "fn": "explain_change",
+        "cold_ms": 288,
+        "cached_ms": 0
+      },
+      {
+        "fn": "replay_weeks",
+        "cold_ms": 54,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_replay_week",
+        "cold_ms": 436,
+        "cached_ms": 42
+      },
+      {
+        "fn": "get_backtest",
+        "cold_ms": 589,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_monday_brief",
+        "cold_ms": 185,
+        "cached_ms": 207
+      },
+      {
+        "fn": "list_campaigns",
+        "cold_ms": 53,
+        "cached_ms": 0
+      },
+      {
+        "fn": "plan_scenarios",
+        "cold_ms": 54,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_tier_inventory",
+        "cold_ms": 56,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_payment_terms_test",
+        "cold_ms": 49,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_team_roles",
+        "cold_ms": 38,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_rebalance_plan",
+        "cold_ms": 47,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_todo_suggestions",
+        "cold_ms": 315,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_todo_progress",
+        "cold_ms": 36,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_team_completion",
+        "cold_ms": 56,
+        "cached_ms": 24
+      },
+      {
+        "fn": "get_cash_plan",
+        "cold_ms": 36,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_payment_terms_kpi",
+        "cold_ms": 28,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_segments",
+        "cold_ms": 35,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_sponsor_report",
+        "cold_ms": 33,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_cutoff_snapshot",
+        "cold_ms": 34,
+        "cached_ms": 0
+      },
+      {
+        "fn": "get_cycle_times",
+        "cold_ms": 38,
+        "cached_ms": 0
+      },
+      {
+        "fn": "list_opportunity_tiers",
+        "cold_ms": 0,
+        "cached_ms": 0,
+        "error": "list_opportunity_tiers: Could not find the function public.list_opportunity_tiers(as_of) in the schema cache"
+      }
+    ],
+    "server_timing": "db_ping;dur=108, get_targets;dur=65;desc=\"cold\", get_funnel;dur=122;desc=\"cold\", compare_campaigns;dur=364;desc=\"cold\", get_reply_rates_by_touch;dur=178;desc=\"cold\", get_follow_up_summary;dur=181;desc=\"cold\", list_idle_qualified;dur=48;desc=\"cold\", get_idle_qualified_summary;dur=45;desc=\"cold\", list"
+  }
+}

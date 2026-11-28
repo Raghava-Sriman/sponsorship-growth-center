@@ -77,8 +77,9 @@ export const JOURNEYS: Record<string, { name: string; blurb: string; steps: Step
     name: "An owner's day", blurb: 'Switch to Kabir, then Meera: to-dos, deadlines, a payment and a new deal.',
     steps: [
       { title: 'Kabir: his handoff to-dos', route: '/', role: 'T02', target: 'todos', wait: { kind: 'action', action: 'todo_accept' },
+        action: { label: 'Accept the first suggestion for me', kind: 'perform', run: (f) => f.kabir_todo_keys ? act('todo_accept', { ...f.kabir_todo_keys, as_of: f.as_of }, f.as_of) : Promise.resolve() },
         why: 'Rules suggest to-dos; an owner accepts the ones that matter (they become tasks).',
-        todo: 'Click Accept on one suggestion. The step moves on when it is saved.',
+        todo: 'Click Accept on one suggestion (or use the button). The step moves on when it is saved.',
         see: (f) => `${f.kabir_todos} suggested to-dos for Kabir${f.kabir_first_todo ? `, e.g. "${f.kabir_first_todo}"` : ''}.` },
       { title: 'Meera: her deadlines', route: '/deadlines', role: 'T03', target: 'deadline-alerts',
         why: 'An owner sees only her own deals; red rows are behind T-40, T-35, T-30 or T-7.',
@@ -91,8 +92,9 @@ export const JOURNEYS: Record<string, { name: string; blurb: string; steps: Step
         todo: 'Click the button, or edit a row yourself (Edit, then Save).',
         see: (f) => `${f.invoice ? `${f.invoice.brand}: ${f.invoice.amount} (${f.invoice.status}). ` : ''}Cash received before the fest now ${f.cash_received} [S].` },
       { title: 'Meera: add a new deal', route: '/pipeline', role: 'T03', target: 'new-deal', wait: { kind: 'action', action: 'new_deal' },
+        action: { label: 'Add a sample deal for me (Orchid Naturals)', kind: 'perform', run: (f) => act('new_deal', { brand_name: 'Orchid Naturals', industry: 'Personal care', brand_owner_id: 'T03', campaign_id: 'SC02', tier: 'Partner', support_type: 'cash', owner_id: 'T03', stage: 'proposal_sent', expected_sign_date: '2025-04-01', effective_at: eod(f.as_of) }, f.as_of) },
         why: 'A new deal creates the brand, its qualification and the opportunity, and the funnel counts it at once.',
-        todo: 'Click "New deal", fill the form and Save. The step moves on when it is saved.',
+        todo: 'Click "New deal", fill the form and Save, or let the button add a sample deal. The step moves on when it is saved.',
         see: (f) => `The funnel counts ${f.opportunities} opportunities (one more after you save).` },
     ],
   },
@@ -152,7 +154,7 @@ function Spotlight({ target }: { target?: string }) {
     return () => { window.clearInterval(id); window.removeEventListener('scroll', tick, true); window.removeEventListener('resize', tick); };
   }, [target]);
   if (!box) return null;
-  return <div aria-hidden className="pointer-events-none fixed z-[45] rounded-xl ring-4 ring-accent ring-offset-2 ring-offset-transparent transition-all duration-200"
+  return <div aria-hidden data-testid="tour-spotlight" data-target={target} className="pointer-events-none fixed z-[45] rounded-xl ring-4 ring-accent ring-offset-2 ring-offset-transparent transition-all duration-200"
     style={{ top: box.top - 6, left: box.left - 6, width: box.width + 12, height: box.height + 12, boxShadow: '0 0 0 9999px rgba(15,23,42,0.18)' }} />;
 }
 

@@ -1,0 +1,79 @@
+{
+  "base": "http://localhost:3458",
+  "at": "2026-11-28T15:51:56.135Z",
+  "welcome": {
+    "shown": true,
+    "chooser": true
+  },
+  "journeys": [
+    {
+      "journey": "owner",
+      "steps": [
+        {
+          "step": 1,
+          "checks": [
+            {
+              "label": "you should see /suggested to-dos for Kabir/",
+              "pass": true
+            }
+          ],
+          "step_change_ms": 4,
+          "title": "Kabir: his handoff to-dos",
+          "target_found": true,
+          "see": "5 suggested to-dos for Kabir, e.g. \"Hand off Olive Learning to an account owner\".",
+          "pass": true
+        },
+        {
+          "step": 2,
+          "checks": [
+            {
+              "label": "you should see /red deals for Meera/",
+              "pass": true
+            }
+          ],
+          "step_change_ms": 25,
+          "title": "Meera: her deadlines",
+          "target_found": true,
+          "see": "8 red deals for Meera, e.g. Daybreak Threads festival partnership.",
+          "pass": true
+        },
+        {
+          "step": 3,
+          "checks": [
+            {
+              "label": "you should see /Cash received before the fest now ₹/",
+              "pass": true
+            }
+          ],
+          "step_change_ms": 5,
+          "title": "Meera: mark a payment received",
+          "target_found": true,
+          "see": "Aster Learning: ₹1,10,000 (due). Cash received before the fest now ₹4,10,000 [S].",
+          "pass": true
+        },
+        {
+          "step": 4,
+          "checks": [
+            {
+              "label": "you should see /opportunities/",
+              "pass": true
+            }
+          ],
+          "step_change_ms": 5,
+          "title": "Meera: add a new deal",
+          "target_found": true,
+          "see": "The funnel counts 52 opportunities (one more after you save).",
+          "pass": true
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "steps": 4,
+    "passed": 4,
+    "failed": 0,
+    "data_only_chat_steps": 0,
+    "median_step_change_ms": 5,
+    "steps_under_1s": 4
+  }
+}

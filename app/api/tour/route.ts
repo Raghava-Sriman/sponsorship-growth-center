@@ -45,6 +45,7 @@ export async function GET(req: Request) {
         base_at_40: Number(plan40.find((p) => p.scenario === 'Base')?.collected_lakh) },
       fresh: fresh ? { brand_id: fresh.brand_id, brand_name: fresh.brand_name, days_waiting: fresh.days_waiting, owner_id: fresh.suggested_owner_id } : null,
       kabir_todos: sugg.length, kabir_first_todo: sugg[0]?.title ?? null,
+      kabir_todo_keys: sugg[0] ? { rule_key: sugg[0].rule_key, ref_id: sugg[0].ref_id, owner_id: sugg[0].owner_id } : null,
       meera_red: meeraRed.length, meera_first_red: meeraRed[0]?.opportunity_name ?? null,
       invoice: due ? { id: due.id, brand: due.brand_name, amount: inr(due.invoice_amount_inr), due: due.due_date, status: due.status } : null,
     };
