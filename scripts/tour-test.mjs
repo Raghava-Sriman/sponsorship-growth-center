@@ -41,7 +41,7 @@ const EXPECT = {
     { see: [/suggested to-dos for Prem/], perform: true },
     { see: [/red deals for Russel/] },
     { see: [/Cash received before the fest now ₹/], perform: true },
-    { see: [/opportunities/], perform: true },
+    { see: [/deals/], perform: true },
   ],
   analyst: [
     { see: [/17 of 28/], chat: [/17/, /28/] },

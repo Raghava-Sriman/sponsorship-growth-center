@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { rpc, rpcOne } from '@/lib/server/db';
 import { parseAsOf, inr, lakh, pct, istDate, withAsOf, n, label, isReviewMode } from '@/lib/format';
 import RuleActions from '@/components/RuleActions';
+import { AskButton } from '@/components/AskButton';
 import { BacktestFlag, Card, ErrorBox, Flag, Note, PageHeader, Sim, SimulatedBadge, Stat, TableWrap } from '@/components/ui';
 import { FunnelBars, TrendChart } from '@/components/charts';
 import { MyWork, TeamTable } from '@/components/team';
@@ -73,6 +74,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         subtitle={<>Snapshot as of the end of {istDate(asOf)} (IST). Target plan in force: <b>{t.target_version}</b> (from {istDate(t.target_effective_at)}).
           {' '}{p.days_to_event > 0 ? <><b>{p.days_to_event} days</b> to the event (12 Apr 2025).</> : <>The event was on 12–13 Apr 2025.</>}</>}>
         <NewDealButton plus asOf={asOf} review={review} brands={deal.brands as never} campaigns={deal.campaigns as never} owners={deal.owners as never} tiers={deal.tiers as never} />
+        <AskButton q="Why are we behind on partnerships?" label="Why are we behind?" />
         <Link href={withAsOf('/brief', asOf)} className="rounded-md bg-accent-strong px-3 py-1.5 text-xs font-semibold text-white">Monday brief →</Link>
       </PageHeader>
 

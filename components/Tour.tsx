@@ -21,7 +21,7 @@ const ask = (label: string, text: string): Action => ({ label, kind: 'prefill', 
 
 export const JOURNEYS: Record<string, { name: string; blurb: string; steps: Step[] }> = {
   head: {
-    name: "Head's Monday review", blurb: '15 Mar 2025 as the sponsorship head, through the whole weekly loop: Measure, Diagnose, Decide, Execute, Verify.',
+    name: "Sponsorship head's Monday review", blurb: '15 Mar 2025 as the sponsorship head, through the whole weekly loop: Measure, Diagnose, Decide, Execute, Verify.',
     steps: [
       { title: 'Measure: the command center', route: '/', role: 'head', target: 'kpis',
         why: 'The four cards answer "are we on track?" before anything else.',
@@ -86,7 +86,7 @@ export const JOURNEYS: Record<string, { name: string; blurb: string; steps: Step
     ],
   },
   owner: {
-    name: "An owner's day", blurb: 'Switch to Prem, then Russel: to-dos, deadlines, a payment and a new deal.',
+    name: "Prem's handoff, then Russel's deadlines and payments", blurb: 'Switch to Prem, then Russel: handoff to-dos, deadlines, a payment and a new deal.',
     steps: [
       { title: 'Prem: handoff to-dos', route: '/', role: 'T02', target: 'todos', wait: { kind: 'action', action: 'todo_accept' },
         action: { label: 'Accept the first suggestion for me', kind: 'perform', run: (f) => f.kabir_todo_keys ? act('todo_accept', { ...f.kabir_todo_keys, as_of: f.as_of }, f.as_of) : Promise.resolve() },
@@ -104,14 +104,14 @@ export const JOURNEYS: Record<string, { name: string; blurb: string; steps: Step
         todo: 'Click the button, or edit a row yourself (Edit, then Save).',
         see: (f) => `${f.invoice ? `${f.invoice.brand}: ${f.invoice.amount} (${f.invoice.status}). ` : ''}Cash received before the fest now ${f.cash_received} [S].` },
       { title: 'Russel: add a new deal', route: '/pipeline', role: 'T03', target: 'new-deal', wait: { kind: 'action', action: 'new_deal' },
-        action: { label: 'Add a sample deal for me (Orchid Naturals)', kind: 'perform', run: (f) => act('new_deal', { brand_name: 'Orchid Naturals', industry: 'Personal care', brand_owner_id: 'T03', campaign_id: 'SC02', tier: 'Partner', support_type: 'cash', owner_id: 'T03', stage: 'proposal_sent', expected_sign_date: '2025-04-01', effective_at: eod(f.as_of) }, f.as_of) },
+        action: { label: 'Add a sample deal for me (Orchid Naturals, a fictional brand [S])', kind: 'perform', run: (f) => act('new_deal', { brand_name: 'Orchid Naturals', industry: 'Personal care', brand_owner_id: 'T03', campaign_id: 'SC02', tier: 'Partner', support_type: 'cash', owner_id: 'T03', stage: 'proposal_sent', expected_sign_date: '2025-04-01', effective_at: eod(f.as_of) }, f.as_of) },
         why: 'A new deal creates the brand, its qualification and the deal, and the funnel counts it at once.',
         todo: 'Click "New deal", fill the form and Save, or let the button add a sample deal. The step moves on when it is saved.',
-        see: (f) => `The funnel counts ${f.opportunities} opportunities (one more after you save).` },
+        see: (f) => `The funnel counts ${f.opportunities} deals (one more after you save).` },
     ],
   },
   analyst: {
-    name: 'Test the analyst', blurb: 'Six questions: a number, a comparison, a follow-up, a what-if, one it cannot answer, an injection.',
+    name: 'Test the Copilot', blurb: 'Six questions: a number, a comparison, a follow-up, a what-if, one it cannot answer, an injection.',
     steps: [
       { title: 'A number', route: '/', role: 'head', target: 'chat-input,chat-button', action: ask('Put the question in the chat', 'How many partnerships are confirmed against the target?'), wait: { kind: 'chat', match: /partnerships/i },
         why: 'Every number comes from a SQL tool, never from the model\'s memory.', todo: 'Press Send.',

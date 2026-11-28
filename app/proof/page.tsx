@@ -1,6 +1,7 @@
 import bank from '../../tests/results/chat-bank.json';
 import mock from '../../tests/results/chat-mock.json';
 import evals from '../../tests/results/evals.json';
+import live from '../../tests/results/live-proof.json';
 import { Card, Note, PageHeader, Pill, TableWrap } from '@/components/ui';
 import { displayText } from '@/lib/names';
 
@@ -54,6 +55,17 @@ export default function Proof() {
       </Card>
       <Card title="Mocked analyst checks (the real SQL tools, a scripted model)" subtitle={`Run ${day((mock as { at: string }).at)}. 0 live AI calls.`}>
         <ul className="space-y-1 text-sm">{mockResults.map((r) => <li key={r.name}><Pill tone={r.ok ? 'good' : 'bad'}>{r.ok ? 'pass' : 'fail'}</Pill> {displayText(r.name)}</li>)}</ul>
+      </Card>
+      <Card title="The three live questions of the final build" subtitle={`Run ${day((live as { at: string }).at)} against production, one live call each, data reset afterwards. Shown exactly as they happened, including the two that did not go well.`}>
+        <div className="space-y-2">
+          {(live as { results: { id: string; q: string; provider: string | null; model: string | null; verdict: string; note: string; reply: string }[] }).results.map((r) => (
+            <details key={r.id} className="rounded-lg border border-line p-2 text-sm" open>
+              <summary className="cursor-pointer"><b>{r.id}</b> {r.q} <Pill tone={r.verdict === 'pass' ? 'good' : r.verdict === 'fail' ? 'bad' : 'neutral'}>{r.verdict}</Pill> <span className="text-xs text-muted">{r.model ? `${r.provider}/${r.model}` : 'no provider answered'}</span></summary>
+              <p className="mt-1 text-xs"><b>Assessment:</b> {r.note}</p>
+              <p className="mt-1 whitespace-pre-wrap text-xs text-muted">{displayText(r.reply)}</p>
+            </details>
+          ))}
+        </div>
       </Card>
       <Card title={`Recorded live answers: ${bank.summary.passed} passed, ${bank.summary.failed} failed, ${bank.summary.data_only} data-only of ${bank.summary.total}`}
         subtitle={`Test bank run ${day(bank.summary.run_at)} against production. Provider shown per answer. "Data-only" means every AI provider was out of quota that day: counted as neither pass nor fail. This bank ran before the display names (Prem, Russel, Sunitha, Sagar) and the stage-factor forecast, so names are mapped on display and numbers reflect that older build.`}>
