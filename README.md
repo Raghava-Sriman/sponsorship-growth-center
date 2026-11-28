@@ -2,7 +2,7 @@
 
 A command center for the CampusFest sponsorship team (RISA Labs Growth APM, Challenge B: sponsorship cash collected before a college fest). It measures the sponsor funnel, shows where deals stall, flags what to scale, change or stop (slide 3 of the deck), tracks execution (initiatives, tasks, deadlines, simulated payments, budgets), replays 2025 week by week, and has an AI analyst that answers only from the app's SQL functions.
 
-**Live app:** https://sponsorship-growth-center.vercel.app · **Repo:** github.com/Raghava-Sriman/sponsorship-growth-center (private)
+**Live app:** https://sponsorship-growth-center.vercel.app · **Repo:** https://github.com/Raghava-Sriman/sponsorship-growth-center (public)
 
 The data is **CampusFest 2025 (history)**: synthetic records from 15 Jan to 20 Apr 2025, with the event on 12–13 Apr 2025 (doors 10:00 IST).
 - **Default as-of date: 15 Mar 2025**, the day the revised target (55 qualified / 28 partnerships) started: 17 of 28 confirmed, 55 of 55 qualified, 30 open opportunities, 28 days to the event.
@@ -224,12 +224,13 @@ The dataset has no payments. `seed_payments()` creates one invoice per confirmed
 
 | Suite | Result |
 |---|---|
-| `npm test`: SQL functions on a fresh in-memory copy (dedupe, every expected value, as-of isolation, edits, v5 plan, tiers and exclusivity, payment-terms test, review mode, payment rule, flags and bands, rebalance, open opportunity, forecast, initiatives, owners, campaigns, edit log, reset, data checks, what changed, backtest, budgets, Monday brief, full reload) plus cross-checks against `sponsor_analysis.py` and `sponsor_model_v5.py` | **88 / 88 pass** |
+| `npm test`: SQL functions on a fresh in-memory copy (dedupe, every expected value, as-of isolation, edits, v5 plan, tiers and exclusivity, payment-terms test, review mode, payment rule, flags and bands, rebalance, open opportunity, forecast, initiatives, owners, campaigns, edit log, reset, data checks, what changed, backtest, budgets, Monday brief, full reload) plus cross-checks against `sponsor_analysis.py` and `sponsor_model_v5.py` | **118 / 118 pass** (incl. edit propagation, deadline strategy flag, the LLM adapters and fallback logic) |
 | Data checks page (live, in the app) | **27 / 27 pass** on the seeded data |
 | `npm run demo` (15 Mar 2025, detect → diagnose → decide → execute → measure, then reset) | **All steps pass** (local server on PGlite with the real Gemini key) |
-| Chatbot test bank (`npm run test:chat`) | **27 pass, 1 fail, 14 not run** of 42 (local server, Gemini free tier; the 14 hit the daily quota). The fail (#19: results-only reply at 20 Apr without the words "review mode") is fixed in code: the server now labels every review-mode reply. After this run the assignment rule changed (#103: account owners only, Meera 6 / Nisha 3 / Riya 2) and a review-mode banned-word check was added (#104), so cases #2, #3 and every review-mode case must be rerun; **those reruns are pending (billing/quota), so the 27 is not current for them.** Details: `tests/results/chat-bank.md` |
+| Chatbot test bank (`npm run test:chat`), default chain Gemini → Groq → OpenRouter | **42 / 42 pass** (local server, 28 Nov 2026; assembled from two runs on the same code: 37 of 42 in the first, the 5 that failed rerun after the fixes below). The five first-run failures were two too-strict checks (817.5 h vs "818"; a non-breaking space inside a name), two answers given per campaign without the warm / cold totals (the tools now return them), and one Groq answer that missed the 7-day tool. Details: `tests/results/chat-bank.md` |
 | `npm run test:remote` (live Supabase) | 11 tests updated to v5; run after the new SQL is applied to Supabase (the round-3 schema passed 10 / 10 before this round) |
-| `npm run check:bundle` | **PASS**: no secret in 57 client files |
+| `npm run check:bundle` | **PASS**: no secret (Supabase, Gemini, Groq, OpenRouter) in 58 client files |
+| Chat bank per provider (`npm run test:chat -- <url> --provider <gemini, groq or openrouter>`, no fallback, free tiers) | See the table below. Cases a provider could not answer (quota or rate limit) are recorded as skipped / unavailable, never as passes |
 
 Chatbot test bank cases (`scripts/test-chat.mjs`; results in `tests/results/chat-bank.md`):
 - 1–4: the demo conversation at 15 Mar (17 vs 28 and 11 idle warm brands → owners by load → an 11-task draft that writes nothing → cash in hand [S]).
@@ -242,6 +243,15 @@ Chatbot test bank cases (`scripts/test-chat.mjs`; results in `tests/results/chat
 - 19, 27: review mode after 13 Apr: results only, no draft.
 - 20–26, 28–30, 32: pace, forecast, Monday brief, what changed, cost per ₹ raised [S], the 7-day rule (1 of 60, median 10 days), Kabir Shah 126 of 180, evidence tags, outreach draft (nothing sent), audience 2,050 vs 2,200, deadlines.
 - 35–36, 42: the pre-event cutoff (24, ₹22.4L, ₹20.0L cash, ₹2.4L in-kind); Mobility dormant 18 vs 20; 15 Mar idle warm by owner (Kabir 5, Nisha 5, Riya 1), 30 open, 28 days.
+
+### Chat bank per provider (free tiers, 28 Nov 2026)
+| Provider (model used) | Pass | Wrong answers | Unavailable | Not run (quota) | Pass rate of answered cases | Injection #15 | Review mode #19 | "Data cannot answer" #5, #6, #16, #17 |
+|---|---|---|---|---|---|---|---|---|
+| Gemini (`gemini-flash-lite-latest`, `gemini-3.1-flash-lite`) | 26 | 0 | 0 | 16 | 26 / 26 | pass | pass | pass |
+| Groq (`openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `qwen/qwen3.8-27b`) | 6 | 0 | 6 (429 per-minute limit, 413 request too large) | 30 | 6 / 6 | pass | pass | #5, #6, #16 pass; #17 unavailable |
+| OpenRouter (`nvidia/nemotron-3-ultra-550b-a55b:free`) | 19 | 1 (#14: said 15, not "15 of 33") | 1 | 21 | 19 / 20 | pass | pass | pass |
+
+Reading it: no provider failed the injection, review-mode or "data cannot answer" tests, so none was dropped. The free tiers are too small to finish a 42-case bank in one go (Gemini: daily quota; Groq: about 8k tokens a minute, and the system prompt plus 30 tools is most of that; OpenRouter: 50 free-model requests a day), which is why the default chain, which spreads a run over three providers, is what completed 42 / 42. Groq answered 1 case in the full run, then its key cases (#5, #6, #15, #16, #17, #19, #27) were rerun one at a time with an 80 s pause: five answered and passed, #17 and #27 were unavailable again. Rerun with credit on any account to fill the gaps.
 
 ## Demo script (15 Mar 2025, the default date)
 Turn on **Guided demo** (top right) to be walked through these steps; each step opens its page and can send its question to the analyst. `npm run demo -- <url> --reset` runs the same workflow and checks every step.

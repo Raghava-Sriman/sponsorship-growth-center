@@ -3,7 +3,43 @@
 Every item in sections 1–8 of the round-4 brief, with evidence (file, function or test name).
 Legend: **done** / **pending (needs you)**. The audit taken before any change is in git (`277e7f8`).
 
-Test names below are from `tests/metrics.test.mjs` unless stated. `npm test`: 88 / 88 pass. Data checks page: 27 / 27 pass.
+Test names below are from `tests/metrics.test.mjs` unless stated. `npm test`: 118 / 118 pass. Data checks page: 27 / 27 pass.
+
+## Owner's requirements (final completion pass)
+
+Legend: **done** / **partial** / **deferred** (with reason) / **pending (needs you)**. Audit taken before building: items 3, 4 (strategy flag), 6 (top 3 actions), 7 (copy / follow-up task), 9 (About page) and the edit-propagation test were partial or missing; they are built below.
+
+### B. Requirements
+| # | Requirement | Status | Evidence |
+|---|---|---|---|
+| 1 | The user is the sponsorship team; pages answer where we are vs target, ahead or behind, why, what next | done for the decision pages; reference pages (Data checks, Edit log, Deliverables, About) carry no target logic by design | Command center, Campaigns, Pipeline, Initiatives, Deadlines, Brief, Results (target vs actual, flags with action text); analyst panel on every page |
+| 2 | Past / present / future views, one line on the decision each supports | done | `ViewStrip` in `components/Nav.tsx` (phase + "Decision this view supports" under the nav on every page); nav groups Pre-launch / During / Post-launch |
+| 3 | Manager view: head sees each person's brands, open deals, tasks, overdue, deals at risk of T-30, team totals vs plan; owners see only their own work | done (built this pass: totals row, confirmed and red columns, team vs plan line) | `TeamTable` / `MyWork` (`components/team.tsx`), `get_team`, role cookie (`lib/server/role.ts`) |
+| 4 | Deadlines: Gantt bar per open sponsor with T-40, T-35, T-30, T-7; red when behind; alerts with Create task (confirm first); strategy flag linked to the initiative's Change/Stop | done (strategy flag built this pass) | `app/deadlines/page.tsx`, `get_deadlines`, `get_deadline_strategy` (change at 30% red, stop at 50%, 3+ deals; B1 / B2 / whole target by dominant reason); tests "deadline strategy flag" |
+| 5 | Edits update analytics everywhere; test edits one opportunity and checks funnel, forecast, cash, flags, deadlines, chatbot | done | test "edits update analytics everywhere" (funnel, targets, forecast, cash, flags, initiatives, deadlines, earlier date unchanged, reset); demo step 6 asks the analyst after the edit (it answers 18 of 28) |
+| 6 | Home: 4 KPI cards, north star, loop stepper, top 3 actions for date and role; one click to any action | done (top 3 built this pass) | `app/page.tsx` (`TopActions`: head sees the team's, owner only their own; Open → and Create task with a confirm draft), `WeeklyLoop` |
+| 7 | Personalised outreach: segment, suggested tier, last interaction, renewal status; [A] tags; never sends; Copy + Create follow-up task | done (buttons built this pass) | `draft_outreach` tool (`get_outreach_context`), Copy and Create follow-up task on outreach replies in `components/ChatPanel.tsx`; chat case 29 |
+| 8 | Chatbot: app data only, evidence vs assumption tags, names bottlenecks, says when data is missing, unread badge | done | system prompt rules; chat cases 5, 6, 16, 17 (cannot answer), 1 and 22 (bottlenecks, priorities); `ChatPanel` unread badge |
+| 9 | Future scope in the README and on an About page, not built | done | README "Future scope (NOT built)", `app/about/page.tsx`: contact scraping / enrichment, email sending, real auth and roles, live CRM integration |
+
+### C. Carry-overs
+| Item | Status | Evidence |
+|---|---|---|
+| Plan page v5: cash before fest 14.0 / 6.2 / 16.4 / 28.3; stacked +2.1 +3.1 +1.5 +2.6 +5.0 | done | tests "scenarios: 2025 14.0 (20.0)…", "stacked contributions"; demo step 9 (Low 6.2, Base 16.4, Stretch 28.3); data check "Model v5 port" |
+| Tiers 60k / 95k / 1.5L / 2.5L; payment terms 17.45L at 14 days (vs 14.2L at 21); cash-only segment averages | done | tests "tiers: …", "payment terms test on 2025 signing dates"; `get_segments` (F&B 97.5k cash only); chat cases 7, 34, 41 |
+| Auto-assignment among account owners only; 15 Mar split Meera 6, Nisha 3, Riya 2 | done | `get_rebalance_plan`; test "rebalance: … only to account owners"; chat case 3; demo step 3; DECISIONS #103 |
+| Review mode: server-side label + "no recommendations" test | done | `chat()` prefix and draft drop; prompt instruction; chat bank adds a banned-words check to every review-mode case (DECISIONS #101, #104) |
+| LLM fallback chain Gemini → Groq → OpenRouter, per-provider pass rates | done in code; pass rates below | `lib/server/llm.ts`, `tests/llm.test.mjs` (network-free); DECISIONS #105–107; `--provider` flag |
+| Rerun the full chat bank including previously skipped cases and #19 | done: default chain 42 / 42; Gemini alone 26 / 26 answered (16 not run, quota); Groq alone 6 / 6 answered (36 not answered: rate limits); OpenRouter alone 19 / 20 answered (21 not run, daily cap) | `tests/results/chat-bank*.md` |
+
+### D. Ship
+| Item | Status | Evidence |
+|---|---|---|
+| Secrets: `.env*` ignored, history scanned, service-role key server-only | done | no secret ever committed (exact-value search of every key in `.env.local` over the full history: 0 hits; the README `sb_secret_...` strings are placeholders); `SUPABASE_SERVICE_ROLE_KEY` is read only in `lib/server/db.ts`; `npm run check:bundle` |
+| GitHub repo | done | github.com/Raghava-Sriman/sponsorship-growth-center |
+| Vercel: linked to the repo, env vars (Supabase, Gemini, Groq, OpenRouter) set for production | done | pushes to `main` deploy; `vercel env ls` shows all six |
+| Live Supabase updated to the current SQL | **pending (needs you)** | paste `sql/supabase_setup.sql` in the Supabase SQL Editor, then `npm run seed:rest` (no DB password or access token available here; or give me `SUPABASE_DB_URL`) |
+| `npm run demo -- <prod-url> --reset`, chat bank on production, production reset | **pending (needs the SQL step above)** | passes locally (demo: all steps; reset: 27 of 27 data checks) |
 
 ## 1. Data rules
 | Item | Status | Evidence |
@@ -82,7 +118,7 @@ Test names below are from `tests/metrics.test.mjs` unless stated. `npm test`: 88
 | Item | Status | Evidence |
 |---|---|---|
 | SQL-level expected values (every bullet in section 7) | done | `tests/metrics.test.mjs`, `get_data_checks` (27 / 27) |
-| Chat-level cases (42): 27 pass, 1 fixed but not re-run, 14 not run (quota) | partial | `scripts/test-chat.mjs`, `tests/results/chat-bank.md` |
+| Chat-level cases (42): 42 pass on the default chain (per-provider table in the README) | done | `scripts/test-chat.mjs`, `tests/results/chat-bank.md` |
 | Demo workflow detect → diagnose → decide → execute (11 tasks) → measure in `npm run demo` | done | `scripts/demo.mjs`; all steps pass locally |
 
 ## 8. Reliability, security, submission
