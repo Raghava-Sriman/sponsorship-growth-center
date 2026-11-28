@@ -1,296 +1,298 @@
 {
   "base": "https://sponsorship-growth-center.vercel.app",
-  "at": "2026-11-28T23:00:29.768Z",
+  "at": "2026-11-28T23:06:38.425Z",
   "rounds": 3,
   "summary": {
     "task created": {
-      "write_median_ms": 440,
+      "write_median_ms": 1729,
       "first_load_median_ms": {
-        "/": 1631,
-        "/pipeline": 426,
-        "/tasks": 953,
-        "/payments": 397,
-        "/campaigns": 247
+        "/": 580,
+        "/pipeline": 1314,
+        "/tasks": 1249,
+        "/payments": 448,
+        "/campaigns": 245
       },
-      "first_load_max_ms": 6955,
-      "warm_max_ms": 5175
+      "first_load_max_ms": 16450,
+      "warm_max_ms": 637
     },
     "payment partial": {
-      "write_median_ms": 376,
+      "write_median_ms": 397,
       "first_load_median_ms": {
-        "/": 3718,
-        "/pipeline": 409,
-        "/tasks": 1487,
-        "/payments": 1341,
-        "/campaigns": 1539
+        "/": 2968,
+        "/pipeline": 465,
+        "/tasks": 1108,
+        "/payments": 805,
+        "/campaigns": 1019
       },
-      "first_load_max_ms": 8724,
-      "warm_max_ms": 846
+      "first_load_max_ms": 19178,
+      "warm_max_ms": 554
     },
     "setting saved": {
-      "write_median_ms": 569,
+      "write_median_ms": 386,
       "first_load_median_ms": {
-        "/": 434,
-        "/pipeline": 2432,
-        "/tasks": 7186,
-        "/payments": 1018,
-        "/campaigns": 251
+        "/": 12931,
+        "/pipeline": 1334,
+        "/tasks": 2277,
+        "/payments": 440,
+        "/campaigns": 235
       },
-      "first_load_max_ms": 21856,
-      "warm_max_ms": 452
+      "first_load_max_ms": 13985,
+      "warm_max_ms": 450
     },
     "stage / value change": {
-      "write_median_ms": 367,
+      "write_median_ms": 366,
       "first_load_median_ms": {
-        "/": 411,
-        "/pipeline": 667,
-        "/tasks": 5567,
-        "/payments": 611,
-        "/campaigns": 6381
+        "/": 19059,
+        "/pipeline": 956,
+        "/tasks": 2032,
+        "/payments": 438,
+        "/campaigns": 1799
       },
-      "first_load_max_ms": 43012,
-      "warm_max_ms": 709
+      "first_load_max_ms": 33855,
+      "warm_max_ms": 588
     }
   },
   "runs": [
     {
       "kind": "task created",
       "round": 1,
-      "write_ms": 2307,
+      "write_ms": 857,
       "write_ok": true,
       "first": {
-        "/": 6955,
-        "/pipeline": 628,
-        "/tasks": 1005,
-        "/payments": 382,
-        "/campaigns": 274
+        "/": 563,
+        "/pipeline": 3188,
+        "/tasks": 2449,
+        "/payments": 580,
+        "/campaigns": 238
       },
       "warm": {
-        "/": 258,
-        "/pipeline": 669,
-        "/tasks": 246,
-        "/payments": 5175,
-        "/campaigns": 241
-      }
-    },
-    {
-      "kind": "task created",
-      "round": 2,
-      "write_ms": 440,
-      "write_ok": true,
-      "first": {
-        "/": 256,
-        "/pipeline": 413,
-        "/tasks": 953,
-        "/payments": 407,
-        "/campaigns": 245
-      },
-      "warm": {
-        "/": 391,
-        "/pipeline": 580,
-        "/tasks": 226,
-        "/payments": 239,
-        "/campaigns": 236
-      }
-    },
-    {
-      "kind": "task created",
-      "round": 3,
-      "write_ms": 349,
-      "write_ok": true,
-      "first": {
-        "/": 1631,
-        "/pipeline": 426,
-        "/tasks": 452,
-        "/payments": 397,
-        "/campaigns": 247
-      },
-      "warm": {
-        "/": 285,
-        "/pipeline": 406,
-        "/tasks": 223,
-        "/payments": 391,
+        "/": 476,
+        "/pipeline": 442,
+        "/tasks": 316,
+        "/payments": 637,
         "/campaigns": 393
       }
     },
     {
-      "kind": "payment partial",
-      "round": 1,
-      "write_ms": 376,
-      "write_ok": true,
-      "first": {
-        "/": 3718,
-        "/pipeline": 308,
-        "/tasks": 554,
-        "/payments": 386,
-        "/campaigns": 509
-      },
-      "warm": {
-        "/": 266,
-        "/pipeline": 499,
-        "/tasks": 243,
-        "/payments": 385,
-        "/campaigns": 387
-      }
-    },
-    {
-      "kind": "payment partial",
+      "kind": "task created",
       "round": 2,
-      "write_ms": 319,
+      "write_ms": 1729,
       "write_ok": true,
       "first": {
-        "/": 3424,
-        "/pipeline": 827,
-        "/tasks": 5137,
-        "/payments": 1565,
-        "/campaigns": 6465
+        "/": 16450,
+        "/pipeline": 1314,
+        "/tasks": 1249,
+        "/payments": 448,
+        "/campaigns": 245
       },
       "warm": {
-        "/": 809,
+        "/": 282,
         "/pipeline": 409,
-        "/tasks": 231,
-        "/payments": 238,
-        "/campaigns": 574
+        "/tasks": 277,
+        "/payments": 393,
+        "/campaigns": 233
       }
     },
     {
-      "kind": "payment partial",
+      "kind": "task created",
       "round": 3,
-      "write_ms": 1361,
-      "write_ok": true,
+      "write_ms": 19159,
+      "write_ok": false,
+      "write_error": "ECONNRESET",
       "first": {
-        "/": 8724,
-        "/pipeline": 409,
-        "/tasks": 1487,
-        "/payments": 1341,
-        "/campaigns": 1539
-      },
-      "warm": {
-        "/": 400,
-        "/pipeline": 846,
-        "/tasks": 305,
-        "/payments": 409,
-        "/campaigns": 392
-      }
-    },
-    {
-      "kind": "setting saved",
-      "round": 1,
-      "write_ms": 371,
-      "write_ok": true,
-      "first": {
-        "/": 410,
-        "/pipeline": 4472,
-        "/tasks": 7186,
-        "/payments": 5245,
-        "/campaigns": 251
-      },
-      "warm": {
-        "/": 383,
-        "/pipeline": 247,
-        "/tasks": 226,
-        "/payments": 273,
-        "/campaigns": 389
-      }
-    },
-    {
-      "kind": "setting saved",
-      "round": 2,
-      "write_ms": 569,
-      "write_ok": true,
-      "first": {
-        "/": 434,
-        "/pipeline": 2432,
-        "/tasks": 7374,
-        "/payments": 1018,
-        "/campaigns": 241
-      },
-      "warm": {
-        "/": 433,
-        "/pipeline": 321,
+        "/": 580,
+        "/pipeline": 411,
         "/tasks": 232,
-        "/payments": 389,
-        "/campaigns": 452
+        "/payments": 407,
+        "/campaigns": 456
+      },
+      "warm": {
+        "/": 456,
+        "/pipeline": 449,
+        "/tasks": 251,
+        "/payments": 445,
+        "/campaigns": 240
       }
     },
     {
-      "kind": "setting saved",
-      "round": 3,
-      "write_ms": 820,
+      "kind": "payment partial",
+      "round": 1,
+      "write_ms": 760,
       "write_ok": true,
       "first": {
-        "/": 21856,
-        "/pipeline": 549,
-        "/tasks": 555,
-        "/payments": 490,
-        "/campaigns": 422
+        "/": 1795,
+        "/pipeline": 449,
+        "/tasks": 531,
+        "/payments": 423,
+        "/campaigns": 773
       },
       "warm": {
-        "/": 394,
-        "/pipeline": 403,
-        "/tasks": 262,
+        "/": 277,
+        "/pipeline": 431,
+        "/tasks": 259,
+        "/payments": 420,
+        "/campaigns": 414
+      }
+    },
+    {
+      "kind": "payment partial",
+      "round": 2,
+      "write_ms": 370,
+      "write_ok": true,
+      "first": {
+        "/": 13296,
+        "/pipeline": 19178,
+        "/pipeline ERR": "ECONNRESET",
+        "/tasks": 1108,
+        "/payments": 878,
+        "/campaigns": 1019
+      },
+      "warm": {
+        "/": 554,
+        "/pipeline": 305,
+        "/tasks": 273,
         "/payments": 397,
-        "/campaigns": 232
+        "/campaigns": 398
       }
     },
     {
-      "kind": "stage / value change",
+      "kind": "payment partial",
+      "round": 3,
+      "write_ms": 397,
+      "write_ok": true,
+      "first": {
+        "/": 2968,
+        "/pipeline": 465,
+        "/tasks": 2100,
+        "/payments": 805,
+        "/campaigns": 2000
+      },
+      "warm": {
+        "/": 392,
+        "/pipeline": 398,
+        "/tasks": 302,
+        "/payments": 394,
+        "/campaigns": 395
+      }
+    },
+    {
+      "kind": "setting saved",
       "round": 1,
-      "write_ms": 405,
+      "write_ms": 386,
       "write_ok": true,
       "first": {
-        "/": 406,
-        "/pipeline": 3399,
-        "/tasks": 5567,
-        "/payments": 611,
-        "/campaigns": 13726
+        "/": 257,
+        "/pipeline": 8299,
+        "/tasks": 2277,
+        "/payments": 440,
+        "/campaigns": 235
       },
       "warm": {
-        "/": 709,
-        "/pipeline": 250,
-        "/tasks": 229,
-        "/payments": 252,
-        "/campaigns": 390
+        "/": 450,
+        "/pipeline": 244,
+        "/tasks": 234,
+        "/payments": 287,
+        "/campaigns": 383
       }
     },
     {
-      "kind": "stage / value change",
+      "kind": "setting saved",
       "round": 2,
-      "write_ms": 367,
+      "write_ms": 862,
       "write_ok": true,
       "first": {
-        "/": 43012,
-        "/pipeline": 667,
-        "/tasks": 872,
-        "/payments": 493,
-        "/campaigns": 3642
+        "/": 13985,
+        "/pipeline": 378,
+        "/tasks": 639,
+        "/payments": 387,
+        "/campaigns": 392
       },
       "warm": {
-        "/": 247,
-        "/pipeline": 407,
-        "/tasks": 232,
-        "/payments": 414,
+        "/": 288,
+        "/pipeline": 258,
+        "/tasks": 242,
+        "/payments": 391,
         "/campaigns": 231
       }
     },
     {
-      "kind": "stage / value change",
+      "kind": "setting saved",
       "round": 3,
-      "write_ms": 344,
+      "write_ms": 303,
       "write_ok": true,
       "first": {
-        "/": 411,
-        "/pipeline": 411,
-        "/tasks": 26907,
-        "/payments": 2899,
-        "/campaigns": 6381
+        "/": 12931,
+        "/pipeline": 1334,
+        "/tasks": 2989,
+        "/payments": 1250,
+        "/campaigns": 234
       },
       "warm": {
-        "/": 393,
-        "/pipeline": 611,
-        "/tasks": 310,
-        "/payments": 397,
-        "/campaigns": 233
+        "/": 238,
+        "/pipeline": 447,
+        "/tasks": 229,
+        "/payments": 243,
+        "/campaigns": 404
+      }
+    },
+    {
+      "kind": "stage / value change",
+      "round": 1,
+      "write_ms": 366,
+      "write_ok": true,
+      "first": {
+        "/": 19059,
+        "/pipeline": 956,
+        "/tasks": 1777,
+        "/payments": 438,
+        "/campaigns": 1799
+      },
+      "warm": {
+        "/": 412,
+        "/pipeline": 417,
+        "/tasks": 225,
+        "/payments": 240,
+        "/campaigns": 236
+      }
+    },
+    {
+      "kind": "stage / value change",
+      "round": 2,
+      "write_ms": 425,
+      "write_ok": true,
+      "first": {
+        "/": 33855,
+        "/pipeline": 3445,
+        "/tasks": 2032,
+        "/payments": 377,
+        "/campaigns": 1275
+      },
+      "warm": {
+        "/": 441,
+        "/pipeline": 448,
+        "/tasks": 474,
+        "/payments": 404,
+        "/campaigns": 412
+      }
+    },
+    {
+      "kind": "stage / value change",
+      "round": 3,
+      "write_ms": 348,
+      "write_ok": true,
+      "first": {
+        "/": 391,
+        "/pipeline": 418,
+        "/tasks": 2463,
+        "/payments": 4264,
+        "/campaigns": 2386
+      },
+      "warm": {
+        "/": 562,
+        "/pipeline": 588,
+        "/tasks": 277,
+        "/payments": 239,
+        "/campaigns": 236
       }
     }
   ]
