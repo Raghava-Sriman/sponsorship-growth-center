@@ -147,8 +147,9 @@ for (const c of CASES) {
     const before = c.pre ? await taskCount() : null;
     const r = await ask(c.q, c.asOf, convHistory[c.conv] || []);
     if (c.pre) { r._countBefore = before; r._countAfter = await taskCount(); }
-    out.model = r.provider ? `${r.provider}/${r.model}` : r.model; out.tools = r.toolCalls.map((t) => t.name); out.reply = r.reply;
+    out.model = r.provider ? `${r.provider}/${r.model}` : r.model; out.tools = r.toolCalls.map((t) => t.name); out.reply = r.reply; out.cached = !!r.cached;
     if (r.status === 'quota') { out.status = 'skipped (quota)'; }
+    else if (r.status === 'data_only') { out.status = 'data-only (AI unavailable)'; out.model = 'data-only'; }
     else if (r.status !== 'ok') { out.status = 'fail'; out.checks.push({ label: 'model answered', pass: false }); }
     else {
       convHistory[c.conv] = r.contents;
@@ -164,7 +165,7 @@ for (const c of CASES) {
     out.status = 'fail'; out.checks.push({ label: `request failed: ${e.message}`, pass: false });
   }
   results.push(out);
-  const mark = out.status === 'pass' ? 'PASS' : out.status.startsWith('skipped') ? 'SKIP' : 'FAIL';
+  const mark = out.status === 'pass' ? 'PASS' : out.status.startsWith('skipped') ? 'SKIP' : out.status.startsWith('data-only') ? 'DATA' : 'FAIL';
   console.log(`${mark}  #${c.id} [${c.asOf}] ${c.q}${out.model ? `  (${out.model}; ${out.tools.join(', ')})` : ''}`);
   for (const ch of out.checks.filter((x) => !x.pass)) console.log(`        ✖ ${ch.label}`);
   if (out.status === 'fail') console.log(`        reply: ${out.reply.replace(/\s+/g, ' ').slice(0, 400)}`);
@@ -184,11 +185,13 @@ const summary = {
   passed: merged.filter((c) => c?.status === 'pass').length,
   failed: merged.filter((c) => c?.status === 'fail').length,
   skipped: merged.filter((c) => c?.status?.startsWith('skipped')).length,
+  data_only: merged.filter((c) => c?.status?.startsWith('data-only')).length,
+  cached: merged.filter((c) => c?.cached).length,
 };
 fs.writeFileSync(RESULTS, JSON.stringify({ summary, cases: merged }, null, 2));
-const md = [`# Chatbot test bank results${PROVIDER ? ` (provider: ${PROVIDER} only, no fallback)` : ' (provider chain: Gemini, Groq, OpenRouter)'}`, '', `Run ${summary.run_at} against ${BASE}: **${summary.passed} passed, ${summary.failed} failed, ${summary.skipped} skipped (quota)** of ${summary.total}.`, '',
+const md = [`# Chatbot test bank results${PROVIDER ? ` (provider: ${PROVIDER} only, no fallback)` : ' (provider chain: 2 Gemini models, OpenRouter, Groq; data-only when all fail)'}`, '', `Run ${summary.run_at} against ${BASE}: **${summary.passed} passed, ${summary.failed} failed, ${summary.data_only} answered in data-only mode (every provider out of quota; not counted as pass or fail), ${summary.skipped} skipped (quota)** of ${summary.total}. ${summary.cached} answers came from the cache.`, '',
   '| # | As of | Question | Result | Model | Checks |', '|---|---|---|---|---|---|',
   ...merged.filter(Boolean).map((c) => `| ${c.id} | ${c.asOf} | ${c.q.replace(/\|/g, '/')} | ${c.status} | ${c.model ?? '–'} | ${c.checks.map((x) => `${x.pass ? '✔' : '✖'} ${x.label}`).join('<br>')} |`)].join('\n');
 fs.writeFileSync(RESULTS_MD, md + '\n');
-console.log(`\n${summary.passed} passed, ${summary.failed} failed, ${summary.skipped} skipped (quota) of ${summary.total}. Results: ${RESULTS}`);
+console.log(`\n${summary.passed} passed, ${summary.failed} failed, ${summary.data_only} data-only, ${summary.skipped} skipped (quota) of ${summary.total}. Results: ${RESULTS}`);
 process.exit(summary.failed ? 1 : 0);

@@ -233,7 +233,16 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
       const a = isDate(args.date_a) ? String(args.date_a) : null;
       const b = isDate(args.date_b) ? String(args.date_b) : asOf;
       if (!a) throw new Error('date_a is required (YYYY-MM-DD)');
-      return { evidence: '[D]', date_a: a, date_b: b, ...compact(await q('explain_change', { date_a: a, date_b: b }), 60) };
+      // Totals on both dates travel with the changes, so "and by value?" can quote the TOTAL confirmed value on a date, not the day's change.
+      const [rows, ta, tb, fa, fb] = await Promise.all([q('explain_change', { date_a: a, date_b: b }), q('get_targets', { as_of: a }), q('get_targets', { as_of: b }),
+        q('get_funnel', { as_of: a }), q('get_funnel', { as_of: b })]);
+      return { evidence: '[D]', date_a: a, date_b: b,
+        totals: {
+          [a]: { confirmed_partnerships: ta[0]?.partnerships_actual, confirmed_value_inr: fa[0]?.confirmed_value_inr },
+          [b]: { confirmed_partnerships: tb[0]?.partnerships_actual, confirmed_value_inr: fb[0]?.confirmed_value_inr },
+        },
+        note: 'totals = the standing totals on each date (what "how many" or "by value" on a date means). The rows below are the CHANGES between the dates.',
+        ...compact(rows, 60) };
     }
     case 'get_rebalance_plan': {
       // Warm unless the user's own message asks for cold or all idle brands (the model tended to widen "those brands" to all 18).
@@ -252,7 +261,14 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
         brands: rows.length, suggested_per_owner: by, ...compact(rows) };
     }
     case 'get_segments': return { evidence: '[D]', note: 'avg_deal_all_inr includes in-kind reported value; avg_deal_cash_inr counts cash deals only. Always say which definition you quote.', ...compact(await q('get_segments', { as_of: asOf })) };
-    case 'get_cycle_times': return { evidence: '[D]', ...(await q('get_cycle_times', { as_of: asOf }))[0] };
+    case 'get_cycle_times': {
+      // The 7-day result travels with the cycle times, already written as "N of M", so no answer drops the denominator.
+      const [ct, sd] = await Promise.all([q('get_cycle_times', { as_of: asOf }), q('get_seven_day_rule', { as_of: asOf })]);
+      const r = sd[0] ?? {};
+      return { evidence: '[D]', ...ct[0],
+        proposal_within_7_days_text: `${r.proposed_within} of ${r.cohort} qualified brands got a proposal within 7 days of qualifying`,
+        seven_day_rule: r, quote: 'Quote proposal_within_7_days_text verbatim (it is "N of M").' };
+    }
     case 'get_cutoff_snapshot': return { evidence: '[D]; cash received [S]', ...(await q('get_cutoff_snapshot'))[0] };
     case 'get_tier_inventory': return { evidence: '[A] 2026 offer; assigned tiers are app data (2025 records have no tiers)', ...compact(await q('get_tier_inventory', { as_of: asOf })) };
     case 'run_plan_scenario': {
