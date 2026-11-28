@@ -99,6 +99,8 @@ log('\n=== 6. Move one opportunity to partner_confirmed -> overview updates');
 const [row] = await action('change_stage', { opportunity_id: OPP, stage: 'partner_confirmed', effective_at: `${AS_OF}T23:59:00+05:30` });
 const m2 = await measure();
 ok(m2.confirmed === m0.confirmed + 1, `Overview confirmed partnerships ${m0.confirmed} -> ${m2.confirmed} (new history row ${row.history_id}; dataset rows untouched)`);
+const s6 = await ask('How many partnerships are confirmed now, against the target?');
+ok(s6.reply.includes(String(m2.confirmed)) && s6.reply.includes('28'), `the analyst now answers ${m2.confirmed} of 28 (it read the edited data)`);
 
 log('\n=== 7. How much of that is cash in hand?');
 const s7 = await ask('How much of that is cash in hand?');

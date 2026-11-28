@@ -230,7 +230,7 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
     }
     case 'get_rebalance_plan': {
       // Warm unless the user's own message asks for cold or all idle brands (the model tended to widen "those brands" to all 18).
-      const asked = /cold|all|every/i.test(ctx.userText ?? '');
+      const asked = /(^|[^a-z])(cold|all)([^a-z]|$)|every/i.test(ctx.userText ?? '');
       const k = asked && ['cold', 'all'].includes(String(args.kind)) ? String(args.kind) : 'warm';
       const rows = await q('get_rebalance_plan', { as_of: asOf, p_kind: k });
       const by: Record<string, number> = {};

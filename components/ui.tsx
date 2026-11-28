@@ -103,9 +103,13 @@ export function TableWrap({ children, maxH }: { children: ReactNode; maxH?: stri
 }
 
 export function ErrorBox({ error }: { error: unknown }) {
+  const msg = error instanceof Error ? error.message : String(error);
+  // A function missing from the schema cache means the database was not updated to the current SQL.
+  const stale = /Could not find the function|schema cache|does not exist/i.test(msg);
   return (
     <div className="rounded-lg border border-bad/40 bg-bad-bg p-4 text-sm text-bad">
-      Could not load data: {error instanceof Error ? error.message : String(error)}
+      Could not load data: {msg}
+      {stale && <p className="mt-2 text-ink">The database is behind the app. Open the Supabase SQL Editor, paste <code>sql/supabase_setup.sql</code> from the repository, run it once, then run <code>npm run seed:rest</code>. The dashboard numbers are unaffected by this message.</p>}
     </div>
   );
 }

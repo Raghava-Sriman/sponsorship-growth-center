@@ -83,7 +83,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
 
       <TopActions rows={data.brief} asOf={asOf} review={review} ownerId={ownerId} myDeals={myDeals} />
 
-      {ownerId ? <MyWork name={myName} deals={myDeals} tasks={data.tasks} asOf={asOf} /> : <TeamTable rows={team} asOf={asOf} />}
+      {ownerId ? <MyWork name={myName} deals={myDeals} tasks={data.tasks} asOf={asOf} /> : <TeamTable rows={team} asOf={asOf} plan={{ actual: Number(t.partnerships_actual), goal: Number(t.partnerships_goal) }} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Confirmed partnerships vs target" value={<>{t.partnerships_actual} <span className="text-base font-normal text-muted">/ {t.partnerships_goal}</span></>}
