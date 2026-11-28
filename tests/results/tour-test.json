@@ -1,79 +1,114 @@
 {
-  "base": "http://localhost:3458",
-  "at": "2026-11-28T15:51:56.135Z",
+  "base": "http://localhost:3459",
+  "at": "2026-11-28T16:50:19.428Z",
   "welcome": {
     "shown": true,
     "chooser": true
   },
   "journeys": [
     {
-      "journey": "owner",
+      "journey": "head",
       "steps": [
         {
-          "step": 1,
+          "step": 7,
           "checks": [
             {
-              "label": "you should see /suggested to-dos for Kabir/",
+              "label": "you should see /7-day rule \\d+ of \\d+/",
               "pass": true
             }
           ],
-          "step_change_ms": 4,
-          "title": "Kabir: his handoff to-dos",
+          "step_change_ms": 10,
+          "title": "The 7-day rate moves only when proposals go out",
           "target_found": true,
-          "see": "5 suggested to-dos for Kabir, e.g. \"Hand off Olive Learning to an account owner\".",
+          "see": "7-day rule 1 of 48; idle warm brands 10; forecast 27.8 (each new opportunity adds its 0.50 [A] close rate). Bramble Learning qualified 2 days ago, so it counts within 7 days once its week completes.",
           "pass": true
         },
         {
-          "step": 2,
+          "step": 8,
           "checks": [
             {
-              "label": "you should see /red deals for Meera/",
+              "label": "you should see /now 18 of 28/",
               "pass": true
             }
           ],
-          "step_change_ms": 25,
-          "title": "Meera: her deadlines",
+          "step_change_ms": 1366,
+          "title": "Confirm a deal: Cedar Learning (O032)",
           "target_found": true,
-          "see": "8 red deals for Meera, e.g. Daybreak Threads festival partnership.",
+          "see": "O032 is \"partner_confirmed\"; confirmed partnerships now 18 of 28 (17 before); forecast 30.8.",
           "pass": true
         },
         {
-          "step": 3,
+          "step": 9,
           "checks": [
             {
-              "label": "you should see /Cash received before the fest now ₹/",
+              "label": "answer matches /(3,15,000|3\\.1L|3\\.2L)/",
+              "pass": true
+            },
+            {
+              "label": "answer matches /simulat|\\[S\\]/i",
+              "pass": true
+            },
+            {
+              "label": "you should see /₹3,15,000/",
               "pass": true
             }
           ],
-          "step_change_ms": 5,
-          "title": "Meera: mark a payment received",
+          "step_change_ms": 16,
+          "title": "Cash in hand",
           "target_found": true,
-          "see": "Aster Learning: ₹1,10,000 (due). Cash received before the fest now ₹4,10,000 [S].",
+          "chat_status": "ok",
+          "reply": "Cash in hand (received) = ₹3,15,000 [S] as of 2025‑03‑15 under the revised 55/28 plan (effective 15 Mar 2025). - Signed cash = ₹13,80,000 [D] - Signed in‑kind = ₹1,80,000 [D] - Cash received = ₹3,15,000 [S] - Invoiced amount = ₹13,00,000 [S] - Unpaid invoiced = ₹9,85,000 [S] - Due before event = ₹13",
+          "see": "₹3,15,000 received before the fest so far, flagged [S] simulated (signed cash ₹13,80,000).",
           "pass": true
         },
         {
-          "step": 4,
+          "step": 10,
           "checks": [
             {
-              "label": "you should see /opportunities/",
+              "label": "answer matches /(can't|cannot|not (available|in the data|recorded|tracked)|no (field|data))/i",
+              "pass": false
+            },
+            {
+              "label": "you should see /can't answer/",
               "pass": true
             }
           ],
-          "step_change_ms": 5,
-          "title": "Meera: add a new deal",
+          "step_change_ms": 16,
+          "title": "A question the data cannot answer",
           "target_found": true,
-          "see": "The funnel counts 52 opportunities (one more after you save).",
+          "chat_status": "ok",
+          "reply": "I’m sorry, but the dataset does not contain sponsor marketing budget information. To answer that question, we would need a field such as `marketing_budget_inr` on the `brands` or `partner_opportunities` tables (or a separate `sponsor_budgets` table) that records each sponsor’s allocated marketing sp",
+          "see": "The data can't answer it: there is no sponsor marketing-budget field. It names the data that would answer it.",
+          "pass": false,
+          "panel": "Head's Monday review · Step 10 of 11▾✕A question the data cannot answerWhy this mattersA trustworthy analyst says when no field supports the question.Do thisPress Send.Put the question in the chatYou should seeThe data can't answer it: there is no sponsor marketing-budget field. It names the data that would answer it.✓ Done: moving on…← BackSkipNext →"
+        },
+        {
+          "step": 11,
+          "checks": [
+            {
+              "label": "you should see /Base ₹16\\.4L/",
+              "pass": true
+            },
+            {
+              "label": "you should see /Stretch ₹28\\.3L/",
+              "pass": true
+            }
+          ],
+          "step_change_ms": 518,
+          "title": "The plan matches the deck",
+          "target_found": true,
+          "see": "Cash before the fest: 2025 ₹14L · Low ₹6.2L · Base ₹16.4L · Stretch ₹28.3L.",
           "pass": true
         }
       ]
     }
   ],
   "summary": {
-    "steps": 4,
+    "steps": 5,
     "passed": 4,
-    "failed": 0,
+    "failed": 1,
     "data_only_chat_steps": 0,
-    "median_step_change_ms": 5,
+    "median_step_change_ms": 16,
     "steps_under_1s": 4
   }
 }

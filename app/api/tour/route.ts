@@ -41,6 +41,7 @@ export async function GET(req: Request) {
       o032: { name: o32.opportunity_name ?? 'Cedar Learning festival partnership', stage: o32.stage ?? '–' },
       confirmed_value: lakh(funnel[0]?.confirmed_value_inr), opportunities: Number(funnel[0]?.opportunities ?? 0),
       warm_confirmed: `${warm[0]?.confirmed} of ${warm[0]?.opportunities}`, cold_confirmed: `${cold[0]?.confirmed} of ${cold[0]?.opportunities}`,
+      warm_value: lakh(warm[0]?.confirmed_value_inr), cold_value: lakh(cold[0]?.confirmed_value_inr),
       plan: { y2025: Number(sc('2025').collected_lakh), low: Number(sc('Low').collected_lakh), base: Number(sc('Base').collected_lakh), stretch: Number(sc('Stretch').collected_lakh),
         base_at_40: Number(plan40.find((p) => p.scenario === 'Base')?.collected_lakh) },
       fresh: fresh ? { brand_id: fresh.brand_id, brand_name: fresh.brand_name, days_waiting: fresh.days_waiting, owner_id: fresh.suggested_owner_id } : null,

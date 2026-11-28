@@ -19,7 +19,7 @@ const pages = [];
 for (const p of PAGES) {
   const runs = [];
   for (let i = 0; i < 3; i++) {
-    try { runs.push(await time(`${BASE}${p}?asof=2025-03-15`)); } catch (e) { runs.push({ ms: 90000, status: 0 }); }
+    try { runs.push(await time(`${BASE}${p}?asof=2025-03-15`)); } catch { runs.push({ ms: 90000, status: 0 }); }
   }
   const warm = [runs[1].ms, runs[2].ms].sort((a, b) => a - b)[0];
   pages.push({ page: p, cold_ms: runs[0].ms, warm_ms: warm, status: runs.map((r) => r.status).join('/') });

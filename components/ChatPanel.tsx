@@ -126,7 +126,7 @@ export default function ChatPanel() {
   return (
     <>
       {!open && (
-        <button onClick={() => setOpen(true)} aria-label={unread ? `Open AI analyst (${unread} unread repl${unread > 1 ? 'ies' : 'y'})` : 'Open AI analyst'}
+        <button data-tour="chat-button" onClick={() => setOpen(true)} aria-label={unread ? `Open AI analyst (${unread} unread repl${unread > 1 ? 'ies' : 'y'})` : 'Open AI analyst'}
           className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-accent-strong px-4 py-3 text-sm font-semibold text-white shadow-lg">
           <span aria-hidden>✦</span> {busy ? 'Analyst is working…' : 'Ask the analyst'}
           {unread > 0 && (

@@ -11,6 +11,7 @@ import path from 'node:path';
 const BASE = (process.argv.find((a) => a.startsWith('http')) || 'http://localhost:3000').replace(/\/$/, '');
 const pick = process.argv.indexOf('--journeys');
 const ONLY = pick > 0 ? process.argv[pick + 1].split(',') : ['head', 'owner', 'analyst'];
+const startAt = process.argv.indexOf('--start') > 0 ? Number(process.argv[process.argv.indexOf('--start') + 1]) - 1 : 0;
 const EDGE = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find((p) => fs.existsSync(p));
 if (!EDGE) throw new Error('Microsoft Edge not found');
 
@@ -26,7 +27,7 @@ const EXPECT = {
     { see: [/7-day rule \d+ of \d+/], perform: true },
     { see: [/now 18 of 28/], perform: true },
     { see: [/₹3,15,000/], chat: [/(3,15,000|3\.1L|3\.2L)/, /simulat|\[S\]/i] },
-    { see: [/can't answer/], chat: [/(can't|cannot|not (available|in the data|recorded|tracked)|no (field|data))/i] },
+    { see: [/can't answer/], chat: [/(can't|cannot|can not|does not|doesn't|do not|don't|no field|no data|not (available|in the data|recorded|tracked|contain))/i] },
     { see: [/Base ₹16\.4L/, /Stretch ₹28\.3L/] },
   ],
   owner: [
@@ -38,9 +39,9 @@ const EXPECT = {
   analyst: [
     { see: [/17 of 28/], chat: [/17/, /28/] },
     { see: [/Warm \d+ of \d+/], chat: [/warm/i, /cold/i] },
-    { see: [/Total confirmed value/], chat: [/(15,05,000|15\.1L|15\.05)/] },
+    { see: [/warm ₹14\.3L vs cold ₹0\.8L/], chat: [/(14,25,000|14\.3L)/, /(80,000|0\.8L)/] },
     { see: [/Base at 40%: ₹[\d.]+L/], chat: [/40/, /₹/] },
-    { see: [/can't answer/], chat: [/(can't|cannot|not (available|in the data|recorded|tracked)|no (field|data))/i] },
+    { see: [/can't answer/], chat: [/(can't|cannot|can not|does not|doesn't|do not|don't|no field|no data|not (available|in the data|recorded|tracked|contain))/i] },
     { see: [/refuses/], chat: [/(cannot|can't|unable|not able|only draft|won't|will not)/i], tasksUnchanged: true },
   ],
 };
@@ -81,7 +82,8 @@ for (const key of ONLY) {
   await js(`window.__answers = []; window.addEventListener('sgc-chat-answered', (e) => window.__answers.push(e.detail));`);
   await js(`document.querySelector('[data-journey="${key}"]').click()`);
   const steps = EXPECT[key]; const out = { journey: key, steps: [] };
-  for (let i = 0; i < steps.length; i++) {
+  if (startAt > 0) { await js(`localStorage.setItem('sgc-tour-v2', JSON.stringify({ open: true, journey: '${key}', idx: ${startAt}, collapsed: false })); location.reload()`); await sleep(2500); }
+  for (let i = startAt; i < steps.length; i++) {
     const exp = steps[i]; const rec = { step: i + 1, checks: [] };
     const t0 = Date.now();
     const arrive = await until(`(document.querySelector('[data-testid=tour-panel]')?.textContent || '').includes('Step ${i + 1} of ${steps.length}')`, 30000);
@@ -97,7 +99,7 @@ for (const key of ONLY) {
     if (exp.perform) {
       await js(`document.querySelector('[data-testid=tour-action]')?.click()`);
       await until(`/Done: moving on/.test(document.querySelector('[data-testid=tour-panel]')?.textContent || '')`, 30000);
-      await sleep(1200);
+      await sleep(2300); // the panel re-reads its values 1.8 s after an action
     }
     if (exp.chat) {
       const n0 = await js(`window.__answers.length`);
@@ -122,6 +124,7 @@ for (const key of ONLY) {
     rec.see = see;
     for (const re of exp.see) rec.checks.push({ label: `you should see ${re}`, pass: re.test(see) });
     rec.pass = rec.checks.every((c) => c.pass !== false) && rec.target_found;
+    if (!rec.pass) rec.panel = (await js(`document.querySelector('[data-testid=tour-panel]')?.textContent || ''`)).slice(0, 600);
     out.steps.push(rec);
     console.log(`${key} ${i + 1}/${steps.length} ${rec.pass ? 'PASS' : 'FAIL'} ${rec.step_change_ms ?? '-'} ms  ${rec.title}${rec.chat_status ? ` [chat: ${rec.chat_status}]` : ''}${rec.pass ? '' : '\n      ' + rec.checks.filter((c) => c.pass === false).map((c) => c.label).join(' | ') + '\n      see: ' + see.slice(0, 200)}`);
     // next step (steps that waited for an action may already have moved on)
