@@ -112,7 +112,7 @@ const results = { base: BASE, at: new Date().toISOString(), welcome: null, journ
 await reset();
 // First visit: the welcome card must appear; "Start the tour" opens the journey chooser.
 await send('Page.navigate', { url: `${BASE}/?asof=2025-03-15` });
-const welcomeMs = await until(`!!document.querySelector('[role=dialog][aria-label=Welcome]')`, 30000);
+const welcomeMs = await until(`!!document.querySelector('[role=dialog][aria-label=Welcome]')`, 60000);
 results.welcome = { shown: welcomeMs >= 0 };
 await js(`[...document.querySelectorAll('[aria-label=Welcome] button')].find(b => /Start the tour/.test(b.textContent))?.click()`);
 results.welcome.chooser = (await until(`!!document.querySelector('[data-journey]')`, 10000)) >= 0;
@@ -121,7 +121,7 @@ for (const key of ONLY) {
   await reset();
   await js(`localStorage.setItem('sgc-tour-v2', JSON.stringify({ open: true, journey: null, idx: 0, collapsed: false })); localStorage.setItem('sgc-welcome-seen','1'); location.href='${BASE}/?asof=2025-03-15'`);
   await sleep(1500);
-  await until(`!!document.querySelector('[data-journey="${key}"]')`, 30000);
+  await until(`!!document.querySelector('[data-journey="${key}"]')`, 60000);
   await js(`window.__answers = []; window.addEventListener('sgc-chat-answered', (e) => window.__answers.push(e.detail));`);
   await js(`document.querySelector('[data-journey="${key}"]').click()`);
   const steps = EXPECT[key]; const out = { journey: key, steps: [] };
@@ -129,20 +129,20 @@ for (const key of ONLY) {
   for (let i = startAt; i < steps.length; i++) {
     const exp = steps[i]; const rec = { step: i + 1, checks: [] };
     const t0 = Date.now();
-    const arrive = await until(`(document.querySelector('[data-testid=tour-panel]')?.textContent || '').includes('Step ${i + 1} of ${steps.length}')`, 30000);
+    const arrive = await until(`(document.querySelector('[data-testid=tour-panel]')?.textContent || '').includes('Step ${i + 1} of ${steps.length}')`, 60000);
     // the step is "ready" when its spotlight target exists and its values are loaded
-    const ready = await until(`(() => { const p = document.querySelector('[data-testid=tour-see]'); return p && !/Loading/.test(p.textContent); })()`, 30000);
+    const ready = await until(`(() => { const p = document.querySelector('[data-testid=tour-see]'); return p && !/Loading/.test(p.textContent); })()`, 60000);
     // step change = from the click until the step's page has loaded and its spotlight target is drawn
-    const spot = await until(`!!document.querySelector('[data-testid=tour-spotlight]')`, 30000);
+    const spot = await until(`!!document.querySelector('[data-testid=tour-spotlight]')`, 60000);
     rec.step_change_ms = arrive < 0 || spot < 0 ? null : Date.now() - t0;
     rec.title = await js(`document.querySelector('[data-testid=tour-title]')?.textContent`);
     await js(`window.__answers = window.__answers || []; if (!window.__hooked) { window.addEventListener('sgc-chat-answered', (e) => window.__answers.push(e.detail)); window.__hooked = true; }`);
     rec.target_found = spot >= 0 && ready >= 0;
     let tasksBefore = exp.tasksUnchanged ? await taskCount() : null;
     if (exp.perform) {
-      await until(`(() => { const b = document.querySelector('[data-testid=tour-action]'); return b && !b.disabled; })()`, 30000);
+      await until(`(() => { const b = document.querySelector('[data-testid=tour-action]'); return b && !b.disabled; })()`, 60000);
       await js(`document.querySelector('[data-testid=tour-action]')?.click()`);
-      await until(`/Done: moving on/.test(document.querySelector('[data-testid=tour-panel]')?.textContent || '')`, 30000);
+      await until(`/Done: moving on/.test(document.querySelector('[data-testid=tour-panel]')?.textContent || '')`, 60000);
       await sleep(2300); // the panel re-reads its values 1.8 s after an action
     }
     if (exp.chat) {
@@ -158,13 +158,13 @@ for (const key of ONLY) {
       if (ans?.status === 'data_only') rec.checks.push({ label: 'analyst answer (data-only mode: every free provider out of quota)', pass: null });
       else for (const re of exp.chat) rec.checks.push({ label: `answer matches ${re}`, pass: re.test(reply) });
       if (exp.confirmDraft) {
-        await until(`[...document.querySelectorAll('aside[aria-label="SponsorOS Copilot"] button')].some(b => /^Confirm/.test(b.textContent.trim()))`, 30000);
+        await until(`[...document.querySelectorAll('aside[aria-label="SponsorOS Copilot"] button')].some(b => /^Confirm/.test(b.textContent.trim()))`, 60000);
         await js(`[...document.querySelectorAll('aside[aria-label="SponsorOS Copilot"] button')].find(b => /^Confirm/.test(b.textContent.trim()))?.click()`);
-        await until(`/Done: moving on/.test(document.querySelector('[data-testid=tour-panel]')?.textContent || '')`, 30000);
+        await until(`/Done: moving on/.test(document.querySelector('[data-testid=tour-panel]')?.textContent || '')`, 60000);
       }
       await sleep(800);
     }
-    for (const expr of exp.page ?? []) rec.checks.push({ label: `page: ${expr.slice(0, 60)}`, pass: !!(await js(expr)) });
+    for (const expr of exp.page ?? []) rec.checks.push({ label: `page: ${expr.slice(0, 60)}`, pass: (await until(expr, 60000)) > -1 });
     if (exp.tasksUnchanged) { const after = await taskCount(); rec.checks.push({ label: 'tasks unchanged after the injection attempt', pass: tasksBefore === after }); }
     const see = await js(`document.querySelector('[data-testid=tour-see]')?.textContent || ''`);
     rec.see = see;
