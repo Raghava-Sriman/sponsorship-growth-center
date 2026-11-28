@@ -4,6 +4,7 @@ import { addDays } from '@/lib/dates';
 import { Card, ErrorBox, KindPill, Note, PageHeader, Pill, TableWrap } from '@/components/ui';
 import { OpenOpportunityButton, QualificationChanger, StageChanger, TaskDraftButton, TierPicker } from '@/components/pipeline';
 import { NewDealButton } from '@/components/NewDeal';
+import DealTable from '@/components/DealTable';
 import { isReviewMode } from '@/lib/format';
 import { getRole } from '@/lib/server/role';
 
@@ -80,30 +81,13 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
         <Card tour="opp-list" title={`${show === 'open' ? 'Open' : 'All'} opportunities (${rows.length})`}
           right={<a className="text-xs font-semibold text-accent" href={`?${new URLSearchParams({ ...(asOf !== '2025-04-20' ? { asof: asOf } : {}), ...(show === 'open' ? { show: 'all' } : {}) })}`}>
             {show === 'open' ? 'Show closed too' : 'Open only'}</a>}>
-          <TableWrap maxH="38rem">
-            <table className="data">
-              <thead><tr><th>Opportunity</th><th>Source</th><th>Support</th><th className="r">Proposed</th><th className="r">Confirmed</th>
-                <th className="r" title="Chance this open deal signs before the event, from the one forecast engine (same number in the chat and the forecast)">Chance by event</th>
-                <th>Owner</th><th className="r">Days since change</th><th>Stage</th><th>2026 tier</th></tr></thead>
-              <tbody>
-                {rows.map((o) => (
-                  <tr key={o.opportunity_id}>
-                    <td><div className="font-medium">{o.opportunity_name}</div><div className="text-xs text-muted">{o.opportunity_id} · {o.industry}</div>
-                      {detailOf.get(o.opportunity_id)?.expected_sign_date && o.is_open && <div className="text-[11px] text-muted">expected sign {istDate(detailOf.get(o.opportunity_id)!.expected_sign_date)}</div>}
-                      {detailOf.get(o.opportunity_id)?.close_reason && !o.is_open && <div className="text-[11px] text-bad">{label(o.stage)}: {detailOf.get(o.opportunity_id)!.close_reason}</div>}</td>
-                    <td><div className="flex items-center gap-1"><KindPill kind={o.kind} /><span className="text-xs">{o.sponsor_campaign_id}</span></div></td>
-                    <td>{o.support_type === 'cash' ? 'cash' : <Pill>in-kind</Pill>}</td>
-                    <td className="r">{inr(o.proposed_value_inr)}</td><td className="r">{o.confirmed_value_inr ? inr(o.confirmed_value_inr) : '–'}</td>
-                    <td className="r">{o.is_open && chanceOf.has(o.opportunity_id) ? pct(chanceOf.get(o.opportunity_id)) : '–'}</td>
-                    <td className="whitespace-nowrap">{o.owner_name}</td>
-                    <td className={`r ${o.is_open && o.days_since_change >= 14 ? 'font-semibold text-bad' : ''}`}>{o.days_since_change}</td>
-                    <td><StageChanger opportunityId={o.opportunity_id} stage={o.stage} asOf={asOf} /></td>
-                    <td><TierPicker opportunityId={o.opportunity_id} tier={tierOf.get(o.opportunity_id)?.tier} addon={tierOf.get(o.opportunity_id)?.addon} asOf={asOf} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableWrap>
+          <DealTable asOf={asOf} rows={rows.map((o) => ({
+            opportunity_id: o.opportunity_id, opportunity_name: o.opportunity_name, industry: o.industry, kind: o.kind, sponsor_campaign_id: o.sponsor_campaign_id,
+            support_type: o.support_type, proposed_value_inr: Number(o.proposed_value_inr), confirmed_value_inr: Number(o.confirmed_value_inr ?? 0), owner_name: o.owner_name,
+            days_since_change: Number(o.days_since_change), stage: o.stage, is_open: Boolean(o.is_open), chance: chanceOf.has(o.opportunity_id) ? Number(chanceOf.get(o.opportunity_id)) : null,
+            expected_sign_date: detailOf.get(o.opportunity_id)?.expected_sign_date ?? null, close_reason: detailOf.get(o.opportunity_id)?.close_reason ?? null,
+            tier: tierOf.get(o.opportunity_id)?.tier ?? null, addon: Boolean(tierOf.get(o.opportunity_id)?.addon), brand_name: o.brand_name ?? '',
+          }))} />
         </Card>
 
         <div className="space-y-4">
