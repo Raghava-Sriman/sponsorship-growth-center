@@ -181,7 +181,7 @@ export async function rpc<T = Row>(fn: RpcName, args: Record<string, unknown> = 
 
 // At most MAX_DB_CALLS database calls in flight per server instance. A cold page used to fire 25 queries at once; on the free database that
 // starved the CPU and some of them took 10 to 15 s (see postgres logs, 28 Nov). A short queue is much faster than a pile-up.
-const MAX_DB_CALLS = 5;
+const MAX_DB_CALLS = 2;
 let dbInFlight = 0;
 const dbWaiters: (() => void)[] = [];
 async function limited<T>(f: () => PromiseLike<T>): Promise<T> {
