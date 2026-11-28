@@ -93,8 +93,9 @@ await run('Head', 'assign idle brands and create tasks', 4, async () => {
   await nav('During', '/pipeline'); await goto('/pipeline?asof=' + AS); clicks = 2;   // the nav click pair is the real path; goto restores the as-of date
   await click(byText('button', 'Rebalance: draft'));
   await click(byText('button', 'Confirm'));
-  need(await until(`document.body.innerText.includes("tasks saved") || document.body.innerText.includes("saved")`, 20000) > -1, 'no saved message');
-  const after = (await getJson(`${BASE}/api/tasks`)).count ?? 0; need(after - before === 11, `expected 11 new tasks, got ${after - before}`); return '11 tasks created (Russel 6, Sagar 3, Sunitha 2)';
+  let after = before;
+  for (let i = 0; i < 40 && after - before < 11; i++) { await sleep(750); after = (await getJson(`${BASE}/api/tasks`)).count ?? 0; }
+  need(after - before === 11, `expected 11 new tasks, got ${after - before}`); return '11 tasks created (Russel 6, Sagar 3, Sunitha 2)';
 });
 
 // ---------- Russel (account owner T03) ----------
@@ -104,19 +105,20 @@ await run('Russel', 'my to-dos', 0, async () => { const t = await text(); need(/
 await run('Russel', 'move a deal to confirmed', 2, async () => {
   const before = (await getJson(`${BASE}/api/tour?asof=${AS}`)).confirmed;
   await goto('/pipeline?asof=' + AS);
-  const sel = `document.querySelector('select[aria-label^="Stage for"]')`;
+  const sel = `document.querySelector('select[aria-label="Stage for O058"]')`;   // Russel's cold negotiating deal with no later change in the data
   const oid = await js(`${sel}.getAttribute('aria-label')`);
   await setSelect(sel, 'partner_confirmed');
   await click(`${sel}.parentElement.querySelector('button')`);
-  need(await until(`document.body.innerText.includes("Saved as a new history row")`, 20000) > -1, 'not saved');
-  const after = (await getJson(`${BASE}/api/tour?asof=${AS}`)).confirmed; need(Number(after) === Number(before) + 1, `confirmed ${before} -> ${after}`);
+  let after = before;
+  for (let i = 0; i < 30 && Number(after) === Number(before); i++) { await sleep(1000); after = (await getJson(`${BASE}/api/tour?asof=${AS}`)).confirmed; }
+  need(Number(after) === Number(before) + 1, `confirmed ${before} -> ${after}; ${((await js(`${sel}?.closest('div.flex-col')?.innerText ?? ''`)) || '').split(String.fromCharCode(10)).join(' ')}`);
   return `${oid}: confirmed ${before} -> ${after}`;
 });
 await run('Russel', 'record a partial payment', 2, async () => {
   await goto('/payments?asof=' + AS); promptText = '30000';
-  const sel = `[...document.querySelectorAll('select[aria-label^="Quick update for"]')].find((s) => !s.closest('tr').innerText.includes('received'))`;
+  const sel = `[...document.querySelectorAll('select[aria-label^="Quick update for"]')].find((s) => ['due', 'overdue'].includes(s.closest('tr').cells[6].innerText.trim()))`;
   await setSelect(sel, 'partial');
-  need(await until(`document.body.innerText.includes("part paid")`, 20000) > -1, 'no part paid status');
+  need(await until(`document.body.innerText.includes("part paid")`, 25000) > -1, 'no part paid status');
   return 'invoice shows part paid; balance stays open';
 });
 

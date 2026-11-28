@@ -6,6 +6,13 @@ import { act, endOfDayIst } from '@/lib/client';
 const STAGES = ['prospecting', 'contacted', 'proposal_sent', 'negotiating', 'partner_confirmed', 'lost', 'withdrawn'];
 const QUAL = ['unreviewed', 'engaged', 'qualified', 'unqualified', 'dormant'];
 
+// Never show raw SQL text: say what happened and what to do.
+export function friendlyHistoryError(m: string) {
+  const later = m.match(/before the latest version \(([0-9-]+)/);
+  if (later) return `This deal already has a later change on ${later[1]}. Move the as-of date to that day or later to edit it; earlier snapshots stay as they are.`;
+  return m.replace(/^[a-z_]+: /, '');
+}
+
 export function StageChanger({ opportunityId, stage, asOf }: { opportunityId: string; stage: string; asOf: string }) {
   const router = useRouter();
   const [value, setValue] = useState(stage);
@@ -30,7 +37,7 @@ export function StageChanger({ opportunityId, stage, asOf }: { opportunityId: st
               setMsg('Saved as a new history row');
               router.refresh();
             } catch (e) {
-              setMsg(e instanceof Error ? e.message : String(e));
+              setMsg(friendlyHistoryError(e instanceof Error ? e.message : String(e)));
             } finally { setBusy(false); }
           }}>{busy ? '…' : 'Save'}</button>
       </div>
