@@ -20,12 +20,12 @@ export default async function Replay({ searchParams }: { searchParams: Promise<R
     const weeks = (await rpc<R>('replay_weeks')).map((w) => String(w.week_end));
     const wanted = Array.isArray(sp.week) ? sp.week[0] : sp.week;
     const week = wanted && weeks.includes(wanted) ? wanted : (weeks.find((w) => w >= '2025-03-15') ?? weeks[0]);
-    const [rw, backtest] = await Promise.all([rpcOne<R>('get_replay_week', { as_of: week }), rpc<R>('get_backtest')]);
-    d = { weeks, week, rw, backtest };
+    const [rw, backtest, fcBack] = await Promise.all([rpcOne<R>('get_replay_week', { as_of: week }), rpc<R>('get_backtest'), rpc<R>('get_forecast_backtest')]);
+    d = { weeks, week, rw, backtest, fcBack };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
-  const { weeks, week, rw, backtest } = d;
+  const { weeks, week, rw, backtest, fcBack } = d;
   if (!rw) return <ErrorBox error="No replay data" />;
   const flags = (rw.flags ?? {}) as Record<string, string>;
   const cold = backtest.find((b) => b.rule_key === 'cold_follow_ups');
@@ -34,6 +34,11 @@ export default async function Replay({ searchParams }: { searchParams: Promise<R
       <PageHeader title="Replay / backtest" subtitle="Step through 2025 week by week (20 Jan – 12 Apr): what the flags said, the top action they recommended, and what actually happened the next week." />
 
       <Card title={`Week ending ${istDate(week)}`}><WeekSlider weeks={weeks} current={week} /></Card>
+      <Card title="Forecast backtest: each week's forecast vs the final result" subtitle="Forecast = confirmed + open deals × close rate for their stage and channel, using only deals closed before that date. Final = 24 confirmed. Error = forecast − final.">
+        {(() => { const d15 = fcBack.find((r) => String(r.week_end) === '2025-03-15'); return d15 ? <p className="mb-2 text-sm">At <b>15 Mar 2025</b> the forecast was <b>{Number(d15.forecast).toFixed(1)}</b> against a final <b>{d15.actual_final}</b>: error <b>{Number(d15.error) > 0 ? '+' : ''}{Number(d15.error).toFixed(1)}</b> deals ({(Number(d15.error_pct) * 100).toFixed(1)}%).</p> : null; })()}
+        <TableWrap maxH="max-h-72"><table className="data"><thead><tr><th>Week ending</th><th className="r">Confirmed</th><th className="r">Expected from open deals</th><th className="r">Forecast</th><th className="r">Error vs final</th></tr></thead>
+          <tbody>{fcBack.map((r) => <tr key={String(r.week_end)} className={String(r.week_end) === '2025-03-15' ? 'font-semibold' : ''}><td>{istDate(String(r.week_end))}</td><td className="r">{r.confirmed}</td><td className="r">{Number(r.expected_new).toFixed(1)}</td><td className="r">{Number(r.forecast).toFixed(1)}</td><td className="r">{Number(r.error) > 0 ? '+' : ''}{Number(r.error).toFixed(1)}</td></tr>)}</tbody></table></TableWrap>
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Pace vs target">

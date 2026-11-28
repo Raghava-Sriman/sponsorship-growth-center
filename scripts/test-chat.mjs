@@ -78,7 +78,7 @@ const CASES = [
     ['review mode: results only', has(/(review|event (is|has) (over|ended)|after the event|results only)/i)],
     ['final 24 of 28', has(/\b24\b/, /\b28\b/)], ['no task draft', noDraft]] },
   { id: 20, conv: 'pace', asOf: D15, q: 'Are we on pace for the target?', checks: [['17 vs 19.0 needed (89%)', has(/\b17\b/, /19(\.0)?/, /89/)]] },
-  { id: 21, conv: 'forecast', asOf: D15, q: 'What is the forecast to event day?', checks: [['projected ~32 deals vs 28', has(/\b32/, /\b28\b/)], ['used get_forecast', tool('get_forecast')]] },
+  { id: 21, conv: 'forecast', asOf: D15, q: 'What is the forecast to event day?', checks: [['projected 27 deals vs 28', has(/27/, /28/)], ['used get_forecast', tool('get_forecast')]] },
   { id: 22, conv: 'brief', asOf: D15, q: 'Write the Monday brief', checks: [['three actions with owners', has(/Kabir Shah/, /Meera Iyer/, /Nisha Rao/)], ['used get_monday_brief', tool('get_monday_brief')]] },
   { id: 23, conv: 'change', asOf: D15, q: 'What changed between 1 Mar 2025 and 15 Mar 2025?', checks: [['10 → 17 confirmed', has(/\b10\b/, /\b17\b/)], ['used explain_change', tool('explain_change')]] },
   { id: 24, conv: 'cost', asOf: '2025-04-20', q: 'Which campaign has the lowest cost per rupee raised?', checks: [['Partner Interest Form (SC04)', has(/(SC04|Partner Interest Form)/)], ['labels costs as simulated', has(/simulat|\[S\]/i)]] },

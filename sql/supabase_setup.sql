@@ -2316,33 +2316,47 @@ language sql stable as $$
 $$;
 
 -- ---------- forecast to event day ----------
--- 2025 stage-to-confirmed rates: of opportunities that ever reached the stage, the share whose final state (data end) is partner_confirmed.
-create or replace function get_stage_close_rates()
-returns table (stage text, reached int, confirmed int, close_rate numeric)
+-- Stage close rates, split by channel kind (warm = warm intros and inbound, cold = outreach), computed ONLY from history before the as-of date:
+-- of the deals closed (confirmed, lost or withdrawn) by the date that had reached the stage by the date, the share that were confirmed.
+-- A kind with fewer than forecast_min_closed (5) closed deals for a stage falls back to all channels together; the basis column says which.
+-- Nothing here reads tasks or any later history, so only opportunity creation and stage changes move the forecast.
+drop function if exists get_stage_close_rates();
+drop function if exists get_stage_close_rates(date);
+create or replace function get_stage_close_rates(as_of date)
+returns table (kind text, stage text, closed_deals int, confirmed_deals int, close_rate numeric, rate_basis text)
 language sql stable as $$
-  with fin as (select opportunity_id, stage from opportunities_asof(data_end_date())),
-  r as (select distinct opportunity_id, stage from opportunity_history where recorded_by = 'dataset')
-  select s.stage, count(r.opportunity_id)::int,
-         count(r.opportunity_id) filter (where f.stage = 'partner_confirmed')::int,
-         round(count(r.opportunity_id) filter (where f.stage = 'partner_confirmed')::numeric / nullif(count(r.opportunity_id), 0), 4)
-  from unnest(array['prospecting','contacted','proposal_sent','negotiating']) with ordinality s(stage, ord)
-  left join r on r.stage = s.stage
-  left join fin f on f.opportunity_id = r.opportunity_id
-  group by s.stage, s.ord order by s.ord
+  with st as (select unnest(array['prospecting','contacted','proposal_sent','negotiating']) stage),
+  k as (select unnest(array['warm','cold']) kind),
+  o as (select opportunity_id, coalesce(kind, 'warm') kind, stage from opportunities_asof(as_of) where stage in ('partner_confirmed', 'lost', 'withdrawn')),
+  r as (select distinct h.opportunity_id, h.stage from opportunity_history h where h.effective_at < cutoff(as_of)),
+  b as (select o.kind, r.stage, (o.stage = 'partner_confirmed') won from o join r on r.opportunity_id = o.opportunity_id),
+  per as (select st.stage, k.kind, count(b.stage)::int n, count(*) filter (where b.won)::int w
+          from st cross join k left join b on b.stage = st.stage and b.kind = k.kind group by st.stage, k.kind),
+  allk as (select stage, sum(n)::int n, sum(w)::int w from per group by stage)
+  select per.kind, per.stage,
+         case when per.n >= th('forecast_min_closed', 5) then per.n else a.n end,
+         case when per.n >= th('forecast_min_closed', 5) then per.w else a.w end,
+         round(case when per.n >= th('forecast_min_closed', 5) then per.w::numeric / per.n when a.n > 0 then a.w::numeric / a.n else 0 end, 4),
+         case when per.n >= th('forecast_min_closed', 5) then per.kind || ' deals: ' || per.w || ' of ' || per.n || ' closed deals that reached the stage were confirmed'
+              when a.n > 0 then 'all channels (only ' || per.n || ' closed ' || per.kind || ' deals so far): ' || a.w || ' of ' || a.n
+              else 'no closed deals yet' end
+  from per join allk a on a.stage = per.stage
+  order by array_position(array['prospecting','contacted','proposal_sent','negotiating'], per.stage), per.kind
 $$;
 
+drop function if exists get_forecast_stages(date);
 create or replace function get_forecast_stages(as_of date)
-returns table (stage text, open_opportunities int, open_value_inr numeric, open_cash_value_inr numeric, close_rate numeric,
+returns table (stage text, kind text, open_opportunities int, open_value_inr numeric, open_cash_value_inr numeric, close_rate numeric, rate_basis text,
                expected_deals numeric, expected_value_inr numeric, expected_cash_inr numeric)
 language sql stable as $$
-  with o as (select * from opportunities_asof(as_of) where is_open)
-  select r.stage, count(o.opportunity_id)::int, coalesce(sum(o.proposed_value_inr), 0),
-         coalesce(sum(o.proposed_value_inr) filter (where o.support_type = 'cash'), 0), r.close_rate,
+  with o as (select opportunity_id, coalesce(kind, 'warm') kind, stage, proposed_value_inr, support_type from opportunities_asof(as_of) where is_open)
+  select r.stage, r.kind, count(o.opportunity_id)::int, coalesce(sum(o.proposed_value_inr), 0),
+         coalesce(sum(o.proposed_value_inr) filter (where o.support_type = 'cash'), 0), r.close_rate, r.rate_basis,
          round(count(o.opportunity_id) * r.close_rate, 2), round(coalesce(sum(o.proposed_value_inr), 0) * r.close_rate, 2),
          round(coalesce(sum(o.proposed_value_inr) filter (where o.support_type = 'cash'), 0) * r.close_rate, 2)
-  from get_stage_close_rates() r left join o on o.stage = r.stage
-  group by r.stage, r.close_rate
-  order by array_position(array['prospecting','contacted','proposal_sent','negotiating'], r.stage)
+  from get_stage_close_rates(as_of) r left join o on o.stage = r.stage and o.kind = r.kind
+  group by r.stage, r.kind, r.close_rate, r.rate_basis
+  order by array_position(array['prospecting','contacted','proposal_sent','negotiating'], r.stage), r.kind
 $$;
 
 -- Projected cash before the event = simulated invoices already due before the event
@@ -2367,7 +2381,7 @@ language sql stable as $$
          c.due_before_event_inr, round(case when ok.can_pay then s.c else 0 end, 0), ok.can_pay,
          round(c.due_before_event_inr + case when ok.can_pay then s.c else 0 end, 0),
          pl.p25, pl.pb, pl.ps,
-         'Open deals x 2025 close rate for their current stage. Coverage = (signed + weighted pipeline) / target. Cash uses simulated payment terms; the Plan page is the 2026 model.',
+         'Open deals x close rate for their stage and channel (warm / cold), from deals closed before this date only. Coverage = (signed + weighted pipeline) / target. Cash uses simulated payment terms; the Plan page is the 2026 model.',
          round((t.partnerships_actual + s.d) / nullif(t.partnerships_goal, 0), 4), round(s.d, 2), pl.plo
   from t, f, s, c, pl, ok
 $$;
@@ -2781,6 +2795,20 @@ create or replace function replay_weeks() returns table (week_end date)
 language sql stable as $$
   select d::date from generate_series(date '2025-01-20', date '2025-04-07', interval '7 days') d
   union select date '2025-04-12' order by 1
+$$;
+
+-- Backtest: the forecast made at each weekly snapshot (confirmed + expected from open deals, rates from history before that date)
+-- against the final result (partnerships confirmed at the end of the data). error = forecast - final. 15 Mar (the default date) is included.
+create or replace function get_forecast_backtest()
+returns table (week_end date, confirmed int, expected_new numeric, forecast numeric, actual_final int, error numeric, error_pct numeric)
+language sql stable as $$
+  with fin as (select partnerships_actual a from get_targets(data_end_date()))
+  select w.week_end, t.partnerships_actual, round(s.d, 1), round(t.partnerships_actual + s.d, 1), fin.a,
+         round(t.partnerships_actual + s.d - fin.a, 1), round((t.partnerships_actual + s.d - fin.a) / nullif(fin.a, 0), 4)
+  from (select week_end from replay_weeks() union select date '2025-03-15') w cross join fin
+  cross join lateral (select * from get_targets(w.week_end)) t
+  cross join lateral (select coalesce(sum(expected_deals), 0) d from get_forecast_stages(w.week_end)) s
+  order by w.week_end
 $$;
 
 create or replace function get_replay_week(as_of date)

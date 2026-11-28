@@ -4,7 +4,7 @@
 // get it converted on every call, so a follow-up question can land on a different provider than the last one.
 
 export type Provider = 'gemini' | 'groq' | 'openrouter';
-export const PROVIDER_ORDER: Provider[] = ['gemini', 'groq', 'openrouter'];
+export const PROVIDER_ORDER: Provider[] = ['gemini', 'openrouter', 'groq'];
 export const UNAVAILABLE_MESSAGE = 'The AI analyst is unavailable right now; the dashboard numbers are unaffected.';
 export const CALL_TIMEOUT_MS = Number(process.env.PROVIDER_TIMEOUT_MS) || 20000;
 

@@ -580,13 +580,15 @@ describe('group E: copilot outreach context', () => {
 
 describe('group B: forecast, initiatives, owners, campaigns, edit log, reset', () => {
   test('forecast: 2025 stage-to-confirmed rates shown; projection vs target and plan', async () => {
-    const rates = await all('select * from get_stage_close_rates()');
-    assert.deepEqual(rates.map((r) => [r.stage, num(r.reached), num(r.confirmed)]),
-      [['prospecting', 58, 24], ['contacted', 52, 24], ['proposal_sent', 46, 24], ['negotiating', 39, 24]]);
+    const rates = await all(`select * from get_stage_close_rates('2025-03-15')`);
+    // Only deals closed by 15 Mar count: warm 16 of 16 confirmed at every stage, cold 1 of 5; each row says which basis it uses.
+    assert.deepEqual(rates.map((r) => [r.kind, r.stage, num(r.confirmed_deals), num(r.closed_deals)]).filter((r) => r[1] === 'proposal_sent'), [['cold', 'proposal_sent', 1, 5], ['warm', 'proposal_sent', 16, 16]]);
+    assert.ok(rates.every((r) => r.rate_basis && r.rate_basis.length > 5));
     const f = await one(`select * from get_forecast('2025-03-15')`);
     assert.equal(num(f.confirmed), 17);
     assert.equal(num(f.target), 28);
     assert.ok(num(f.projected_confirmed) > 17);
+    assert.equal(num(f.projected_confirmed), 27); // 17 confirmed + 10 expected from the open deals (warm and cold rates)
     assert.deepEqual([num(f.plan_2025_lakh), num(f.plan_low_lakh), num(f.plan_base_lakh), num(f.plan_stretch_lakh)], [14.0, 6.2, 16.4, 28.3]);
     assert.equal(num(f.coverage), num(f.projected_vs_target)); // (signed + weighted pipeline) / target
   });
@@ -899,5 +901,46 @@ describe('deadline strategy flag', () => {
   test('no strategy action in review mode', async () => {
     const s = await one(`select * from get_deadline_strategy('2025-04-20')`);
     assert.equal(s.action, null);
+  });
+});
+
+describe('forecast: rates by channel, no look-ahead, tasks never move it', () => {
+  test('rates use only deals closed before the as-of date: earlier dates have fewer closed deals, 20 Apr more than 15 Mar', async () => {
+    const closed = async (d) => num((await one(`select sum(closed_deals) n from get_stage_close_rates('${d}') where stage = 'proposal_sent'`)).n);
+    const [a, b, c] = [await closed('2025-02-15'), await closed('2025-03-15'), await closed('2025-04-20')];
+    assert.ok(a < b && b < c, `closed deals ${a} < ${b} < ${c}`);
+    // a deal confirmed after the date must not be in that date's rates
+    const warm = await one(`select closed_deals, confirmed_deals from get_stage_close_rates('2025-03-15') where kind = 'warm' and stage = 'proposal_sent'`);
+    assert.equal(num(warm.confirmed_deals), 16);
+  });
+  test('a kind with too few closed deals falls back to all channels and says so', async () => {
+    const r = await one(`select rate_basis from get_stage_close_rates('2025-02-15') where kind = 'cold' and stage = 'proposal_sent'`);
+    assert.match(r.rate_basis, /all channels|no closed deals yet|cold deals/);
+  });
+  test('creating tasks never changes the forecast; creating an opportunity does', async () => {
+    await db.query('begin');
+    try {
+      const f0 = await one(`select projected_confirmed, coverage, expected_new_deals from get_forecast('2025-03-15')`);
+      await db.query(`select create_tasks('[{"title":"t1","owner_id":"T03","due_date":"2025-03-20"},{"title":"t2","owner_id":"T01","due_date":"2025-03-21"}]'::jsonb, 'user')`);
+      await db.query(`select update_task((select max(id) from tasks), '{"status":"done"}'::jsonb)`);
+      const f1 = await one(`select projected_confirmed, coverage, expected_new_deals from get_forecast('2025-03-15')`);
+      assert.deepEqual(f1, f0);
+      const [idle] = await all(`select * from list_idle_qualified('2025-03-15') where kind = 'warm' limit 1`);
+      await db.query(`select open_opportunity($1, 'T03', 'proposal_sent', null, 'cash', '2025-03-15 23:59:00+05:30')`, [idle.brand_id]);
+      const f2 = await one(`select projected_confirmed from get_forecast('2025-03-15')`);
+      assert.ok(num(f2.projected_confirmed) > num(f0.projected_confirmed));
+    } finally {
+      await db.query('rollback');
+    }
+  });
+  test('backtest: weekly forecast vs the final 24; error at 15 Mar is +3.0 (27 vs 24); the last weeks are exact', async () => {
+    const rows = await all('select * from get_forecast_backtest()');
+    assert.ok(rows.length >= 13);
+    assert.ok(rows.every((r) => num(r.actual_final) === 24));
+    const d15 = rows.find((r) => String(r.week_end) === '2025-03-15');
+    assert.equal(num(d15.forecast), 27);
+    assert.equal(num(d15.error), 3);
+    assert.equal(num(d15.error_pct), 0.125);
+    assert.equal(num(rows.find((r) => String(r.week_end) === '2025-04-12').error), 0);
   });
 });

@@ -139,17 +139,17 @@ export default async function Overview({ searchParams }: { searchParams: Promise
             Under 80% of pace = change; under 60% at T-30 = stop the stretch. {review ? '' : p.action}</div>
         </Card>
 
-        <Card title="Forecast to event day" subtitle="Open deals × 2025 close rate for their current stage (from the full 2025 history).">
+        <Card title="Forecast to event day" subtitle="Open deals × close rate for their stage and channel (warm / cold), computed only from deals closed before this date.">
           <div className="grid grid-cols-3 gap-3 text-center">
             <div><div className="num text-2xl font-semibold">{Number(fc.projected_confirmed).toFixed(1)}</div><div className="text-xs text-muted">projected deals vs {fc.target} target (coverage {pct(fc.coverage)})</div></div>
             <div><div className="num text-2xl font-semibold">{lakh(fc.projected_value_inr)}</div><div className="text-xs text-muted">projected value (reported)</div></div>
             <div><div className="num text-2xl font-semibold">{lakh(fc.projected_cash_before_event_inr)}<Sim /></div><div className="text-xs text-muted">projected cash before event</div></div>
           </div>
           <table className="data mt-3">
-            <thead><tr><th>Stage</th><th className="r">Open</th><th className="r">2025 close rate</th><th className="r">Expected deals</th><th className="r">Expected value</th></tr></thead>
+            <thead><tr><th>Stage</th><th>Channel</th><th className="r">Open</th><th className="r">Close rate used</th><th className="r">Expected deals</th><th className="r">Expected value</th></tr></thead>
             <tbody>
               {stages.map((s) => (
-                <tr key={s.stage}><td>{label(s.stage)}</td><td className="r">{s.open_opportunities}</td><td className="r">{pct(s.close_rate)}</td>
+                <tr key={s.stage + s.kind} title={s.rate_basis}><td>{label(s.stage)}</td><td>{s.kind}</td><td className="r">{s.open_opportunities}</td><td className="r">{pct(s.close_rate)}</td>
                   <td className="r">{Number(s.expected_deals).toFixed(1)}</td><td className="r">{lakh(s.expected_value_inr)}</td></tr>
               ))}
             </tbody>
@@ -158,7 +158,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
             Coverage = (signed {fc.confirmed} + weighted pipeline {Number(fc.weighted_pipeline_deals).toFixed(1)}) / target {fc.target}.
             Plan page (2026 model, cash before fest): low {lakh(Number(fc.plan_low_lakh) * 1e5)} · base {lakh(Number(fc.plan_base_lakh) * 1e5)} · stretch {lakh(Number(fc.plan_stretch_lakh) * 1e5)}.
             {fc.new_deals_can_pay_before_event ? ' New deals confirmed now still fall due before the event.' : ' Deals confirmed from now on fall due after the event under the current payment terms.'}
-            {' '}Rates use the final 2025 outcomes, so earlier dates see a benchmark, not a prediction.
+            {' '}Rates come only from deals closed before this date (hover a row for the basis). Only opportunity creation and stage changes move this forecast; tasks never do.
           </p>
         </Card>
       </div>

@@ -6,6 +6,7 @@ import {
   PROVIDER_ORDER, UNAVAILABLE_MESSAGE, CALL_TIMEOUT_MS, ProviderError, allQuota, fromOpenAIMessage, openAIComplete, pickGroqModels, pickOpenRouterModels,
   runFallback, toOpenAIMessages, toOpenAITools, GROQ_FALLBACK_MODELS, OPENROUTER_FALLBACK_MODELS, type Provider,
 } from './llm';
+import { compactSystemPrompt, toolNamesForQuestion } from './slim';
 
 // Gemini (Google AI Studio) first, then Groq, then OpenRouter, all with function calling (see llm.ts). The model never sees raw tables and never does arithmetic:
 // every number comes from a tool that runs a SQL function.
@@ -197,7 +198,7 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
       const [c, cu, warm, cold] = await Promise.all([q('compare_campaigns', { as_of: asOf }), q('get_cold_unqualified', { as_of: asOf }),
         q('get_funnel', { as_of: asOf, p_kind: 'warm' }), q('get_funnel', { as_of: asOf, p_kind: 'cold' })]);
       const tot = (r: Record<string, unknown> | undefined) => r ? { qualified_brands: r.qualified_brands, opportunities: r.opportunities, proposals: r.proposals, confirmed: r.confirmed, confirmed_value_inr: r.confirmed_value_inr } : null;
-      return { evidence: '[D]', note: 'totals_by_kind adds the campaigns of each kind (warm = SC02, SC04, SC05; cold = SC01, SC03, SC06). Quote these totals when the question is about warm versus cold.', totals_by_kind: { warm: tot(warm[0]), cold: tot(cold[0]) }, ...compact(c), cold_opportunities_for_never_qualified_brands: cu[0] };
+      return { evidence: '[D]', note: 'totals_by_kind adds the campaigns of each kind (warm = SC02, SC04, SC05; cold = SC01, SC03, SC06). Quote these totals when the question is about warm versus cold.', totals_by_kind: { warm: tot(warm[0]), cold: tot(cold[0]) }, ...compact(c), cold_opportunities_for_never_qualified_brands: cu[0], cold_never_qualified_sentence: `${cu[0]?.never_qualified} of ${cu[0]?.cold_opportunities} cold opportunities were opened for brands that had never been qualified` };
     }
     case 'get_reply_rates_by_touch': {
       const [touch, follow] = await Promise.all([
@@ -462,8 +463,16 @@ async function openAISession(p: 'groq' | 'openrouter', day: string): Promise<Ses
   const key = process.env[p === 'groq' ? 'GROQ_API_KEY' : 'OPENROUTER_API_KEY'];
   if (!key) throw new ProviderError('config', `${p === 'groq' ? 'GROQ_API_KEY' : 'OPENROUTER_API_KEY'} is not set`);
   const models = await liveModels(p);
-  const tools = toOpenAITools(DECLARATIONS);
-  const system = systemPrompt(day);
+  const allTools = toOpenAITools(DECLARATIONS);
+  const slim = p === 'groq'; // Groq: short prompt and only the tools the question needs (avoids 413 / token-per-minute rejections)
+  const system = slim ? compactSystemPrompt(day, isReviewMode(day)) : systemPrompt(day);
+  const toolsFor = (history: Content[]) => {
+    if (!slim) return allTools;
+    const users = history.filter((c) => c.role === 'user').map((c) => (c.parts ?? []).map((x) => x.text ?? '').join(' ')).filter(Boolean);
+    const called = history.flatMap((c) => (c.parts ?? []).filter((x) => x.functionCall).map((x) => x.functionCall!.name));
+    const keep = new Set(toolNamesForQuestion(users, called));
+    return toOpenAITools(DECLARATIONS.filter((d) => keep.has(d.name)));
+  };
   const baseUrl = p === 'groq' ? 'https://api.groq.com/openai/v1' : 'https://openrouter.ai/api/v1';
   const headers = p === 'openrouter' ? { 'HTTP-Referer': 'https://sponsorship-growth-center.vercel.app', 'X-Title': 'Sponsorship Growth Center' } : undefined;
   let used: string | null = null;
@@ -473,7 +482,7 @@ async function openAISession(p: 'groq' | 'openrouter', day: string): Promise<Ses
       let last: unknown = new ProviderError('error', `${p}: no model available`);
       for (const model of models) { // models of the SAME provider; the history is neutral so switching is safe
         try {
-          const msg = await openAIComplete({ baseUrl, key, model, headers }, { messages: toOpenAIMessages(system, history), tools, toolChoice: round === 0 ? 'required' : 'auto' });
+          const msg = await openAIComplete({ baseUrl, key, model, headers }, { messages: toOpenAIMessages(system, history), tools: toolsFor(history), toolChoice: round === 0 ? 'required' : 'auto' });
           const parts = fromOpenAIMessage(msg, TOOL_NAMES);
           if (!parts.length) throw new ProviderError('error', `${model}: empty answer`);
           used = model;

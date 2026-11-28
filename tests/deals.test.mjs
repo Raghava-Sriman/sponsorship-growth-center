@@ -87,7 +87,11 @@ describe('new deal', { skip: TARGET !== 'local' }, () => {
       assert.equal(num(after.cash.invoices), num(before.cash.invoices) + 1);
       assert.equal(num(after.cash.invoiced_inr), num(before.cash.invoiced_inr) + 95000);
       assert.ok(after.deadlines.some((r) => r.opportunity_id === h.opportunity_id && r.stage === 'partner_confirmed'));
-      assert.notEqual(after.forecast.projected_confirmed, mid.forecast.projected_confirmed);
+      // Warm deals close at 100% in the history before 15 Mar, so a warm deal opened at proposal_sent is already counted in full:
+      // confirming it moves the confirmed count by one and the open pipeline down by one, while the projected total stays put.
+      assert.equal(num(after.forecast.confirmed), num(mid.forecast.confirmed) + 1);
+      assert.ok(num(after.forecast.projected_confirmed) >= num(mid.forecast.projected_confirmed) - 0.0001);
+      assert.ok(num(mid.forecast.projected_confirmed) > num(before.forecast.projected_confirmed)); // opening the deal is what moved the forecast
       assert.notDeepEqual(after.flags, before.flags);
       assert.match(after.flags.find((r) => r.key === 'pace').metric, /^18 confirmed/);
       assert.equal(num(after.pace.confirmed), 18);

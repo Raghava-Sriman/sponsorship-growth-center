@@ -5,6 +5,7 @@ import {
   ProviderError, toOpenAITools, toOpenAIMessages, fromOpenAIMessage, openAIComplete, pickGroqModels, pickOpenRouterModels,
   runFallback, allQuota, classifyHttp, PROVIDER_ORDER, UNAVAILABLE_MESSAGE,
 } from '../lib/server/llm.ts';
+import { compactSystemPrompt, toolNamesForQuestion } from '../lib/server/slim.ts';
 
 const DECLS = [{
   name: 'get_funnel', description: 'Funnel',
@@ -136,7 +137,7 @@ describe('model pickers (live lists)', () => {
 
 describe('fallback driver', () => {
   const fail = (kind, msg = 'x') => async () => { throw new ProviderError(kind, msg); };
-  test('order is Gemini, Groq, OpenRouter', () => assert.deepEqual(PROVIDER_ORDER, ['gemini', 'groq', 'openrouter']));
+  test('order is Gemini, OpenRouter, Groq', () => assert.deepEqual(PROVIDER_ORDER, ['gemini', 'openrouter', 'groq']));
   test('first provider that completes wins; later providers are not called', async () => {
     const called = [];
     const r = await runFallback(PROVIDER_ORDER, async (p) => { called.push(p); return `answer from ${p}`; });
@@ -147,17 +148,17 @@ describe('fallback driver', () => {
     for (const kind of ['quota', 'error', 'malformed']) {
       const called = [];
       const r = await runFallback(PROVIDER_ORDER, async (p) => { called.push(p); if (p === 'gemini') throw new ProviderError(kind, 'x'); return p; });
-      assert.equal(r.provider, 'groq', kind);
-      assert.deepEqual(called, ['gemini', 'groq']);
+      assert.equal(r.provider, 'openrouter', kind);
+      assert.deepEqual(called, ['gemini', 'openrouter']);
       assert.equal(r.failures[0].kind, kind);
     }
   });
-  test('two failures reach OpenRouter; no mixing: each provider gets its own fresh run', async () => {
+  test('two failures reach Groq (last); no mixing: each provider gets its own fresh run', async () => {
     const runs = [];
-    const r = await runFallback(PROVIDER_ORDER, async (p) => { runs.push(p); if (p !== 'openrouter') throw new ProviderError('error', 'x'); return { used: p }; });
-    assert.equal(r.provider, 'openrouter');
-    assert.deepEqual(r.value, { used: 'openrouter' });
-    assert.deepEqual(runs, ['gemini', 'groq', 'openrouter']);
+    const r = await runFallback(PROVIDER_ORDER, async (p) => { runs.push(p); if (p !== 'groq') throw new ProviderError('error', 'x'); return { used: p }; });
+    assert.equal(r.provider, 'groq');
+    assert.deepEqual(r.value, { used: 'groq' });
+    assert.deepEqual(runs, ['gemini', 'openrouter', 'groq']);
   });
   test('all three fail: no provider, three failures recorded, quota detection', async () => {
     const r = await runFallback(PROVIDER_ORDER, async (p) => fail('quota', p)());
@@ -175,5 +176,30 @@ describe('fallback driver', () => {
   });
   test('the unavailable message is the exact text', () => {
     assert.equal(UNAVAILABLE_MESSAGE, 'The AI analyst is unavailable right now; the dashboard numbers are unaffected.');
+  });
+});
+
+describe('Groq trimming (slim prompt and question-matched tools)', () => {
+  test('the slim prompt is much shorter than a typical full prompt and keeps the essential rules', () => {
+    const p = compactSystemPrompt('2025-03-15', false);
+    assert.ok(p.length < 3500, 'length ' + p.length);
+    for (const s of ['2025-03-15', 'More certain with', 'describe_schema', 'simulated', 'DRAFT']) assert.ok(p.includes(s), s);
+  });
+  test('review mode adds the results-only instruction and the banned words', () => {
+    const p = compactSystemPrompt('2025-04-20', true);
+    assert.ok(p.includes('REVIEW MODE') && p.includes('no recommendations'));
+  });
+  test('tools follow the question; core tools and describe_schema are always there', () => {
+    const cash = toolNamesForQuestion(['How much of that is cash in hand?']);
+    assert.ok(cash.includes('get_cash_position') && cash.includes('describe_schema') && cash.includes('get_targets'));
+    assert.ok(!cash.includes('draft_outreach') && cash.length < 12);
+    const outreach = toolNamesForQuestion(['Draft an outreach email for Cedar Learning']);
+    assert.ok(outreach.includes('draft_outreach'));
+    const budget = toolNamesForQuestion(['Which sponsor has the biggest marketing budget?']);
+    assert.ok(budget.includes('describe_schema'));
+  });
+  test('a follow-up keeps the tools already used in the conversation', () => {
+    const t = toolNamesForQuestion(['Why are we behind?', 'and by value?'], ['get_forecast']);
+    assert.ok(t.includes('get_forecast'));
   });
 });

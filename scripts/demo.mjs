@@ -87,12 +87,16 @@ ok(after - before === 11, `Confirm wrote ${after - before} tasks; Tasks page now
 contents.push({ role: 'user', parts: [{ text: `[App note: the user confirmed the draft; ${after - before} tasks were saved]` }] });
 contents.push({ role: 'model', parts: [{ text: 'Noted: the drafted tasks are now saved on the Tasks page.' }] });
 
-log('\n=== 5. Measure: owners send the proposals -> 7-day rule and forecast update');
+const mTasks = await measure();
+ok(mTasks.projected === m0.projected && mTasks.coverage === m0.coverage, `creating the 11 tasks did not move the forecast (${m0.projected} projected, coverage ${m0.coverage}): tasks never change it`);
+ok(mTasks.idleWarm === 11, 'idle warm brands are still 11 after the tasks (a task is not a proposal)');
+
+log('\n=== 5. Measure: owners send the proposals -> idle brands and the 7-day rate move');
 for (const r of plan.rows) await action('open_opportunity', { brand_id: r.brand_id, owner_id: r.suggested_owner_id, stage: 'proposal_sent', effective_at: `${AS_OF}T23:59:00+05:30` });
 const m1 = await measure();
 log(`After: ${m1.projected} projected deals (coverage ${m1.coverage}), ${m1.idleWarm} idle warm brands, 7-day rule ${m1.sevenDay}`);
 ok(m1.idleWarm === 0 && m0.idleWarm === 11, `idle warm brands ${m0.idleWarm} -> ${m1.idleWarm}`);
-ok(m1.projected > m0.projected, `forecast ${m0.projected} -> ${m1.projected} projected deals (coverage ${m0.coverage} -> ${m1.coverage})`);
+log(`  (the forecast moved ${m0.projected} -> ${m1.projected} only because 11 opportunities were created; opportunity creation and stage changes are the only things that move it)`);
 ok(!!m1.sevenDay, `7-day rule now ${m1.sevenDay} (late proposals do not count as within 7 days)`);
 
 log('\n=== 6. Move one opportunity to partner_confirmed -> overview updates');
