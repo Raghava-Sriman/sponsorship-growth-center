@@ -36,6 +36,8 @@ alter table initiatives add column if not exists mechanism text;
 alter table partner_opportunities add column if not exists created_in_app boolean not null default false;
 alter table tasks add column if not exists source text not null default 'user';
 alter table tasks add column if not exists rule_key text;
+alter table tasks add column if not exists draft_key text;
+create unique index if not exists tasks_draft_key on tasks (draft_key) where draft_key is not null;
 do $$ begin
   alter table tasks add constraint tasks_source_check check (source in ('user', 'chatbot', 'rule'));
 exception when duplicate_object then null; end $$;

@@ -685,11 +685,11 @@ language sql stable as $$
          coalesce(sum(x.amount_inr) filter (where x.category = 'stall'), 0),
          coalesce(sum(x.amount_inr) filter (where x.category = 'travel'), 0),
          coalesce(sum(x.amount_inr), 0), b.budget_inr - coalesce(sum(x.amount_inr), 0), it.raised, it.cash,
-         round(coalesce(sum(x.amount_inr), 0) / nullif(it.raised, 0), 4),
+         case when count(x.id) = 0 then null else round(coalesce(sum(x.amount_inr), 0) / nullif(it.raised, 0), 4) end,
          coalesce(b.simulated, true) or coalesce(bool_or(x.simulated), false), b.source,
-         it.collected, round(coalesce(sum(x.amount_inr), 0) / nullif(it.collected, 0), 4),
+         it.collected, case when count(x.id) = 0 then null else round(coalesce(sum(x.amount_inr), 0) / nullif(it.collected, 0), 4) end,
          coalesce(sum(x.amount_inr) filter (where x.category = 'activation delivery'), 0),
-         case when it.collected is null then null else it.collected - coalesce(sum(x.amount_inr), 0) end,
+         case when it.collected is null or count(x.id) = 0 then null else it.collected - coalesce(sum(x.amount_inr), 0) end,
          'unknown: the dataset has no historical spend, so a historical ROI cannot be computed; costs here are simulated [S] placeholders'
   from items it
   left join budgets b on b.scope = it.scope and b.scope_id = it.scope_id

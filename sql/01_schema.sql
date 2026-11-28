@@ -142,6 +142,7 @@ create table tasks (
   -- source: who made the task: the user, the chatbot (confirmed draft) or a rule (an accepted to-do suggestion). rule_key names the rule.
   source text not null default 'user' check (source in ('user','chatbot','rule')),
   rule_key text,
+  draft_key text,   -- idempotency key of a confirmed draft (draft id + position): confirming twice never creates a second task
   created_at timestamptz not null default now()
 );
 
@@ -283,6 +284,8 @@ create table if not exists decision_rules (
   scale_rule text, scale_action text, change_rule text, change_action text, stop_rule text, stop_action text,
   hold_action text, min_evidence text, sort_order int
 );
+
+create unique index tasks_draft_key on tasks (draft_key) where draft_key is not null;
 
 -- Display names for the team (source rows keep dataset names; lib/names.ts mirrors this table).
 create table team_display_names (

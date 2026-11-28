@@ -214,7 +214,35 @@ describe('campaign economics', () => {
     for (const r of rows) {
       assert.match(r.historical_roi, /^unknown/);
       if (Number(r.collected_inr) > 0 && Number(r.total_cost_inr) > 0) assert.ok(Number(r.cost_per_rupee_collected) > 0);
-      assert.equal(Number(r.net_cash_contribution_inr), Number(r.collected_inr) - Number(r.total_cost_inr));
+      if (r.net_cash_contribution_inr === null) assert.equal(Number(r.total_cost_inr), 0);   // no cost lines: unknown, never 0
+      else assert.equal(Number(r.net_cash_contribution_inr), Number(r.collected_inr) - Number(r.total_cost_inr));
     }
+  });
+});
+
+describe('E36-E40: drafts write nothing; approving twice never duplicates', () => {
+  const tx = async (fn) => { await db.query('begin'); try { await fn(); } finally { await db.query('rollback'); } };
+  const nTasks = async () => (await all('select count(*)::int n from tasks'))[0].n;
+  const sample = JSON.stringify([{ title: 'Send proposal to X', owner_id: 'T03', due_date: '2025-03-18' }, { title: 'Follow up with Y', owner_id: 'T05', due_date: '2025-03-18' }]);
+  test('E37/E39: confirming a draft creates exactly its tasks; confirming the same draft again creates none', async () => tx(async () => {
+    const n0 = await nTasks();
+    await db.query(`select * from create_tasks($1::jsonb, 'chatbot', 'draft-abc')`, [sample]);
+    assert.equal(await nTasks(), n0 + 2);
+    const again = await all(`select * from create_tasks($1::jsonb, 'chatbot', 'draft-abc')`, [sample]);
+    assert.equal(again.length, 2); assert.equal(await nTasks(), n0 + 2);
+  }));
+  test('E38: a draft that is never confirmed writes nothing (propose_tasks has no SQL write); a different draft id is a different draft', async () => tx(async () => {
+    const n0 = await nTasks();
+    await db.query(`select * from create_tasks($1::jsonb, 'chatbot', 'draft-one')`, [sample]);
+    await db.query(`select * from create_tasks($1::jsonb, 'chatbot', 'draft-two')`, [sample]);
+    assert.equal(await nTasks(), n0 + 4);
+  }));
+  test('E40: the analyst has no tool that writes a payment, stage, budget or assumption; its only write path is a confirmed task draft', () => {
+    const src = fs.readFileSync(new URL('../lib/server/chat.ts', import.meta.url), 'utf8');
+    const names = [...src.matchAll(/\{ name: '([a-z_]+)', description:/g)].map((m) => m[1]);
+    assert.ok(names.length > 15);
+    assert.ok(names.includes('propose_tasks'));
+    for (const nm of names) assert.ok(!/^(update_|change_|record_|verify_|mark_|set_|delete_|create_|upsert_|new_deal|close_deal)/.test(nm), `write-like tool ${nm}`);
+    assert.ok(!/rpc\(\s*'(update_payment|record_payment|change_opportunity_stage|update_assumption|update_setting|upsert_budget|record_refund|verify_payment)'/.test(src), 'chat.ts must not call UI-only write functions');
   });
 });

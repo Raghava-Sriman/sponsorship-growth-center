@@ -686,23 +686,29 @@ end $$;
 
 -- ---------- tasks ----------
 -- p_tasks: JSON array of {title, description, owner_id, related_opportunity_id, related_brand_id, related_campaign_id, initiative_id, due_date}
-create or replace function create_tasks(p_tasks jsonb, p_created_by text default 'user')
+create or replace function create_tasks(p_tasks jsonb, p_created_by text default 'user', p_draft_key text default null)
 returns setof tasks language plpgsql as $$
-declare t jsonb; v_name text;
+declare t jsonb; v_name text; rw record;
 begin
-  for t in select * from jsonb_array_elements(p_tasks) loop
+  -- Idempotent confirm: a draft key that already created tasks returns those tasks and writes nothing.
+  if p_draft_key is not null and exists (select 1 from tasks where draft_key like p_draft_key || ':%') then
+    return query select * from tasks where draft_key like p_draft_key || ':%' order by id;
+    return;
+  end if;
+  for rw in select value, ordinality from jsonb_array_elements(p_tasks) with ordinality loop
+    t := rw.value;
     v_name := null;
     if t->>'owner_id' is not null then
       select owner_name into v_name from list_owners() where owner_id = t->>'owner_id';
       if v_name is null then raise exception 'Unknown owner %', t->>'owner_id'; end if;
     end if;
     return query insert into tasks (title, description, owner_id, owner_name, related_opportunity_id, related_brand_id,
-        related_campaign_id, initiative_id, due_date, status, created_by, source, rule_key)
+        related_campaign_id, initiative_id, due_date, status, created_by, source, rule_key, draft_key)
       values (t->>'title', t->>'description', t->>'owner_id', coalesce(v_name, t->>'owner_name'),
         nullif(t->>'related_opportunity_id',''), nullif(t->>'related_brand_id',''), nullif(t->>'related_campaign_id',''),
         nullif(t->>'initiative_id',''), nullif(t->>'due_date','')::date, coalesce(t->>'status','todo'), p_created_by,
         case when t->>'source' in ('user','chatbot','rule') then t->>'source' when p_created_by = 'chatbot' then 'chatbot' else 'user' end,
-        nullif(t->>'rule_key',''))
+        nullif(t->>'rule_key',''), case when p_draft_key is not null then p_draft_key || ':' || rw.ordinality end)
       returning *;
   end loop;
 end $$;

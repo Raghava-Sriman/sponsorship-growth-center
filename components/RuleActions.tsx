@@ -16,7 +16,7 @@ export default function RuleActions({ rows }: { rows: Row[] }) {
   const create = async (r: Row) => {
     if (done[r.rule_key]) return;
     setDone((d) => ({ ...d, [r.rule_key]: true }));
-    try { await act('create_tasks', { tasks: [r.suggested_task], created_by: 'user' }); setAsk(null); router.refresh(); }
+    try { await act('create_tasks', { tasks: [r.suggested_task], created_by: 'user', draft_key: `rule-${r.rule_key}-${String(r.suggested_task.due_date)}` }); setAsk(null); router.refresh(); }
     catch (e) { setDone((d) => ({ ...d, [r.rule_key]: false })); setErr(e instanceof Error ? e.message : String(e)); }
   };
   return (

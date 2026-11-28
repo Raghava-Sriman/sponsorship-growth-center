@@ -34,7 +34,7 @@ const ACTIONS: Record<string, (a: Args) => { fn: RpcName; args: Args }> = {
   create_tasks: (a) => {
     if (!Array.isArray(a.tasks) || a.tasks.length === 0 || a.tasks.length > 100) throw new Error('tasks must be a non-empty array');
     const createdBy = a.created_by === 'chatbot' ? 'chatbot' : 'user';
-    return { fn: 'create_tasks', args: { p_tasks: a.tasks, p_created_by: createdBy } };
+    return { fn: 'create_tasks', args: { p_tasks: a.tasks, p_created_by: createdBy, p_draft_key: str(a.draft_key) ?? null } };
   },
   update_task: (a) => ({ fn: 'update_task', args: { p_id: num(a.id), p_patch: a.patch ?? {} } }),
   update_payment: (a) => ({ fn: 'update_payment', args: { p_id: num(a.id), p_patch: a.patch ?? {} } }),

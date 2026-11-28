@@ -33,11 +33,11 @@ export default async function Budgets({ searchParams }: { searchParams: Promise<
               <td className="r font-semibold">{inr(r.total_cost_inr)}{Number(r.total_cost_inr) > 0 && <Sim />}</td>
               <td className={`r ${Number(r.remaining_inr) < 0 ? 'font-semibold text-bad' : ''}`}>{r.remaining_inr !== null ? inr(r.remaining_inr) : '–'}</td>
               {showRaised && <><td className="r">{inr(r.raised_inr)}</td>
-                <td className="r font-semibold">{r.cost_per_rupee_raised !== null ? `₹${Number(r.cost_per_rupee_raised).toFixed(3)}` : 'nothing raised'}</td>
+                <td className="r font-semibold">{r.cost_per_rupee_raised !== null ? `₹${Number(r.cost_per_rupee_raised).toFixed(3)}` : Number(r.total_cost_inr) === 0 ? 'unknown (no costs recorded)' : 'nothing raised'}</td>
                 <td className="r">{inr(r.collected_inr)}<Sim /></td>
-                <td className="r">{r.cost_per_rupee_collected !== null ? `₹${Number(r.cost_per_rupee_collected).toFixed(3)}` : 'nothing collected'}</td>
+                <td className="r">{r.cost_per_rupee_collected !== null ? `₹${Number(r.cost_per_rupee_collected).toFixed(3)}` : Number(r.total_cost_inr) === 0 ? 'unknown (no costs recorded)' : 'nothing collected'}</td>
                 <td className="r">{inr(r.fulfilment_cost_inr)}</td>
-                <td className={`r font-semibold ${Number(r.net_cash_contribution_inr) < 0 ? 'text-bad' : ''}`}>{inr(r.net_cash_contribution_inr)}</td></>}
+                <td className={`r font-semibold ${Number(r.net_cash_contribution_inr) < 0 ? 'text-bad' : ''}`}>{r.net_cash_contribution_inr === null ? 'unknown' : inr(r.net_cash_contribution_inr)}</td></>}
               <td className="text-xs">{r.budget_source === 'assumption' ? <span className="font-semibold text-info">budget [A] model</span> : r.budget_source === 'app' ? 'budget entered' : <span className="font-semibold text-warn">budget simulated</span>}
                 {Number(r.total_cost_inr) > 0 && <> · costs <span className="font-semibold text-warn">simulated</span></>}</td>
             </tr>

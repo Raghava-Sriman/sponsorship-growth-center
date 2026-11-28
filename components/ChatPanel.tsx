@@ -118,7 +118,7 @@ export default function ChatPanel() {
     const update = (patch: Partial<Draft>) => setMsgs((m) => m.map((x, i) => i !== mi ? x : { ...x, drafts: x.drafts!.map((y, j) => j !== di ? y : { ...y, ...patch }) }));
     update({ state: 'saving', error: undefined });
     try {
-      await act('create_tasks', { tasks: d.tasks, created_by: 'chatbot' });
+      await act('create_tasks', { tasks: d.tasks, created_by: 'chatbot', draft_key: d.draft_id });
       update({ state: 'confirmed' });
       setNote(`the user confirmed ${d.draft_id}; ${d.tasks.length} tasks were saved to the Tasks page`);
       router.refresh();
