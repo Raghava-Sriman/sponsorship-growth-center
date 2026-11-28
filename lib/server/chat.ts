@@ -601,7 +601,7 @@ export type ChatResult = {
   status: 'ok' | 'quota' | 'model_error' | 'data_only'; cached?: boolean; data_version?: number;
 };
 
-const GEMINI_QUOTA_MESSAGE = 'The AI analyst has used up its free Gemini quota for today (Google allows 20 requests per model per day on the free tier). Every dashboard, flag and page still works. Try again after the daily reset (about 13:30 IST), or add a billed Gemini key to lift the limit.';
+const GEMINI_QUOTA_MESSAGE = 'SponsorOS Copilot has used up its free Gemini quota for today (Google allows 20 requests per model per day on the free tier). Every dashboard, flag and page still works. Try again after the daily reset (about 13:30 IST), or add a billed Gemini key to lift the limit.';
 
 export async function chat({ contents, message, asOf, provider, sid }: { contents: Content[]; message: string; asOf?: string; provider?: string; sid?: string }): Promise<ChatResult> {
   const day = isDate(asOf) ? String(asOf) : DEFAULT_AS_OF;

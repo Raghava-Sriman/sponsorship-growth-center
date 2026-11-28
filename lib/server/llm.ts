@@ -5,7 +5,7 @@
 
 export type Provider = 'gemini' | 'groq' | 'openrouter';
 export const PROVIDER_ORDER: Provider[] = ['gemini', 'openrouter', 'groq'];
-export const UNAVAILABLE_MESSAGE = 'The AI analyst is unavailable right now; the dashboard numbers are unaffected.';
+export const UNAVAILABLE_MESSAGE = 'SponsorOS Copilot is unavailable right now; the dashboard numbers are unaffected.';
 export const CALL_TIMEOUT_MS = Number(process.env.PROVIDER_TIMEOUT_MS) || 20000;
 
 export type GPart = { text?: string; functionCall?: { name: string; args?: Record<string, unknown> }; functionResponse?: unknown; thoughtSignature?: string; thought?: boolean };

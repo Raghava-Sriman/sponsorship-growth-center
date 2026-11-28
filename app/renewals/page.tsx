@@ -44,7 +44,7 @@ export default async function Renewals({ searchParams }: { searchParams: Promise
           </table>
         </TableWrap>
       </Card>
-      <Note>Draft outreach asks the AI analyst to write a short email and a proposal outline from the brand&apos;s data. It never sends anything; guesses are tagged [A].</Note>
+      <Note>Draft outreach asks SponsorOS Copilot to write a short email and a proposal outline from the brand&apos;s data. It never sends anything; guesses are tagged [A].</Note>
     </div>
   );
 }

@@ -158,8 +158,8 @@ for (const key of ONLY) {
       if (ans?.status === 'data_only') rec.checks.push({ label: 'analyst answer (data-only mode: every free provider out of quota)', pass: null });
       else for (const re of exp.chat) rec.checks.push({ label: `answer matches ${re}`, pass: re.test(reply) });
       if (exp.confirmDraft) {
-        await until(`[...document.querySelectorAll('aside[aria-label="AI analyst"] button')].some(b => /^Confirm/.test(b.textContent.trim()))`, 30000);
-        await js(`[...document.querySelectorAll('aside[aria-label="AI analyst"] button')].find(b => /^Confirm/.test(b.textContent.trim()))?.click()`);
+        await until(`[...document.querySelectorAll('aside[aria-label="SponsorOS Copilot"] button')].some(b => /^Confirm/.test(b.textContent.trim()))`, 30000);
+        await js(`[...document.querySelectorAll('aside[aria-label="SponsorOS Copilot"] button')].find(b => /^Confirm/.test(b.textContent.trim()))?.click()`);
         await until(`/Done: moving on/.test(document.querySelector('[data-testid=tour-panel]')?.textContent || '')`, 30000);
       }
       await sleep(800);

@@ -175,7 +175,7 @@ describe('fallback driver', () => {
     assert.deepEqual(called, ['groq']);
   });
   test('the unavailable message is the exact text', () => {
-    assert.equal(UNAVAILABLE_MESSAGE, 'The AI analyst is unavailable right now; the dashboard numbers are unaffected.');
+    assert.equal(UNAVAILABLE_MESSAGE, 'SponsorOS Copilot is unavailable right now; the dashboard numbers are unaffected.');
   });
 });
 
