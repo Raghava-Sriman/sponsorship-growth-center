@@ -1129,6 +1129,59 @@ $$;
 
 
 
+-- Rule-based actions (PRD section 5). Each row is a suggested task; nothing is written until the user confirms.
+--   1 qualified 7+ days without a deal -> review          5 forecast gap -> prioritise collectible deals
+--   2 signed deal without invoice -> contracts follow-up   6 overspend vs budget -> review discretionary spend
+--   3 overdue invoice -> finance escalation                7 underperforming bet -> diagnose before changing
+--   4 deal untouched 14+ days -> review the next action
+create or replace function get_rule_actions(as_of date)
+returns table (rule_key text, title text, detail text, owner_id text, owner_name text, related_ids text[], suggested_task jsonb, hours numeric)
+language sql stable as $$
+  with rm as (select is_review_mode(as_of) r),
+  w as (select owner_id, owner_name, count(*) n, array_agg(brand_id order by brand_id) ids from get_population(as_of, 'waiting_7d') group by 1, 2),
+  nsi as (select o.owner_id, o.owner_name, array_agg(o.opportunity_id order by o.opportunity_id) ids, count(*) n
+          from opportunities_asof(as_of) o
+          where o.stage = 'partner_confirmed' and o.support_type = 'cash'
+            and not exists (select 1 from payments p where p.opportunity_id = o.opportunity_id and p.invoice_date <= as_of) group by 1, 2),
+  od as (select o.owner_id, o.owner_name, array_agg(p.opportunity_id order by p.opportunity_id) ids, count(*) n, sum(p.invoice_amount_inr - coalesce(p.received_amount_inr, 0)) amt
+         from list_payments(as_of) p join opportunities_asof(as_of) o on o.opportunity_id = p.opportunity_id
+         where p.status = 'overdue' group by 1, 2),
+  st as (select s.owner_id, s.owner_name, array_agg(s.opportunity_id order by s.opportunity_id) ids, count(*) n from list_stale_opportunities(as_of, 14) s group by 1, 2),
+  gap as (select f.gap_vs_base_inr g from get_forecast(as_of) f),
+  coll as (select array_agg(x.opportunity_id order by x.expected_cash_before_event_inr desc) ids, count(*) n
+           from (select * from get_forecast_deals(as_of) where expected_cash_before_event_inr > 0 order by expected_cash_before_event_inr desc limit 5) x),
+  ov as (select string_agg(b.name, ', ') names, count(*) n, array_agg(b.scope_id) ids from get_budget_summary(as_of) b where b.budget_inr > 0 and b.total_cost_inr > b.budget_inr),
+  uf as (select string_agg(bet, '; ') names, count(*) n, array_agg(key) ids from get_decision_flags(as_of) where flag in ('stop', 'change') and key not in ('pace', 'cash_plan')),
+  hd as (select owner_id, owner_name from list_owners() order by owner_id limit 1),
+  rows as (
+    select '7d_review' k, 'Review ' || w.n || ' qualified brand' || case when w.n > 1 then 's' else '' end || ' waiting 7+ days' t,
+           'Qualified 7 or more days ago with no deal (7-day rule)' d, w.owner_id oid, w.owner_name oname, w.ids ids, (w.n * 1.0) h from w
+    union all
+    select 'signed_no_invoice', 'Contracts follow-up: ' || nsi.n || ' signed deal' || case when nsi.n > 1 then 's' else '' end || ' without an invoice or schedule',
+           'Confirmed cash deals with no invoice raised yet', nsi.owner_id, nsi.owner_name, nsi.ids, nsi.n * 1.0 from nsi
+    union all
+    select 'overdue_invoice', 'Finance escalation: ' || od.n || ' overdue invoice' || case when od.n > 1 then 's' else '' end || ' (simulated)',
+           'Past the due date and unpaid', od.owner_id, od.owner_name, od.ids, od.n * 1.0 from od
+    union all
+    select 'stale_14d', 'Review the next action on ' || st.n || ' deal' || case when st.n > 1 then 's' else '' end || ' untouched for 14+ days',
+           'No stage change in 14 days', st.owner_id, st.owner_name, st.ids, st.n * 2.5 from st
+    union all
+    select 'forecast_gap', 'Prioritise the ' || coll.n || ' most collectible open deals',
+           'Forecast is below the Base comparison; these deals add the most expected cash before the event', null, null, coll.ids, coll.n * 2.0
+    from coll, gap where gap.g > 0 and coll.n > 0
+    union all
+    select 'overspend', 'Review discretionary spend: ' || ov.names, 'Cost is above the budget set for it', null, null, ov.ids, 1.0 from ov where ov.n > 0
+    union all
+    select 'underperformance', 'Diagnose before changing: ' || uf.names, 'A bet is flagged change or stop: find the cause in the data first (stage leakage, owner load, sample size)', null, null, uf.ids, 2.0
+    from uf where uf.n > 0
+  )
+  select r.k, r.t, r.d, r.oid, r.oname, r.ids,
+         jsonb_build_object('title', r.t, 'description', r.d, 'owner_id', coalesce(r.oid, (select owner_id from hd)), 'due_date', as_of + 3, 'rule_key', r.k),
+         r.h
+  from rows r, rm where not rm.r
+  order by case r.k when 'overdue_invoice' then 1 when 'signed_no_invoice' then 2 when '7d_review' then 3 when 'stale_14d' then 4 when 'forecast_gap' then 5 when 'overspend' then 6 else 7 end, r.oname
+$$;
+
 -- ---------- Monday brief ----------
 create or replace function get_monday_brief(as_of date)
 returns table (section text, ord int, title text, detail text, flag text, owner_id text, owner_name text,

@@ -8,7 +8,7 @@ import { displayDeep } from '../names';
 
 export const RPC_FUNCTIONS = [
   'get_targets', 'get_funnel', 'compare_campaigns', 'get_reply_rates_by_touch', 'get_follow_up_summary',
-  'list_idle_qualified', 'get_idle_qualified_summary', 'list_stale_opportunities', 'get_deal_stats', 'get_cash_position', 'get_cash_pace', 'get_population', 'list_tasks',
+  'list_idle_qualified', 'get_idle_qualified_summary', 'list_stale_opportunities', 'get_deal_stats', 'get_cash_position', 'get_cash_pace', 'get_population', 'get_rule_actions', 'list_tasks',
   'get_assumptions', 'describe_schema', 'get_owner_workload', 'list_owners', 'get_forecast_deals', 'get_decision_flags',
   'get_proposal_sla', 'get_warm_intake', 'get_lost_deal_pricing', 'opportunities_asof', 'list_activations',
   'plan_2026', 'get_target_trend', 'list_payments', 'get_settings', 'get_flag_thresholds', 'get_pace', 'get_seven_day_rule',

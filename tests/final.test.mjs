@@ -173,3 +173,13 @@ describe('drill-downs explain every population (15 Mar)', () => {
     assert.ok(rows.every((x) => x.why.length > 10 && Number(x.days_since_qualified) >= 7));
   });
 });
+
+describe('rule-based actions', () => {
+  test('15 Mar: rules fire from data and each carries a suggested task; review mode returns none', async () => {
+    const rows = await all(`select * from get_rule_actions('2025-03-15')`);
+    const keys = rows.map((r) => r.rule_key);
+    assert.ok(keys.includes('7d_review')); assert.ok(keys.includes('stale_14d'));
+    for (const r of rows) { assert.ok(r.suggested_task.title); assert.equal(r.suggested_task.rule_key, r.rule_key); assert.ok(r.suggested_task.owner_id); }
+    assert.equal((await all(`select * from get_rule_actions('2025-04-20')`)).length, 0);
+  });
+});

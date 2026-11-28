@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { rpc, rpcOne } from '@/lib/server/db';
 import { parseAsOf, inr, lakh, pct, istDate, withAsOf, n, label, isReviewMode } from '@/lib/format';
+import RuleActions from '@/components/RuleActions';
 import { BacktestFlag, Card, ErrorBox, Flag, Note, PageHeader, Sim, SimulatedBadge, Stat, TableWrap } from '@/components/ui';
 import { FunnelBars, TrendChart } from '@/components/charts';
 import { MyWork, TeamTable } from '@/components/team';
@@ -42,7 +43,8 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       rpcOne<R>('get_cash_pace', { as_of: asOf }),
     ]);
     // One parallel batch for the rest (each batch costs a round trip to the database).
-    const [audience, team, deadlines, tasks, brief, suggestions, progress, completion, brands, campaigns, owners, tiers] = await Promise.all([
+    const [ruleActions, audience, team, deadlines, tasks, brief, suggestions, progress, completion, brands, campaigns, owners, tiers] = await Promise.all([
+      ownerId ? Promise.resolve([] as R[]) : rpc<R>('get_rule_actions', { as_of: asOf }),
       rpcOne<R>('get_audience', { as_of: asOf }),
       rpc<R>('get_team', { as_of: asOf }),
       ownerId ? rpc<R>('get_deadlines', { as_of: asOf }) : Promise.resolve([] as R[]),
@@ -53,7 +55,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       ownerId ? Promise.resolve([] as R[]) : rpc<R>('get_team_completion', { as_of: asOf }),
       rpc<R>('list_brands', {}), rpc<R>('list_campaigns'), rpc<R>('list_owners'), rpc<R>('get_tier_inventory', {}),
     ]);
-    data = { pace7, targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap, audience, team, deadlines, tasks, brief, suggestions, progress, completion };
+    data = { ruleActions, pace7, targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap, audience, team, deadlines, tasks, brief, suggestions, progress, completion };
     deal = { brands, campaigns, owners, tiers: tiers.map((x) => ({ tier: x.tier, price_inr: x.price_inr })) };
   } catch (e) {
     return <ErrorBox error={e} />;
@@ -92,6 +94,8 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       <p className="-mt-2 text-[11px] text-muted">2026 plan comparison [A] (not a 2025 target): Base {lakh(Number(fc.plan_base_lakh) * 1e5)}, Stretch {lakh(Number(fc.plan_stretch_lakh) * 1e5)}; forecast is {Number(fc.gap_vs_base_inr) > 0 ? lakh(fc.gap_vs_base_inr) + ' short of' : lakh(-Number(fc.gap_vs_base_inr)) + ' ahead of'} Base. Payments are simulated [S].</p>
 
       <TopActions rows={data.brief} asOf={asOf} review={review} ownerId={ownerId} myDeals={myDeals} />
+
+      <RuleActions rows={data.ruleActions as never} />
 
       {ownerId ? (
         <>
