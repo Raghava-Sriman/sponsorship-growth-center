@@ -21,7 +21,7 @@ const API = 'https://generativelanguage.googleapis.com/v1beta';
 
 type Part = { text?: string; functionCall?: { name: string; args?: Record<string, unknown> }; functionResponse?: unknown; thoughtSignature?: string; thought?: boolean };
 export type Content = { role: 'user' | 'model'; parts: Part[] };
-export type ToolCallLog = { name: string; args: Record<string, unknown>; rows: number; cached?: boolean; error?: string };
+export type ToolCallLog = { name: string; args: Record<string, unknown>; rows: number; cached?: boolean; error?: string; as_of?: string; functions?: string[]; sample?: string };
 export type DraftTask = {
   title: string; description?: string | null; owner_id: string | null; owner_name: string | null;
   related_brand_id?: string | null; related_opportunity_id?: string | null; related_campaign_id?: string | null;
@@ -156,11 +156,12 @@ function withMoneyText(v: unknown): unknown {
   return v;
 }
 
-type Ctx = { asOf: string; drafts: Draft[]; cache: Map<string, Promise<Record<string, unknown>[]>>; userText?: string };
+type Ctx = { asOf: string; drafts: Draft[]; cache: Map<string, Promise<Record<string, unknown>[]>>; userText?: string; fns?: Set<string> };
 
 // Per-request cache: identical tool calls (same SQL function + args) run once.
 function cachedRpc(ctx: Ctx, fn: Parameters<typeof rpc>[0], args: Record<string, unknown>) {
   const key = fn + JSON.stringify(args, Object.keys(args).sort());
+  ctx.fns?.add(fn);
   if (!ctx.cache.has(key)) ctx.cache.set(key, rpc(fn, args));
   return ctx.cache.get(key)!;
 }
@@ -574,9 +575,11 @@ async function attempt(provider: Provider, base: Content[], message: string, day
       const { name, args = {} } = p.functionCall!;
       const before = ctx.cache.size;
       try {
-        const result = withMoneyText(await runTool(name, args, ctx));
+        const cctx: Ctx = { ...ctx, fns: new Set<string>() };
+        const result = withMoneyText(await runTool(name, args, cctx));
         const rows = Array.isArray((result as { rows?: unknown[] }).rows) ? (result as { rows: unknown[] }).rows.length : 1;
-        toolCalls.push({ name, args, rows, cached: ctx.cache.size === before && name !== 'propose_tasks' && name !== 'describe_schema' });
+        toolCalls.push({ name, args, rows, cached: ctx.cache.size === before && name !== 'propose_tasks' && name !== 'describe_schema',
+          as_of: typeof args.as_of === 'string' ? args.as_of : ctx.asOf, functions: [...cctx.fns!], sample: JSON.stringify(result).slice(0, 900) });
         return { functionResponse: { name, response: { result } } } as Part;
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);

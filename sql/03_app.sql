@@ -13,7 +13,13 @@ begin
      'SIMULATED payments: invoice on confirmation, due this many days later, received on the due date', 10),
   ('default_as_of', 'Default as-of date', null, '2025-03-15', 'Start of the revised target plan (55 qualified / 28 partnerships)', 20),
   ('season_start', 'Season start (week 1)', null, '2025-01-15', '"By week N" rules count weeks from this date', 30),
-  ('review_after', 'Review mode after', null, '2025-04-13', 'Event end date. Later dates show results only, no recommendations', 40);
+  ('review_after', 'Review mode after', null, '2025-04-13', 'Event end date. Later dates show results only, no recommendations', 40),
+  ('pay_on_time_prob', 'Payment scenario [A]: share of invoices paid on time', 1, null, 'Default 1.0 = the 2025 replay (paid on the due date). The 2026 what-if uses 0.97 [A]; change it on the Collections page and Save as default', 50),
+  ('pay_late_share', 'Payment scenario [A]: share paid late', 0, null, 'Late payers miss the event in the forecast (conservative)', 51),
+  ('pay_late_delay_days', 'Payment scenario [A]: average delay of late payers (days)', 7, null, 'Shown for planning; late payments count after the event', 52),
+  ('pay_partial_share', 'Payment scenario [A]: share paid in part', 0, null, 'A part payer pays the fraction below before the event', 53),
+  ('pay_partial_fraction', 'Payment scenario [A]: fraction a part payer pays', 0.5, null, 'Used with the partial share', 54),
+  ('pay_nonpay_share', 'Payment scenario [A]: share never paid', 0, null, 'Never paid: no cash in the forecast', 55);
   perform set_config('sgc.skip_log', 'off', true);
 end $$;
 

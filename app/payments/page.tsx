@@ -1,8 +1,9 @@
 import { rpc, rpcOne } from '@/lib/server/db';
-import { parseAsOf, inr, istDate, pct } from '@/lib/format';
+import { parseAsOf, inr, istDate, pct, isReviewMode } from '@/lib/format';
 import { Sim, Card, ErrorBox, Note, PageHeader, SimulatedBadge, Stat, TableWrap } from '@/components/ui';
 import { NumberEdit, PaymentRow } from '@/components/editors';
 import { LedgerPanel } from '@/components/ledger';
+import PayScenario from '@/components/PayScenario';
 
 export const dynamic = 'force-dynamic';
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -11,16 +12,19 @@ export default async function Payments({ searchParams }: { searchParams: Promise
   const asOf = parseAsOf((await searchParams).asof);
   let d;
   try {
-    const [payments, cash, receipts] = await Promise.all([
+    const [payments, cash, receipts, fc, settings] = await Promise.all([
       rpc<R>('list_payments', { as_of: asOf }),
       rpcOne<R>('get_cash_position', { as_of: asOf }),
       rpc<R>('list_receipts', { as_of: asOf }),
+      rpcOne<R>('get_forecast', { as_of: asOf }),
+      rpc<R>('get_settings'),
     ]);
-    d = { payments, cash, receipts };
+    d = { payments, cash, receipts, fc, settings };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
-  const { payments, cash: c, receipts } = d;
+  const { payments, cash: c, receipts, fc, settings } = d;
+  const sv = (k: string, def: number) => { const x = settings.find((s) => s.key === k); return x && x.value !== null ? Number(x.value) : def; };
   return (
     <div className="space-y-5">
       <PageHeader title="SponsorOS Collections" subtitle={<>Invoices and receipts for confirmed cash deals. Status is judged as of {istDate(asOf)}.</>}>
@@ -48,6 +52,10 @@ export default async function Payments({ searchParams }: { searchParams: Promise
           <Stat label="Invoiced, unpaid" value={<>{inr(c.invoiced_unpaid_inr)}<Sim /></>} tone="warn" />
           <Stat label="Overdue" value={<>{inr(c.overdue_unpaid_inr)}<Sim /></>} tone="bad" />
         </div>
+      )}
+      {fc && !isReviewMode(asOf) && (
+        <PayScenario saved={{ on_time: sv('pay_on_time_prob', 1), late: sv('pay_late_share', 0), delay: sv('pay_late_delay_days', 7), partial: sv('pay_partial_share', 0), fraction: sv('pay_partial_fraction', 0.5), nonpay: sv('pay_nonpay_share', 0) }}
+          received={Number(c?.received_before_event_inr ?? 0)} signedUnpaidAtFull={Number(fc.signed_unpaid_inr ?? 0)} openCashAtFull={Number(fc.expected_new_cash_at_full_inr ?? 0)} />
       )}
       <LedgerPanel invoices={payments.map((p) => ({ id: Number(p.id), name: `${p.brand_name} (${p.opportunity_id})`, amount: Number(p.invoice_amount_inr) }))} receipts={receipts as never} asOf={asOf} tds={Number(c?.tds_withheld_inr ?? 0)} unverified={Number(c?.unverified_inr ?? 0)} afterFest={Number(c?.after_fest_received_inr ?? 0)} />
       <Card tour="invoices" title={`Invoices (${payments.length})`} right={<SimulatedBadge />}>

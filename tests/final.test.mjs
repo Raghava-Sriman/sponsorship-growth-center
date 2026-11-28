@@ -183,3 +183,38 @@ describe('rule-based actions', () => {
     assert.equal((await all(`select * from get_rule_actions('2025-04-20')`)).length, 0);
   });
 });
+
+describe('payment scenario settings: saved defaults only change on Save as default', () => {
+  const tx = async (fn) => { await db.query('begin'); try { await fn(); } finally { await db.query('rollback'); } };
+  test('replay default pays on the due date (100%); a saved 97% lowers the forecast and leaves received cash alone', async () => tx(async () => {
+    const f0 = (await all(`select * from get_forecast('2025-03-15')`))[0];
+    assert.equal(Number(f0.pay_share), 1);
+    await db.query(`select update_setting('pay_on_time_prob', 0.97)`);
+    const f1 = (await all(`select * from get_forecast('2025-03-15')`))[0];
+    assert.equal(Number(f1.pay_share), 0.97);
+    assert.ok(Number(f1.projected_cash_before_event_inr) < Number(f0.projected_cash_before_event_inr));
+    assert.equal(Number(f1.received_inr), Number(f0.received_inr));
+    // linear: what-if share applied to the components reproduces the saved-default forecast
+    const recomputed = Number(f0.received_inr) + (Number(f0.signed_unpaid_inr) + Number(f0.expected_new_cash_at_full_inr)) * 0.97;
+    assert.ok(Math.abs(recomputed - Number(f1.projected_cash_before_event_inr)) < 2, `${recomputed} vs ${f1.projected_cash_before_event_inr}`);
+  }));
+  test('per-deal chance and cash use the same payment share on every page', async () => tx(async () => {
+    await db.query(`select update_setting('pay_on_time_prob', 0.9)`);
+    const d = await all(`select * from get_forecast_deals('2025-03-15') where expected_cash_before_event_inr > 0 limit 5`);
+    const f = (await all(`select * from get_forecast('2025-03-15')`))[0];
+    const sum = (await all(`select sum(expected_cash_before_event_inr) s from get_forecast_deals('2025-03-15')`))[0].s;
+    assert.ok(d.length > 0); assert.ok(Math.abs(Number(sum) - Number(f.expected_new_cash_inr)) < 2);
+  }));
+});
+
+describe('campaign economics', () => {
+  test('cost per rupee confirmed and collected, net cash contribution; historical ROI is unknown', async () => {
+    const rows = await all(`select * from get_budget_summary('2025-04-20') where scope = 'campaign'`);
+    assert.equal(rows.length, 6);
+    for (const r of rows) {
+      assert.match(r.historical_roi, /^unknown/);
+      if (Number(r.collected_inr) > 0 && Number(r.total_cost_inr) > 0) assert.ok(Number(r.cost_per_rupee_collected) > 0);
+      assert.equal(Number(r.net_cash_contribution_inr), Number(r.collected_inr) - Number(r.total_cost_inr));
+    }
+  });
+});

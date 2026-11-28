@@ -5,7 +5,7 @@ import { act } from '@/lib/client';
 import { istDate, parseAsOf } from '@/lib/format';
 import { addDays } from '@/lib/dates';
 
-type ToolCall = { name: string; args: Record<string, unknown>; rows: number; error?: string };
+type ToolCall = { name: string; args: Record<string, unknown>; rows: number; error?: string; as_of?: string; functions?: string[]; sample?: string };
 type DraftTask = { title: string; description?: string | null; owner_id: string | null; owner_name: string | null; due_date: string;
   related_brand_id?: string | null; related_opportunity_id?: string | null; related_campaign_id?: string | null };
 type Draft = { draft_id: string; tasks: DraftTask[]; state?: 'pending' | 'saving' | 'confirmed' | 'discarded'; error?: string };
@@ -184,13 +184,18 @@ export default function ChatPanel() {
                       </div>
                     )}
                     {m.toolCalls && m.toolCalls.length > 0 && (
-                      <details className="mt-1 text-[11px] text-muted">
-                        <summary className="cursor-pointer">Numbers from {m.toolCalls.length} tool call{m.toolCalls.length > 1 ? 's' : ''}</summary>
-                        <ul className="mt-1 space-y-0.5">
+                      <details className="mt-1 text-[11px] text-muted" data-testid="how-i-got-this">
+                        <summary className="cursor-pointer font-semibold">How I got this ({m.toolCalls.length} tool call{m.toolCalls.length > 1 ? 's' : ''})</summary>
+                        <div className="mt-1 space-y-1.5">
+                          <div>Evidence tags used: {(['D', 'A', 'S', 'G'] as const).filter((k) => m.text.includes(`[${k}]`)).map((k) => `[${k}]`).join(' ') || 'none in this answer'} · [D] dataset, [A] assumption, [S] simulated, [G] GHC experience</div>
                           {m.toolCalls.map((t, i) => (
-                            <li key={i} className="font-mono">{t.name}({Object.entries(t.args).filter(([k]) => k !== 'tasks').map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(', ')}) → {t.error ? `error: ${t.error}` : `${t.rows} row${t.rows === 1 ? '' : 's'}`}</li>
+                            <div key={i} className="rounded border border-line bg-surface-2 p-1.5">
+                              <div className="font-mono">{t.name}({Object.entries(t.args).filter(([k]) => k !== 'tasks').map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(', ')}) → {t.error ? `error: ${t.error}` : `${t.rows} row${t.rows === 1 ? '' : 's'}`}</div>
+                              <div>As-of date: {t.as_of ?? 'the selected date'}{t.functions?.length ? ` · SQL functions: ${t.functions.join(', ')}` : ''}</div>
+                              {t.sample && <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono text-[10px]">{t.sample}</pre>}
+                            </div>
                           ))}
-                        </ul>
+                        </div>
                       </details>
                     )}
                     {m.drafts?.map((d, di) => (

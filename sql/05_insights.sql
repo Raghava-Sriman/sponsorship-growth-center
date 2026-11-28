@@ -553,7 +553,8 @@ returns table (as_of_date date, confirmed int, expected_new_deals numeric, proje
                cash_due_before_event_inr numeric, expected_new_cash_inr numeric, new_deals_can_pay_before_event boolean,
                projected_cash_before_event_inr numeric, plan_2025_lakh numeric, plan_base_lakh numeric, plan_stretch_lakh numeric, note text,
                coverage numeric, weighted_pipeline_deals numeric, plan_low_lakh numeric,
-               received_inr numeric, gap_vs_base_inr numeric, gap_vs_stretch_inr numeric, method text)
+               received_inr numeric, gap_vs_base_inr numeric, gap_vs_stretch_inr numeric, method text,
+               signed_unpaid_inr numeric, pay_share numeric, expected_new_cash_at_full_inr numeric)
 language sql stable as $$
   with t as (select * from get_targets(as_of)),
   f as (select * from get_funnel(as_of)),
@@ -573,7 +574,8 @@ language sql stable as $$
          'One engine: p(close in time) = (wins + 5 x 0.60) / (closed + 5) per channel and stage x stage factor [A] x time factor; new in-app deals 0.50 [A]; cash x P(paid on time); in-kind never counts as cash.',
          round((t.partnerships_actual + s.d) / nullif(t.partnerships_goal, 0), 4), round(s.d, 2), pl.plo,
          c.received_before_event_inr, round(pl.base_inr - (c.received_before_event_inr + u.unpaid * pay_eff() + s.c), 0), round(pl.stretch_inr - (c.received_before_event_inr + u.unpaid * pay_eff() + s.c), 0),
-         'forecast cash = verified receipts before the event + unpaid signed balance x p(paid on time) + open value x p(close in time) x p(paid on time); p(close in time) = shrunk rate x stage factor x time factor'
+         'forecast cash = verified receipts before the event + unpaid signed balance x p(paid on time) + open value x p(close in time) x p(paid on time); p(close in time) = shrunk rate x stage factor x time factor',
+         u.unpaid, pay_eff(), round(s.c / nullif(pay_eff(), 0), 0)
   from t, f, s, c, u, pl
 $$;
 
@@ -664,15 +666,18 @@ $$;
 create or replace function get_budget_summary(as_of date)
 returns table (scope text, scope_id text, name text, budget_inr numeric, collateral_inr numeric, activation_inr numeric,
                stall_inr numeric, travel_inr numeric, total_cost_inr numeric, remaining_inr numeric, raised_inr numeric,
-               cash_raised_inr numeric, cost_per_rupee_raised numeric, simulated boolean, budget_source text)
+               cash_raised_inr numeric, cost_per_rupee_raised numeric, simulated boolean, budget_source text,
+               collected_inr numeric, cost_per_rupee_collected numeric, fulfilment_cost_inr numeric, net_cash_contribution_inr numeric, historical_roi text)
 language sql stable as $$
   with items as (
     select 'campaign' scope, c.sponsor_campaign_id scope_id, c.campaign_name nm,
            (select f.confirmed_value_inr from get_funnel(as_of, c.sponsor_campaign_id) f) raised,
-           (select f.confirmed_cash_inr from get_funnel(as_of, c.sponsor_campaign_id) f) cash
+           (select f.confirmed_cash_inr from get_funnel(as_of, c.sponsor_campaign_id) f) cash,
+           (select coalesce(sum(rcpt_net(p.id, as_of, event_start())), 0) from payments p join partner_opportunities po on po.opportunity_id = p.opportunity_id
+             where po.sponsor_campaign_id = c.sponsor_campaign_id and p.invoice_date <= as_of) collected
     from sponsor_campaigns c
     union all
-    select 'initiative', i.id, i.name, null, null from initiatives i where i.id <> 'TARGET'
+    select 'initiative', i.id, i.name, null, null, null from initiatives i where i.id <> 'TARGET'
   )
   select it.scope, it.scope_id, it.nm, b.budget_inr,
          coalesce(sum(x.amount_inr) filter (where x.category = 'collateral'), 0),
@@ -681,11 +686,15 @@ language sql stable as $$
          coalesce(sum(x.amount_inr) filter (where x.category = 'travel'), 0),
          coalesce(sum(x.amount_inr), 0), b.budget_inr - coalesce(sum(x.amount_inr), 0), it.raised, it.cash,
          round(coalesce(sum(x.amount_inr), 0) / nullif(it.raised, 0), 4),
-         coalesce(b.simulated, true) or coalesce(bool_or(x.simulated), false), b.source
+         coalesce(b.simulated, true) or coalesce(bool_or(x.simulated), false), b.source,
+         it.collected, round(coalesce(sum(x.amount_inr), 0) / nullif(it.collected, 0), 4),
+         coalesce(sum(x.amount_inr) filter (where x.category = 'activation delivery'), 0),
+         case when it.collected is null then null else it.collected - coalesce(sum(x.amount_inr), 0) end,
+         'unknown: the dataset has no historical spend, so a historical ROI cannot be computed; costs here are simulated [S] placeholders'
   from items it
   left join budgets b on b.scope = it.scope and b.scope_id = it.scope_id
   left join costs x on x.scope = it.scope and x.scope_id = it.scope_id
-  group by it.scope, it.scope_id, it.nm, b.budget_inr, b.simulated, b.source, it.raised, it.cash
+  group by it.scope, it.scope_id, it.nm, b.budget_inr, b.simulated, b.source, it.raised, it.cash, it.collected
   order by it.scope, it.scope_id
 $$;
 
