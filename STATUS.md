@@ -5,7 +5,34 @@ Legend: **done** / **pending (needs you)**. The audit taken before any change is
 
 Test names below are from `tests/metrics.test.mjs` unless stated. `npm test`: 181 / 181 pass. Data checks page: 27 / 27 pass (production).
 
-## HANDOFF (stopped here on request, 29 Nov 2026)
+## FINAL BUILD (29 Nov 2026, overnight run): status of every section
+
+Legend: **done** / **partial** / **deferred** (with reason). Evidence names a file or test. `npm test` includes `tests/final.test.mjs` and `tests/evals.test.mjs`.
+
+| # | Section | Status | Evidence / reason |
+|---|---|---|---|
+| 0 | Catch up and audit live | done | `LIVE_AUDIT.md` |
+| 1 | SponsorOS brand | done | `components/Logo.tsx`, `app/icon.svg`, nav, page titles, README, DEMO.md |
+| 2 | Display names | done | `lib/names.ts`, `team_display_names`, tests "display names" |
+| 3a | Date-correct findings and sweep | done (earlier pass) | tests "findings sweep" |
+| 3b | PRD metric dictionary | partial | current vs ever-reached, brands vs deals, cutoffs and "unknown / not applicable" are in place and tested (E31, E32); money stays in exact decimal rupees, not integer paise (DECISIONS 146) |
+| 3c | One rules table from slide 3, incl. renewal check | done | `decision_rules` (7 rows), tests "one rules table", "no leftover wording" (now also data files and README) |
+| 3d | Backtest labelling | done | `BacktestFlag`; Experiments page pill |
+| 4 | Forecast a sales head would believe | done | `get_forecast_deals`, `forecast_cash_formula`; tests: prospecting <= 0.65, negotiating > prospecting, same chance everywhere, PRD fixture 3.60L then 3.75L, backtest 24.6 vs 24 |
+| 5 | Collections: cash first | done | home cards, `payment_receipts`, ledger panel, scenario what-if with Save as default, campaign economics; tests E12, E14, E22, E34, E35, TDS, verification |
+| 6 | Population drill-downs | done | `/populations`, `get_population`, test "55 / 18 / 12 / 1 of 48 / 33 of 48" |
+| 7 | Workload, assignment, actions | done | `get_team` (handoffs, hours, load label), `get_rule_actions`, `RuleActions`, `get_top_actions` (existing) |
+| 8 | Pipeline usability | done; Kanban deferred (P1, time) | `components/DealTable.tsx` |
+| 9 | Copilot proof | done | "How I got this", `/proof`, `tests/evals.test.mjs`, mocked checks 11/11, 3 live calls recorded |
+| 10a | Realism audit | done | `AUDIT.md` |
+| 10b | Evidence audit | done | About "How the numbers are made" (`/about#numbers`), consistency tests |
+| 10c | Persona tests | done | `USABILITY.md`, `tests/results/persona-test.json` (10 of 10 automated pass; "add a new deal" not automated) |
+| 10d | Hygiene | partial | friendly 404 and error pages, one vocabulary, friendly history error; not re-measured tonight: contrast, 390 px layout (the app has no task delete, so no undo) |
+| 11 | Tour, demo, docs, ship | done | tour journeys renamed; `DEMO.md`; README; production deployed and reset |
+
+Carried over from the previous handoff: item 1 (97% vs 85%) settled (DECISIONS 143); item 2 (stored-answer tests) done; item 3 (stale README numbers) done; item 4 (drop `_migration_chunks`) see FINAL_REPORT; item 5 (quality pass) done above.
+
+## HANDOFF (earlier, 29 Nov 2026; superseded by the table above)
 
 **Done and on production:** the consistency pass (table above), plus a cache fix:
 - The chat answer cache key now includes a **logic version**, a hash of `sql/supabase_migrate.sql` written to `lib/server/logic-version.json` by `scripts/build-migrate-sql.mjs`. After a SQL change, no answer computed by the old functions is served. Old permanent `chat_cache` rows on production simply never match again.
