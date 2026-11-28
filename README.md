@@ -164,6 +164,8 @@ Measured with `node scripts/perf.mjs <url> <label>` (each page loaded 3 times fr
 - **Changes:** functions next to the database; read results cached per (function, arguments, data version) in `rpc()`, so pages stop re-running the same SQL; the home page's queries run as one parallel batch; read-only lists cached; a loading skeleton on every route (never a frozen screen); the tour prefetches the next step's page.
 - **Result:** median warm page 411 ms → **282 ms**; slowest warm page 5,717 ms → **591 ms**; median cold 1,306 ms → **516 ms**; pages under 2 s warm 18 → **20 of 20**. All 72 read RPCs: 56,979 ms → 17,079 ms run one after another. A cold start of a page function can still take 2 to 3 s the first time.
 
+- **Update, 29 Nov 2026 (final build):** the home page now runs more queries (cash pace, rule-based actions, team hours). Measured by hand on production: cold home page right after a write **about 6 s** (it was 2.7 s), up to 20 s when other tests were writing at the same time; warm **0.5 s**. Other pages stayed under 4 s cold. The table below is the earlier measurement (28 Nov 2026), not re-run.
+
 | Page | Before, iad1: cold / warm ms | After, syd1: cold / warm ms |
 |---|---|---|
 | `/` | 5,556 / 5,717 | 2,673 / 309 |

@@ -28,7 +28,7 @@ Legend: **done** / **partial** / **deferred** (with reason). Evidence names a fi
 | 10b | Evidence audit | done | About "How the numbers are made" (`/about#numbers`), consistency tests |
 | 10c | Persona tests | done | `USABILITY.md`, `tests/results/persona-test.json` (10 of 10 automated pass; "add a new deal" not automated) |
 | 10d | Hygiene | partial | friendly 404 and error pages, one vocabulary, friendly history error; not re-measured tonight: contrast, 390 px layout (the app has no task delete, so no undo) |
-| 11 | Tour, demo, docs, ship | done | tour journeys renamed; `DEMO.md`; README; production deployed and reset |
+| 11 | Tour, demo, docs, ship | done, with one caveat | tour journeys renamed; `DEMO.md`; README; production deployed and reset. The guided-tour test passes **23 / 23 locally on the production build** (in-memory seeded data, mocked chat, 0 AI calls: `tests/results/tour-test.json`); against production it passed head steps 1-8 and 10 but timed out on cold pages after writes (the free database is slower than before, DECISIONS and README Speed), so it is not claimed as passed on production. The persona test covers the same writes on production and passed |
 
 Carried over from the previous handoff: item 1 (97% vs 85%) settled (DECISIONS 143); item 2 (stored-answer tests) done; item 3 (stale README numbers) done; item 4 (drop `_migration_chunks`) see FINAL_REPORT; item 5 (quality pass) done above.
 

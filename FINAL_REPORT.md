@@ -40,9 +40,9 @@ Details: `LIVE_AUDIT.md`.
 - PRD evaluation cases E01-E40: **19 pass** at the tool layer, **11** covered by the ledger/draft/forecast tests, **10 not run here** (need the analyst's wording, or E23 deferred). Reasons are on `/proof`.
 - Mocked analyst checks (`chat-mock-test.mjs`): **11 / 11 pass**, 0 AI calls.
 - Persona tests on production: **10 of 10 automated tasks pass** (the 11th, "add a new deal under a minute", is not automated).
-- Production checks: `test:rpc:live` 3 / 3 pass; page check and guided tour results are in the section below.
+- Production checks: see "Final production checks" at the end of this file.
 
-## 4. The three live AI calls and their answers
+## 4. The three live AI questions and their answers (three questions asked; a question that falls through the provider chain may contact more than one provider)
 
 | # | Question (15 Mar 2025) | Provider | Result |
 |---|---|---|---|

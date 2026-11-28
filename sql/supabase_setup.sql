@@ -1747,7 +1747,7 @@ begin
                            flag_key2, kpi2, need2, stop_rule, owner_role, mechanism) values
   ('B1', 1, 'Payment terms', 'Net-14 terms with a sign-by date of T-35; bonus deliverable for 100% paid within 7 days of the MoU; invoice the day the MoU is signed', 0, 'medium (0.7)', 0, 'T03',
      (select owner_name from list_owners() where owner_id = 'T03'), 'payment_terms', 'At T-30: value of signed cash scheduled (due) before T-7', '85%',
-     'payment_on_time', 'During collection: matured invoices paid on time', '97% [A]', 'Under 70% scheduled at T-30: ask 50% upfront', 'Contracts',
+     'payment_on_time', 'During collection: matured invoices paid on time', '85% (plan assumes 97% [A])', 'Under 70% scheduled at T-30: ask 50% upfront', 'Contracts',
      '9 of 25 deals in 2025 came in the last 30 days. Net-14 on 2025 signing dates would have landed 87% of cash before the fest (21 days: 71%)'),
   ('B2', 2, '7-day rule', 'Every qualified brand gets a proposal within 7 days of qualifying', 0, 'high (1.0)', 0, 'T05',
      (select owner_name from list_owners() where owner_id = 'T05'), 'seven_day', 'Primary SLA: proposal within 7 days of qualifying (2025: 1 of 60)', '80%',
