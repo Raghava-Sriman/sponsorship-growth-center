@@ -3,6 +3,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { act } from '@/lib/client';
 import { istDate, parseAsOf } from '@/lib/format';
+import { addDays } from '@/lib/dates';
 
 type ToolCall = { name: string; args: Record<string, unknown>; rows: number; error?: string };
 type DraftTask = { title: string; description?: string | null; owner_id: string | null; owner_name: string | null; due_date: string;
@@ -158,6 +159,23 @@ export default function ChatPanel() {
                   <div className={m.error ? 'text-bad' : m.notice ? 'rounded-lg border border-warn/40 bg-warn-bg p-2 text-warn' : ''}>
                     <Markdown text={m.text} />
                     {m.model && <div className="mt-1 text-[10px] text-muted">answered by {m.provider ? `${m.provider} · ` : ''}{m.model} · tags: D = data, A = assumption, S = simulated</div>}
+                    {!m.error && !m.notice && (
+                      <div className="mt-1 flex flex-wrap gap-2">
+                        <button className="rounded border border-line px-2 py-0.5 text-[11px] font-semibold" onClick={() => { void navigator.clipboard?.writeText(m.text); }}>Copy</button>
+                        {m.toolCalls?.some((c) => c.name === 'draft_outreach') && !m.drafts?.length && (
+                          <button className="rounded border border-line px-2 py-0.5 text-[11px] font-semibold" onClick={() => {
+                            const call = m.toolCalls!.find((c) => c.name === 'draft_outreach');
+                            const brand = String(call?.args.brand ?? 'the brand');
+                            const draft: Draft = { draft_id: 'followup-' + mi, state: 'pending', tasks: [{
+                              title: 'Follow up: send the outreach to ' + brand,
+                              description: 'The analyst drafted the email and proposal outline (tags [A] are guesses). Review, personalise and send it from your own mail; the app never sends.',
+                              owner_id: null, owner_name: null, due_date: addDays(asOf, 3) }] };
+                            setMsgs((ms) => ms.map((x, i) => i !== mi ? x : { ...x, drafts: [draft] }));
+                          }}>Create follow-up task</button>
+                        )}
+                        {m.toolCalls?.some((c) => c.name === 'draft_outreach') && <span className="text-[10px] text-muted">Draft only: nothing is sent.</span>}
+                      </div>
+                    )}
                     {m.toolCalls && m.toolCalls.length > 0 && (
                       <details className="mt-1 text-[11px] text-muted">
                         <summary className="cursor-pointer">Numbers from {m.toolCalls.length} tool call{m.toolCalls.length > 1 ? 's' : ''}</summary>
