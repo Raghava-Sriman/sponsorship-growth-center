@@ -38,7 +38,7 @@ export default async function Replay({ searchParams }: { searchParams: Promise<R
   const cold = backtest.find((b) => b.rule_key === 'cold_follow_ups');
   return (
     <div className="space-y-5">
-      <PageHeader title="Replay / backtest" subtitle="Step through 2025 week by week (20 Jan – 12 Apr): what the flags said, the top action they recommended, and what actually happened the next week." />
+      <PageHeader title="SponsorOS Analytics: replay and backtest" subtitle="Step through 2025 week by week (20 Jan – 12 Apr): what the flags said, the top action they recommended, and what actually happened the next week." />
       {stale && <Note tone="warn">Showing the replay as of the last refresh; it is being recalculated in the background for your latest edits. Reload in a few seconds.</Note>}
 
       <Card title={`Week ending ${istDate(week)}`}><WeekSlider weeks={weeks} current={week} /></Card>

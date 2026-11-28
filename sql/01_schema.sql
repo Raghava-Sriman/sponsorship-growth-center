@@ -17,7 +17,7 @@ end $$;
 
 drop table if exists att_checkins, att_registrations, att_people, att_targets cascade;
 drop table if exists renewals, deliverables, opportunity_tiers, tiers, team_roles cascade;
-drop table if exists decision_rules cascade;
+drop table if exists decision_rules, team_display_names cascade;
 drop table if exists data_state, llm_usage, visitor_usage, replay_store, loop_progress cascade;
 drop table if exists chat_cache, todo_dismissals, edit_log, import_log, costs, budgets, tasks, considered_bets, initiatives, payments, assumptions, settings, flag_thresholds, sponsor_campaigns_original cascade;
 drop table if exists sponsor_activations, opportunity_history, partner_opportunities, brand_qualification,
@@ -271,3 +271,11 @@ create table if not exists decision_rules (
   scale_rule text, scale_action text, change_rule text, change_action text, stop_rule text, stop_action text,
   hold_action text, min_evidence text, sort_order int
 );
+
+-- Display names for the team (source rows keep dataset names; lib/names.ts mirrors this table).
+create table team_display_names (
+  owner_id text primary key, dataset_name text not null, first_name text not null, display_name text not null
+);
+insert into team_display_names (owner_id, dataset_name, first_name, display_name) values
+  ('T02', 'Kabir Shah', 'Kabir', 'Prem'), ('T03', 'Meera Iyer', 'Meera', 'Russel'),
+  ('T01', 'Riya Kapoor', 'Riya', 'Sunitha'), ('T05', 'Nisha Rao', 'Nisha', 'Sagar');

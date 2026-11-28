@@ -5,22 +5,24 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { DATA_LABEL, DEFAULT_AS_OF, isReviewMode, lakh, parseAsOf, withAsOf } from '@/lib/format';
 import { addDays } from '@/lib/dates';
 import Tour, { TourLauncher } from '@/components/Tour';
+import { LogoMark, Wordmark } from '@/components/Logo';
+import { HEAD_LABEL } from '@/lib/names';
 
 type Item = { href: string; label: string; asOf?: string; note?: string };
 const GROUPS: { key: string; label: string; items: Item[] }[] = [
   { key: 'pre', label: 'Pre-launch', items: [
     { href: '/plan', label: 'Plan' },
-    { href: '/replay', label: '2025 Review and Replay' },
+    { href: '/replay', label: 'Analytics: 2025 replay' },
     { href: '/data', label: 'Data checks' },
   ] },
   { key: 'during', label: 'During', items: [
-    { href: '/', label: 'Command center' },
+    { href: '/', label: 'Command Center' },
     { href: '/brief', label: 'Monday brief' },
     { href: '/pipeline', label: 'Pipeline' },
     { href: '/deadlines', label: 'Deadlines' },
     { href: '/tasks', label: 'Tasks' },
-    { href: '/initiatives', label: 'Initiatives' },
-    { href: '/campaigns', label: 'Campaigns' },
+    { href: '/initiatives', label: 'Experiments' },
+    { href: '/campaigns', label: 'Analytics (campaigns)' },
     { href: '/owners', label: 'Team' },
   ] },
   { key: 'post', label: 'Post-launch', items: [
@@ -30,7 +32,7 @@ const GROUPS: { key: string; label: string; items: Item[] }[] = [
     { href: '/log', label: 'Edit log' },
   ] },
   { key: 'more', label: 'More', items: [
-    { href: '/payments', label: 'Payments', note: 'simulated' },
+    { href: '/payments', label: 'Collections (payments)', note: 'simulated' },
     { href: '/budgets', label: 'Budgets (cost table)' },
     { href: '/changes', label: 'What changed' },
     { href: '/about', label: 'About and future scope' },
@@ -257,7 +259,7 @@ function RoleSwitcher({ owners }: { owners: { owner_id: string; owner_name: stri
           window.dispatchEvent(new CustomEvent('sgc-role', { detail: v }));
           router.refresh();
         }}>
-        <option value="head">Sponsorship head</option>
+        <option value="head">{HEAD_LABEL}</option>
         {owners.map((o) => <option key={o.owner_id} value={o.owner_id}>Owner: {o.owner_name}</option>)}
       </select>
     </label>
@@ -284,8 +286,8 @@ export default function Nav({ owners = [] }: { owners?: { owner_id: string; owne
       <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
           <Link href={withAsOf('/', asOf)} className="flex items-center gap-2">
-            <span className="grid h-7 w-7 place-items-center rounded-md bg-accent-strong text-sm font-bold text-white">S</span>
-            <span className="text-sm font-semibold leading-tight">Sponsorship Growth Center</span>
+            <LogoMark />
+            <span className="leading-tight"><Wordmark className="text-base" /><span className="block text-[10px] text-muted">From prospect to payment.</span></span>
           </Link>
           <div role="group" aria-label="Workspace" className="flex rounded-md border border-line text-xs" data-tour="workspace">
             <Link href={withAsOf('/', asOf)} title="All date-based views of CampusFest 2025 (2025 targets: 28 partnerships)"

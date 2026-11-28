@@ -49,3 +49,12 @@ create table if not exists decision_rules (
   scale_rule text, scale_action text, change_rule text, change_action text, stop_rule text, stop_action text,
   hold_action text, min_evidence text, sort_order int
 );
+
+-- Display names for the team. Source rows keep the dataset names; the app maps them on output (lib/names.ts mirrors this table).
+create table if not exists team_display_names (
+  owner_id text primary key, dataset_name text not null, first_name text not null, display_name text not null
+);
+insert into team_display_names (owner_id, dataset_name, first_name, display_name) values
+  ('T02', 'Kabir Shah', 'Kabir', 'Prem'), ('T03', 'Meera Iyer', 'Meera', 'Russel'),
+  ('T01', 'Riya Kapoor', 'Riya', 'Sunitha'), ('T05', 'Nisha Rao', 'Nisha', 'Sagar')
+on conflict (owner_id) do update set dataset_name = excluded.dataset_name, first_name = excluded.first_name, display_name = excluded.display_name;

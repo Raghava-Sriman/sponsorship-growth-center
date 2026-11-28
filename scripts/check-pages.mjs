@@ -6,8 +6,8 @@ const PAGES = ['/', '/about', '/brief', '/budgets', '/campaigns', '/changes', '/
   '/owners', '/payments', '/pipeline', '/plan', '/renewals', '/replay', '/report', '/results', '/tasks'];
 const VARIANTS = [
   { label: 'head', cookie: '', suffix: '' },
-  { label: 'owner Meera', cookie: 'sgc_role=T03', suffix: '' },
-  { label: 'owner Kabir', cookie: 'sgc_role=T02', suffix: '' },
+  { label: 'owner Russel', cookie: 'sgc_role=T03', suffix: '' },
+  { label: 'owner Prem', cookie: 'sgc_role=T02', suffix: '' },
   { label: 'review 20 Apr', cookie: '', suffix: '?asof=2025-04-20' },
 ];
 let failed = 0; let total = 0;

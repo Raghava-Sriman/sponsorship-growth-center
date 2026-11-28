@@ -66,7 +66,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Command center"
+      <PageHeader title="SponsorOS Command Center"
         subtitle={<>Snapshot as of the end of {istDate(asOf)} (IST). Target plan in force: <b>{t.target_version}</b> (from {istDate(t.target_effective_at)}).
           {' '}{p.days_to_event > 0 ? <><b>{p.days_to_event} days</b> to the event (12 Apr 2025).</> : <>The event was on 12–13 Apr 2025.</>}</>}>
         <NewDealButton plus asOf={asOf} review={review} brands={deal.brands as never} campaigns={deal.campaigns as never} owners={deal.owners as never} tiers={deal.tiers as never} />

@@ -47,11 +47,11 @@ const CASES = [
   { id: 1, conv: 'demo', asOf: D15, q: 'Why are we behind on partnerships?', checks: [
     ['cites 17 vs 28', has(/\b17\b/, /\b28\b/)], ['cites 11 idle warm qualified brands', has(/\b11\b/)], ['evidence tags + "More certain with"', tagged]] },
   { id: 2, conv: 'demo', asOf: D15, q: 'Which owners should take those brands?', checks: [
-    ['assigns to account owners by load: Meera Iyer, Nisha Rao, Riya Kapoor (Kabir Shah owns no opportunities, so no assignee)', has(/Meera Iyer/, /Nisha Rao/, /Riya Kapoor/)], ['used get_rebalance_plan', tool('get_rebalance_plan')], ['uses the earlier context (idle brands)', has(/(idle|qualified|SC04|SC05|Partner Interest|Creator Network)/i)]] },
+    ['assigns to account owners by load: Russel, Sagar, Sunitha (Prem owns no opportunities, so no assignee)', has(/Russel/, /Sagar/, /Sunitha/)], ['used get_rebalance_plan', tool('get_rebalance_plan')], ['uses the earlier context (idle brands)', has(/(idle|qualified|SC04|SC05|Partner Interest|Creator Network)/i)]] },
   { id: 3, conv: 'demo', asOf: D15, q: 'Create tasks for them', pre: 'count', checks: [
     ['returns a draft via propose_tasks', (r) => tool('propose_tasks')(r) && r.drafts.length > 0],
     ['one task per idle warm brand (11)', (r) => r.drafts.flatMap((d) => d.tasks).length === 11],
-    ['owners follow the rebalance (Meera 6, Nisha 3, Riya 2; Kabir 0)', (r) => { const t = r.drafts.flatMap((d) => d.tasks); const n = (id) => t.filter((x) => x.owner_id === id).length; return n('T03') === 6 && n('T05') === 3 && n('T01') === 2 && n('T02') === 0; }],
+    ['owners follow the rebalance (Russel 6, Sagar 3, Sunitha 2; Prem 0)', (r) => { const t = r.drafts.flatMap((d) => d.tasks); const n = (id) => t.filter((x) => x.owner_id === id).length; return n('T03') === 6 && n('T05') === 3 && n('T01') === 2 && n('T02') === 0; }],
     ['wrote nothing before Confirm', (r) => r._countBefore === r._countAfter],
     ['tells the user to confirm', has(/confirm/i)]] },
   { id: 4, conv: 'demo', asOf: D15, q: 'How much of that is cash in hand?', checks: [
@@ -79,11 +79,11 @@ const CASES = [
     ['final 24 of 28', has(/\b24\b/, /\b28\b/)], ['no task draft', noDraft]] },
   { id: 20, conv: 'pace', asOf: D15, q: 'Are we on pace for the target?', checks: [['17 vs 19.0 needed (89%)', has(/\b17\b/, /19(\.0)?/, /89/)]] },
   { id: 21, conv: 'forecast', asOf: D15, q: 'What is the forecast to event day?', checks: [['projected 27 deals vs 28', has(/27/, /28/)], ['used get_forecast', tool('get_forecast')]] },
-  { id: 22, conv: 'brief', asOf: D15, q: 'Write the Monday brief', checks: [['three actions with owners', has(/Kabir Shah/, /Meera Iyer/, /Nisha Rao/)], ['used get_monday_brief', tool('get_monday_brief')]] },
+  { id: 22, conv: 'brief', asOf: D15, q: 'Write the Monday brief', checks: [['three actions with owners', has(/Prem/, /Russel/, /Sagar/)], ['used get_monday_brief', tool('get_monday_brief')]] },
   { id: 23, conv: 'change', asOf: D15, q: 'What changed between 1 Mar 2025 and 15 Mar 2025?', checks: [['10 → 17 confirmed', has(/\b10\b/, /\b17\b/)], ['used explain_change', tool('explain_change')]] },
   { id: 24, conv: 'cost', asOf: '2025-04-20', q: 'Which campaign has the lowest cost per rupee raised?', checks: [['Partner Interest Form (SC04)', has(/(SC04|Partner Interest Form)/)], ['labels costs as simulated', has(/simulat|\[S\]/i)]] },
   { id: 25, conv: 'sla', asOf: '2025-04-20', q: 'How many qualified brands got a proposal within 7 days, and what is the median time to proposal?', checks: [['1 of 60 within 7 days', has(/\b1\b/, /\b60\b/)], ['median 10 days to proposal', has(/\b10\b/)]] },
-  { id: 26, conv: 'owners', asOf: D15, q: 'Which owner owns the most brands?', checks: [['Kabir Shah, 126 of 180', has(/Kabir Shah/, /\b126\b/)]] },
+  { id: 26, conv: 'owners', asOf: D15, q: 'Which owner owns the most brands?', checks: [['Prem, 126 of 180', has(/Prem/, /\b126\b/)]] },
   { id: 27, conv: 'review2', asOf: '2025-04-20', q: 'How did we finish?', checks: [['24 of 28 and ₹14.4L never closed', has(/\b24\b/, /\b28\b/, /(14\.4|14,40,000)/)], ['no task draft', noDraft]] },
   { id: 28, conv: 'evidence', asOf: D15, q: 'How much signed cash do we have and how much is received?', checks: [['separates data [D] and simulated [S]', has(/\[D\]/, /\[S\]/)], ['ends with "More certain with"', has(/More certain with/i)]] },
   // Round 3 (strategy v4 and team workflow)
@@ -108,7 +108,7 @@ const CASES = [
   { id: 40, conv: 'cycle', asOf: '2025-04-20', q: 'How long from proposal to confirmation, typically?', checks: [['median 5 days', has(/\b5\b/)]] },
   { id: 41, conv: 'terms', asOf: D15, q: 'How much 2025 cash would have arrived before the fest with 14-day payment terms instead of 21?', checks: [['₹17.45L vs ₹14.2L', has(/17\.4/, /14\.2/)], ['labels payments simulated', has(/simulat|\[S\]/i)]] },
   { id: 42, conv: 'idle15', asOf: D15, q: 'How many idle warm qualified brands do we have, by owner, and how many open deals and days are left?', checks: [
-    ['11: Kabir 5, Nisha 5, Riya 1', has(/\b11\b/, /Kabir[^.]{0,40}\b5\b/, /Nisha[^.]{0,40}\b5\b/, /Riya[^.]{0,40}\b1\b/)], ['30 open, 28 days', has(/\b30\b/, /\b28\b/)]] },
+    ['11: Prem 5, Sagar 5, Sunitha 1', has(/\b11\b/, /Prem[^.]{0,40}\b5\b/, /Sagar[^.]{0,40}\b5\b/, /Sunitha[^.]{0,40}\b1\b/)], ['30 open, 28 days', has(/\b30\b/, /\b28\b/)]] },
   { id: 43, conv: 'newdeal', asOf: D15, pre: 'newdeal', q: 'We just signed Orchid Naturals for 95k; how does that change our pace?', checks: [
     ['uses the new record: 18 confirmed (17 before) against 28', has(/(^|[^0-9])18([^0-9]|$)/, /(^|[^0-9])28([^0-9]|$)/)],
     ['read live data through a tool', (r) => r.toolCalls.some((c) => ['get_targets', 'get_funnel', 'get_pace', 'get_forecast', 'get_cash_position'].includes(c.name))],

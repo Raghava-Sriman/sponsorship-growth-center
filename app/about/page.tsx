@@ -13,7 +13,7 @@ export default function About() {
   return (
     <div className="space-y-5">
       <PageHeader title="About and future scope"
-        subtitle="The Sponsorship Growth Center is for the sponsorship team of CampusFest 2026, not for sponsors. It measures the funnel, shows where deals stall, helps decide what to scale or stop, tracks the work and has an analyst that answers only from the app's data." />
+        subtitle="SponsorOS is for the sponsorship team of CampusFest 2026, not for sponsors. It measures the funnel, shows where deals stall, helps decide what to scale or stop, tracks the work and has an analyst that answers only from the app's data." />
       <Card title="What it does" subtitle="Where we are against target, where we are ahead or behind, why, and what to do next.">
         <ul className="list-disc space-y-1 pl-5 text-sm">
           <li><b>Pre-launch:</b> 2026 plan model, 2025 replay, data checks.</li>

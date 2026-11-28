@@ -106,7 +106,7 @@ const DECLARATIONS = [
 
 function systemPrompt(asOf: string) {
   const review = isReviewMode(asOf);
-  return `You are the analyst inside the Sponsorship Growth Center, a command center for the CampusFest sponsorship team.
+  return `You are SponsorOS Copilot, the analyst inside SponsorOS, a command center for the CampusFest sponsorship team.
 The data is CampusFest 2025 (history): synthetic records 15 Jan - 20 Apr 2025; the event ran 12-13 Apr 2025 (start 10:00 IST). All times IST.
 The user has selected as-of date ${asOf}. Use it for every tool call unless the user names another date (resolve "1 Mar" etc. to 2025 dates).
 ${review ? `REVIEW MODE: ${asOf} is after the event (13 Apr 2025). Report results only: final partnerships vs target, confirmed value, the open pipeline that never closed (never_closed_pipeline_inr, always quote it), and cash received before the event (simulated). Do NOT recommend actions, do NOT say what the team should do, and do NOT draft tasks.
@@ -522,7 +522,7 @@ async function openAISession(p: 'groq' | 'openrouter', day: string): Promise<Ses
     return toOpenAITools(DECLARATIONS.filter((d) => keep.has(d.name)));
   };
   const baseUrl = p === 'groq' ? 'https://api.groq.com/openai/v1' : 'https://openrouter.ai/api/v1';
-  const headers = p === 'openrouter' ? { 'HTTP-Referer': 'https://sponsorship-growth-center.vercel.app', 'X-Title': 'Sponsorship Growth Center' } : undefined;
+  const headers = p === 'openrouter' ? { 'HTTP-Referer': 'https://sponsorship-growth-center.vercel.app', 'X-Title': 'SponsorOS' } : undefined;
   let used: string | null = null;
   return {
     model: () => used,

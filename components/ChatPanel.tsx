@@ -128,9 +128,9 @@ export default function ChatPanel() {
   return (
     <>
       {!open && (
-        <button data-tour="chat-button" onClick={() => setOpen(true)} aria-label={unread ? `Open AI analyst (${unread} unread repl${unread > 1 ? 'ies' : 'y'})` : 'Open AI analyst'}
+        <button data-tour="chat-button" onClick={() => setOpen(true)} aria-label={unread ? `Open SponsorOS Copilot (${unread} unread repl${unread > 1 ? 'ies' : 'y'})` : 'Open SponsorOS Copilot'}
           className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-accent-strong px-4 py-3 text-sm font-semibold text-white shadow-lg">
-          <span aria-hidden>✦</span> {busy ? 'Analyst is working…' : 'Ask the analyst'}
+          <span aria-hidden>✦</span> {busy ? 'Copilot is working…' : 'Ask Copilot'}
           {unread > 0 && (
             <span data-testid="chat-unread" className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-bad px-1 text-[11px] font-bold text-white ring-2 ring-surface">
               {unread}
@@ -139,10 +139,10 @@ export default function ChatPanel() {
         </button>
       )}
       {open && (
-        <aside className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[30rem] flex-col border-l border-line bg-surface shadow-2xl" aria-label="AI analyst">
+        <aside className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[30rem] flex-col border-l border-line bg-surface shadow-2xl" aria-label="SponsorOS Copilot">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <div>
-              <div className="text-sm font-semibold">AI analyst</div>
+              <div className="text-sm font-semibold">SponsorOS Copilot</div>
               <div className="text-[11px] text-muted">Answers from the app&apos;s SQL functions only · as of {istDate(asOf)}</div>
             </div>
             <div className="flex items-center gap-2">

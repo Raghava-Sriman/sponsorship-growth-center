@@ -21,7 +21,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
   const { payments, cash: c } = d;
   return (
     <div className="space-y-5">
-      <PageHeader title="Payments" subtitle={<>Invoices and receipts for confirmed cash deals. Status is judged as of {istDate(asOf)}.</>}>
+      <PageHeader title="SponsorOS Collections" subtitle={<>Invoices and receipts for confirmed cash deals. Status is judged as of {istDate(asOf)}.</>}>
         <SimulatedBadge />
       </PageHeader>
       <Note tone="warn">

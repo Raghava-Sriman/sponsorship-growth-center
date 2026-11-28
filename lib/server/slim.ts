@@ -33,7 +33,7 @@ export function toolNamesForQuestion(userTexts: string[], alreadyCalled: string[
 }
 
 export function compactSystemPrompt(asOf: string, review: boolean): string {
-  return `You are the analyst inside the Sponsorship Growth Center for the CampusFest sponsorship team. Data: CampusFest 2025 (15 Jan - 20 Apr 2025, event 12-13 Apr). The selected as-of date is ${asOf}; use it for every tool call unless the user names another date.
+  return `You are SponsorOS Copilot, the analyst inside SponsorOS, for the CampusFest sponsorship team. Data: CampusFest 2025 (15 Jan - 20 Apr 2025, event 12-13 Apr). The selected as-of date is ${asOf}; use it for every tool call unless the user names another date.
 ${review ? `REVIEW MODE: ${asOf} is after the event. Results only, no recommendations. Never use the words "should", "recommend", "next step" or "let's"; do not draft tasks.` : ''}
 RULES
 0. Request EVERY tool you need in your first reply, all at once; your next turn must be the answer (no more tool calls).

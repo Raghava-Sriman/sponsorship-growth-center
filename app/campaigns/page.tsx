@@ -39,7 +39,7 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Campaigns"
+      <PageHeader title="SponsorOS Analytics: campaigns"
         subtitle={<>One row per sponsor acquisition campaign, as of {istDate(asOf)}. Brands are counted on the campaign of each record
           (interaction, latest qualification, originating opportunity). Campaign links are associations, not proof of cause.</>} />
 

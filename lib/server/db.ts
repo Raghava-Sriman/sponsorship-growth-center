@@ -1,5 +1,6 @@
 import 'server-only';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { displayDeep } from '../names';
 
 // Every metric is a SQL function. The UI and the chatbot both go through rpc(), which only calls allow-listed functions.
 //   DATA_BACKEND=pglite -> in-memory Postgres seeded from data/Sponsor_Dataset.xlsx (local runs without Supabase)
@@ -120,7 +121,12 @@ export async function rpc<T = Row>(fn: RpcName, args: Record<string, unknown> = 
   finally { rpcTimings.push({ fn, ms: Date.now() - t0, cached: hit }); if (rpcTimings.length > 500) rpcTimings.splice(0, 250); }
 }
 
+// Display names (lib/names.ts) are applied to every result here, once, so the cache holds display names and source rows stay untouched.
 async function rawRpc<T = Row>(fn: RpcName, args: Record<string, unknown> = {}, ctx?: WriteContext): Promise<T[]> {
+  return displayDeep(await rawRpcSource<T>(fn, args, ctx));
+}
+
+async function rawRpcSource<T = Row>(fn: RpcName, args: Record<string, unknown> = {}, ctx?: WriteContext): Promise<T[]> {
   const clean = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
   if (process.env.DATA_BACKEND === 'pglite') {
     const db = await pglite();

@@ -69,7 +69,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Pipeline"
+      <PageHeader title="SponsorOS Pipeline"
         subtitle={<>Opportunities as of {istDate(asOf)}. Changing a stage inserts a new history row effective at the end of {istDate(asOf)} (IST);
           earlier snapshots stay unchanged. Lost and withdrawn need a reason.</>}>
         <span data-tour="new-deal" className="inline-block"><NewDealButton asOf={asOf} review={review} brands={d.brands as never} campaigns={d.campaigns as never} owners={d.owners as never}
