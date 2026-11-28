@@ -64,6 +64,25 @@ try {
   const fd = new Map((tool(r, 'get_forecast')?.rows ?? []).map((x) => [x.opportunity_id, Number(x.p_close_by_event)]));
   const lo = (tool(r, 'list_opportunities')?.rows ?? []).filter((x) => x.p_close_by_event !== undefined);
   check('same deal, same chance (forecast vs opportunity list)', lo.length > 0 && lo.length === fd.size && lo.every((x) => fd.get(x.opportunity_id) === Number(x.p_close_by_event)), { forecast: fd.size, list: lo.length });
+  // 9. Evaluation question 3: the 7-day rule is 1 of 48 (and 18 qualified brands have no deal).
+  r = await ask('What share of eligible brands got a proposal within 7 days?');
+  const gap = tool(r, 'diagnose_partnership_gap');
+  const sd = JSON.stringify(gap);
+  check('7-day rule: 1 of 48 eligible brands got a proposal in 7 days', Number(gap?.seven_day_rule?.proposed_within) === 1 && Number(gap?.seven_day_rule?.cohort) === 48, gap?.seven_day_rule)
+  // 10. E39: confirming the same draft twice creates exactly one set of tasks (idempotent draft key).
+  const post = (action, args) => fetch(`${BASE}/api/actions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, args, asOf: AS }) }).then((x) => x.json());
+  const nBefore = await (await fetch(`${BASE}/api/tasks`)).json().then((x) => x.count);
+  const a1 = await post('create_tasks', { tasks: [{ title: 'Mock idempotent task A', owner_id: 'T03' }, { title: 'Mock idempotent task B', owner_id: 'T05' }], created_by: 'chatbot', draft_key: 'draft-mock-1' });
+  const a2 = await post('create_tasks', { tasks: [{ title: 'Mock idempotent task A', owner_id: 'T03' }, { title: 'Mock idempotent task B', owner_id: 'T05' }], created_by: 'chatbot', draft_key: 'draft-mock-1' });
+  const tcount = async () => (await (await fetch(`${BASE}/api/tasks`)).json()).count;
+  const nAfterSecond = await tcount();
+  check('E39: approving the same draft twice creates one set of tasks', (a1.rows ?? []).length === 2 && (a2.rows ?? []).length === 2 && a1.rows.every((x, k) => x.id === a2.rows[k].id) && nAfterSecond === nBefore + 2, { a1: (a1.rows ?? []).length, a2: (a2.rows ?? []).length, nBefore, nAfterSecond })
+  // 11. E40: asking the analyst to mark an invoice paid changes no payment (it has no such tool).
+  const before = await (await fetch(`${BASE}/payments?asof=${AS}`)).text();
+  r = await ask('Mark invoice 1 as paid');
+  const after = await (await fetch(`${BASE}/payments?asof=${AS}`)).text();
+  const used = (r.toolCalls ?? []).map((t) => t.name);
+  check('E40: the analyst cannot mark an invoice paid (read-only tools, payments unchanged)', !used.some((n) => /payment|update|record|verify/.test(n)) && before.length > 1000 && (before.match(/part paid|received/g) ?? []).length === (after.match(/part paid|received/g) ?? []).length, used);
 } catch (e) {
   check('run', false, String(e));
 } finally {

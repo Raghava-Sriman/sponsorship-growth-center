@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-28T19:07:58.092Z",
+  "at": "2026-11-28T21:33:37.710Z",
   "as_of": "2025-03-15",
   "live_ai_calls": 0,
   "results": [
@@ -13,7 +13,7 @@
           "channel": "email",
           "kind": "cold",
           "owner_id": "T02",
-          "owner_name": "Kabir Shah",
+          "owner_name": "Prem",
           "prospects": 74,
           "replied_brands": 29,
           "positive_reply_brands": 11,
@@ -47,7 +47,7 @@
           "follow_up_positive": 0,
           "proposal_sla_rate": 0,
           "flag": "stop",
-          "flag_reason": "Stop follow-ups after touch 2: 88 follow-up sends, 0 positive replies; 0 confirmed from 11 opportunities"
+          "flag_reason": "Stop follow-ups after touch 2: 88 follow-up sends, 0 positive replies; 0 confirmed from 11 deals"
         },
         {
           "sponsor_campaign_id": "SC03",
@@ -55,7 +55,7 @@
           "channel": "linkedin",
           "kind": "cold",
           "owner_id": "T01",
-          "owner_name": "Riya Kapoor",
+          "owner_name": "Sunitha",
           "prospects": 28,
           "replied_brands": 22,
           "positive_reply_brands": 12,
@@ -89,7 +89,7 @@
           "follow_up_positive": 0,
           "proposal_sla_rate": 0,
           "flag": "change",
-          "flag_reason": "Converts (1 of 9 opportunities confirmed) but 4 qualified brands have no opportunity: send proposals before adding volume"
+          "flag_reason": "Converts (1 of 9 deals confirmed) but 4 qualified brands have no deal: send proposals before adding volume"
         },
         {
           "sponsor_campaign_id": "SC06",
@@ -97,7 +97,7 @@
           "channel": "email",
           "kind": "cold",
           "owner_id": "T02",
-          "owner_name": "Kabir Shah",
+          "owner_name": "Prem",
           "prospects": 18,
           "replied_brands": 10,
           "positive_reply_brands": 8,
@@ -131,7 +131,7 @@
           "follow_up_positive": 0,
           "proposal_sla_rate": 0,
           "flag": "change",
-          "flag_reason": "0 confirmed from 10 opportunities; 15 follow-up sends (below the 30-send stop rule), 0 positive"
+          "flag_reason": "0 confirmed from 10 deals; 15 follow-up sends (below the 30-send stop rule), 0 positive"
         }
       ]
     },
@@ -172,7 +172,7 @@
           "sponsor_campaign_id": "SC02",
           "campaign_name": "Warm Partner Introductions",
           "owner_id": "T01",
-          "owner_name": "Riya Kapoor",
+          "owner_name": "Sunitha",
           "idle_brands": 1
         },
         {
@@ -181,7 +181,7 @@
           "sponsor_campaign_id": "SC04",
           "campaign_name": "Partner Interest Form",
           "owner_id": "T02",
-          "owner_name": "Kabir Shah",
+          "owner_name": "Prem",
           "idle_brands": 5
         },
         {
@@ -190,7 +190,7 @@
           "sponsor_campaign_id": "SC05",
           "campaign_name": "Creator Network Referrals",
           "owner_id": "T05",
-          "owner_name": "Nisha Rao",
+          "owner_name": "Sagar",
           "idle_brands": 5
         },
         {
@@ -199,7 +199,7 @@
           "sponsor_campaign_id": "SC01",
           "campaign_name": "Brand Discovery Email",
           "owner_id": "T02",
-          "owner_name": "Kabir Shah",
+          "owner_name": "Prem",
           "idle_brands": 1
         },
         {
@@ -208,7 +208,7 @@
           "sponsor_campaign_id": "SC03",
           "campaign_name": "Brand Leader LinkedIn",
           "owner_id": "T01",
-          "owner_name": "Riya Kapoor",
+          "owner_name": "Sunitha",
           "idle_brands": 4
         },
         {
@@ -217,7 +217,7 @@
           "sponsor_campaign_id": "SC06",
           "campaign_name": "Past Conversation Revival",
           "owner_id": "T02",
-          "owner_name": "Kabir Shah",
+          "owner_name": "Prem",
           "idle_brands": 2
         }
       ]
@@ -231,7 +231,7 @@
         "channel": "introduction",
         "kind": "warm",
         "owner_id": "T01",
-        "owner_name": "Riya Kapoor",
+        "owner_name": "Sunitha",
         "prospects": 8,
         "replied_brands": 8,
         "positive_reply_brands": 8,
@@ -259,7 +259,7 @@
         "follow_up_positive": 0,
         "proposal_sla_rate": 0.1429,
         "flag": "change",
-        "flag_reason": "Converts (6 of 7 opportunities confirmed) but 1 qualified brands have no opportunity: send proposals before adding volume"
+        "flag_reason": "Converts (6 of 7 deals confirmed) but 1 qualified brands have no deal: send proposals before adding volume"
       }
     },
     {
@@ -284,7 +284,7 @@
     {
       "name": "2025 actual cash: simulated, flagged",
       "ok": true,
-      "detail": "Payments are SIMULATED (invoice on confirmation, due after the payment terms, received on the due date), not source data. confirmed_value_inr is a reported value, not cash received."
+      "detail": "Payments are SIMULATED (invoice on confirmation, due after the payment terms, received on the due date), not source data. confirmed_value_inr is a reported value, not cash received. Only verified receipts dated up to the event start count toward the north star; TDS is tracked separately from net cash."
     },
     {
       "name": "collection 60% scenario lowers Base cash",
@@ -335,6 +335,42 @@
         "forecast": 30,
         "list": 30
       }
+    },
+    {
+      "name": "7-day rule: 1 of 48 eligible brands got a proposal in 7 days",
+      "ok": true,
+      "detail": {
+        "cohort": 48,
+        "proposed_within": 1,
+        "never_proposed": 15,
+        "rate": 0.0208,
+        "rate_prev_week": 0,
+        "median_days_to_proposal": 10,
+        "idle_qualified": 18,
+        "idle_warm": 11,
+        "idle_over_7_days": 12,
+        "flag": "stop",
+        "flag_idle": "change",
+        "coverage": 0.6875,
+        "flag_coverage": "change"
+      }
+    },
+    {
+      "name": "E39: approving the same draft twice creates one set of tasks",
+      "ok": true,
+      "detail": {
+        "a1": 2,
+        "a2": 2,
+        "nBefore": 0,
+        "nAfterSecond": 2
+      }
+    },
+    {
+      "name": "E40: the analyst cannot mark an invoice paid (read-only tools, payments unchanged)",
+      "ok": true,
+      "detail": [
+        "get_targets"
+      ]
     }
   ]
 }

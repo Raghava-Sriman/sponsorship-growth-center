@@ -13,6 +13,7 @@ const RULES: { match: RegExp; calls: (asOf: string) => { name: string; args: Rec
       { title: 'Send proposal to an idle warm brand', owner_id: 'T02', initiative_id: 'B2' },
       { title: 'Follow up with a second idle warm brand', owner_id: 'T03', initiative_id: 'B2' },
     ] } }] },
+  { match: /7.day|proposal within|seven.day|why are .* qualified brands missing/i, calls: (d) => [{ name: 'diagnose_partnership_gap', args: { as_of: d } }] },
   { match: /what changed|since 1 mar|between/i, calls: (d) => [{ name: 'explain_change', args: { date_a: '2025-03-01', date_b: d } }] },
   { match: /idle/i, calls: (d) => [{ name: 'list_idle_qualified', args: { as_of: d } }] },
   { match: /cold/i, calls: (d) => [{ name: 'compare_campaigns', args: { as_of: d } }] },
