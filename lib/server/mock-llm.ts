@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // Mocked analyst for tests (LLM_MOCK=1, never on Vercel). It replaces only the model: the scripted first round asks for tools,
 // the real SQL tools run exactly as in production, and the second round writes a reply from a template that quotes the tool results.
 // So the chat checks test the tool routing, the tool inputs, the follow-up handling, the draft/confirm flow and that a reply carries the
