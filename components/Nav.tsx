@@ -36,6 +36,7 @@ const GROUPS: { key: string; label: string; items: Item[] }[] = [
     { href: '/payments', label: 'Collections (payments)', note: 'simulated' },
     { href: '/budgets', label: 'Budgets (cost table)' },
     { href: '/changes', label: 'What changed' },
+    { href: '/proof', label: 'Copilot proof' },
     { href: '/about', label: 'About and future scope' },
     { href: '/deliverables', label: 'Deliverables proof log', note: 'simulated' },
   ] },

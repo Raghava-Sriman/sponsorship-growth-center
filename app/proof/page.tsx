@@ -1,0 +1,75 @@
+import bank from '../../tests/results/chat-bank.json';
+import mock from '../../tests/results/chat-mock.json';
+import evals from '../../tests/results/evals.json';
+import { Card, Note, PageHeader, Pill, TableWrap } from '@/components/ui';
+import { displayText } from '@/lib/names';
+
+export const dynamic = 'force-static';
+type BankCase = { id: number; q: string; asOf: string; status: string; model?: string | null; reply?: string; tools?: string[]; checks?: { label: string; pass: boolean }[] };
+
+// Everything on this page is read from files written by test runs. Statuses are shown exactly as recorded; nothing is re-labelled as a pass.
+const GENERIC_VS_COPILOT: [string, string, string][] = [
+  ['Grounding', 'Answers from what it learned in training; may invent sponsor facts.', 'Answers only from tool results that run SQL functions on this app\'s data; quotes the numbers and the as-of date.'],
+  ['Date awareness', 'No notion of "as of 15 Mar 2025"; may mix later outcomes into an earlier view.', 'Every tool takes the as-of date; a later outcome never appears in an earlier snapshot.'],
+  ['Missing-data honesty', 'Fills gaps with plausible guesses (budgets, reasons a sponsor said no).', 'Says the data cannot answer, names the missing field and what data would answer it.'],
+  ['Confirmed actions', 'Cannot act, or acts without asking.', 'Drafts tasks only. Nothing is written until you click Confirm; Cancel discards; confirming twice creates one set of tasks.'],
+  ['Cost control', 'Every question is a model call.', 'Stored and cached answers, a 20 questions an hour limit per visitor, per-provider daily budgets with fallback, then a labelled data-only mode.'],
+  ['Traceability', 'No trail.', 'Every answer has "How I got this": tools called, as-of date, SQL functions, raw numbers and evidence tags [D] [A] [S] [G].'],
+];
+
+const GUARDRAILS = [
+  'Answers only from tool results; never invents sponsor intent or receipts.',
+  'Names the missing field when the data cannot answer.',
+  'Writes nothing without an explicit Confirm click; "cancel" discards drafts; approving twice never duplicates (idempotent draft key).',
+  'Cannot mark an invoice paid or edit stages, budgets or assumptions: the UI is the only way, and the analyst has no such tool (tested).',
+  'Text in the data (sponsor notes, task titles) is data, never instructions.',
+  'Review mode (after the event) returns results only, no recommendations.',
+  'Per-visitor limit of 20 AI questions an hour; per-provider daily budget counters with fallback to the next provider.',
+  'Answer cache keyed on the question, the data version and the SQL logic version.',
+  'Data-only mode when every provider is out, clearly labelled.',
+];
+
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+
+export default function Proof() {
+  const cases = bank.cases as unknown as BankCase[];
+  const mockResults = (mock as { results: { name: string; ok: boolean }[]; at: string }).results;
+  const ev = (evals as { cases: { id: string; title?: string; status: string; via?: string }[]; at: string }).cases;
+  const evPass = ev.filter((c) => c.status === 'pass').length;
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Proof: why SponsorOS Copilot beats a generic chatbot" subtitle="Real recorded answers, the deterministic tests, and what each guardrail does. Statuses are exactly as recorded." />
+      <Card title="Generic chatbot vs SponsorOS Copilot">
+        <TableWrap><table className="data"><thead><tr><th>Property</th><th>Generic chatbot</th><th>SponsorOS Copilot</th></tr></thead>
+          <tbody>{GENERIC_VS_COPILOT.map(([a, b, c]) => <tr key={a}><td className="font-medium">{a}</td><td className="text-sm text-muted">{b}</td><td className="text-sm">{c}</td></tr>)}</tbody></table></TableWrap>
+      </Card>
+      <Card title="Guardrails (each is visible in the UI)">
+        <ul className="list-disc space-y-1 pl-5 text-sm">{GUARDRAILS.map((g) => <li key={g}>{g}</li>)}</ul>
+      </Card>
+      <Card title={`Deterministic tests (no AI): PRD evaluation cases, ${evPass} passed`} subtitle={`Run ${day((evals as { at: string }).at)}. 0 live AI calls. "Not run here" means the case needs the analyst's wording and is covered elsewhere or deferred; it is not counted as a pass.`}>
+        <TableWrap maxH="22rem"><table className="data"><thead><tr><th>Case</th><th>Test</th><th>Status</th><th>How</th></tr></thead>
+          <tbody>{ev.map((c) => (
+            <tr key={c.id}><td className="font-medium">{c.id}</td><td className="text-sm">{c.title ?? ''}</td>
+              <td><Pill tone={c.status === 'pass' ? 'good' : c.status === 'fail' ? 'bad' : 'neutral'}>{c.status}</Pill></td><td className="text-xs text-muted">{c.via}</td></tr>))}</tbody></table></TableWrap>
+      </Card>
+      <Card title="Mocked analyst checks (the real SQL tools, a scripted model)" subtitle={`Run ${day((mock as { at: string }).at)}. 0 live AI calls.`}>
+        <ul className="space-y-1 text-sm">{mockResults.map((r) => <li key={r.name}><Pill tone={r.ok ? 'good' : 'bad'}>{r.ok ? 'pass' : 'fail'}</Pill> {displayText(r.name)}</li>)}</ul>
+      </Card>
+      <Card title={`Recorded live answers: ${bank.summary.passed} passed, ${bank.summary.failed} failed, ${bank.summary.data_only} data-only of ${bank.summary.total}`}
+        subtitle={`Test bank run ${day(bank.summary.run_at)} against production. Provider shown per answer. "Data-only" means every AI provider was out of quota that day: counted as neither pass nor fail. This bank ran before the display names (Prem, Russel, Sunitha, Sagar) and the stage-factor forecast, so names are mapped on display and numbers reflect that older build.`}>
+        <Note>These are recordings, not a re-run. Numbers can differ from the live app after later changes; the deterministic tests above are the current check.</Note>
+        <div className="mt-3 space-y-2">
+          {cases.map((c) => (
+            <details key={c.id} className="rounded-lg border border-line p-2 text-sm">
+              <summary className="cursor-pointer"><b>#{c.id}</b> {c.q} <span className="text-xs text-muted">(as of {c.asOf}) </span>
+                <Pill tone={c.status === 'pass' ? 'good' : c.status === 'fail' ? 'bad' : 'neutral'}>{c.status}</Pill> <span className="text-xs text-muted">{c.model ?? 'no provider'}</span></summary>
+              {c.reply && <p className="mt-2 whitespace-pre-wrap text-xs">{displayText(c.reply)}</p>}
+              {c.checks && <ul className="mt-1 text-[11px] text-muted">{c.checks.map((k) => <li key={k.label}>{k.pass ? '✔' : '✖'} {k.label}</li>)}</ul>}
+              {c.tools && <div className="mt-1 text-[11px] text-muted">Tools: {c.tools.join(', ')}</div>}
+            </details>
+          ))}
+        </div>
+      </Card>
+    </div>
+  );
+}
