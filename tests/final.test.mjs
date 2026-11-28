@@ -153,3 +153,23 @@ describe('cash pace', () => {
     assert.match(b.status, /not applicable/);
   });
 });
+
+describe('drill-downs explain every population (15 Mar)', () => {
+  const n = async (k) => (await all(`select count(*)::int n from get_population('2025-03-15', $1)`, [k]))[0].n;
+  test('55 qualified, 18 without a deal, 12 waiting 7+ days, 1 of 48 meeting the SLA, 33 of 48 eventually proposed', async () => {
+    assert.equal(await n('qualified'), 55);
+    assert.equal(await n('no_deal'), 18);
+    assert.equal(await n('waiting_7d'), 12);
+    assert.equal(await n('eligible'), 48);
+    assert.equal(await n('sla_met'), 1);
+    assert.equal(await n('eventually_proposed'), 33);
+    assert.equal(await n('sla_met') + await n('sla_missed'), 48);
+  });
+  test('counts equal the cards they explain', async () => {
+    const r = (await all(`select * from get_seven_day_rule('2025-03-15')`))[0];
+    assert.equal(Number(r.cohort), 48); assert.equal(Number(r.proposed_within), 1);
+    assert.equal(Number(r.idle_qualified), 18); assert.equal(Number(r.idle_over_7_days), 12);
+    const rows = await all(`select * from get_population('2025-03-15', 'waiting_7d')`);
+    assert.ok(rows.every((x) => x.why.length > 10 && Number(x.days_since_qualified) >= 7));
+  });
+});

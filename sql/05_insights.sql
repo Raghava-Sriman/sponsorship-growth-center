@@ -91,6 +91,51 @@ language sql stable as $$
   from a, b, i
 $$;
 
+-- Drill-down for every 7-day and idle count: the brands behind the number and why each is in it.
+-- kinds: qualified | no_deal | waiting_7d | eligible | sla_met | sla_missed | eventually_proposed
+-- Definitions: qualified = latest qualification is qualified; no_deal = qualified with no deal at all; waiting_7d = no_deal for 7+ days;
+-- eligible = qualified 7+ days ago (the SLA denominator); sla_met = first proposal within 7 days of qualifying;
+-- eventually_proposed = eligible brands that have reached proposal_sent by the as-of date, on time or late.
+create or replace function get_population(as_of date, p_kind text)
+returns table (brand_id text, brand_name text, owner_id text, owner_name text, campaign_name text, kind text, qualified_at timestamptz,
+               days_since_qualified int, first_proposal_at timestamptz, days_to_proposal numeric, opportunity_id text, why text)
+language sql stable as $$
+  with q as (select * from qualification_asof(as_of) where qualification_status = 'qualified'),
+  s as (
+    select q.*, (select min(h.effective_at) from opportunity_history h join partner_opportunities po on po.opportunity_id = h.opportunity_id
+                 where po.brand_id = q.brand_id and h.stage = 'proposal_sent' and h.effective_at < cutoff(as_of)) fp,
+           (select min(o.opportunity_id) from opportunities_asof(as_of) o where o.brand_id = q.brand_id) opp
+    from q
+  ),
+  t as (
+    select s.*, (as_of - ist_date(s.first_qualified_at)) age,
+           round((extract(epoch from (s.fp - s.first_qualified_at)) / 86400)::numeric, 1) dtp,
+           (s.first_qualified_at <= cutoff(as_of) - make_interval(days => th('sla_days', 7)::int)) eligible,
+           (s.fp is not null and s.fp <= s.first_qualified_at + make_interval(days => th('sla_days', 7)::int)) ok
+    from s
+  )
+  select t.brand_id, t.brand_name, t.owner_id, t.owner_name, t.campaign_name, t.kind, t.first_qualified_at, t.age, t.fp, t.dtp, t.opp,
+         case p_kind
+           when 'qualified' then 'Latest qualification is qualified (since ' || to_char(t.first_qualified_at at time zone 'Asia/Kolkata', 'DD Mon YYYY') || ')'
+           when 'no_deal' then 'Qualified ' || t.age || ' days ago and has no deal yet'
+           when 'waiting_7d' then 'Qualified ' || t.age || ' days ago, no deal: past the ' || th('sla_days', 7)::int || '-day rule'
+           when 'eligible' then 'Qualified ' || t.age || ' days ago, so it counts in the 7-day rule'
+           when 'sla_met' then 'First proposal ' || t.dtp || ' days after qualifying'
+           when 'sla_missed' then case when t.fp is null then 'Qualified ' || t.age || ' days ago and no proposal yet' else 'First proposal came ' || t.dtp || ' days after qualifying (late)' end
+           else 'Reached proposal ' || coalesce(t.dtp::text, '?') || ' days after qualifying' end
+  from t
+  where case p_kind
+          when 'qualified' then true
+          when 'no_deal' then t.opp is null
+          when 'waiting_7d' then t.opp is null and t.age >= th('sla_days', 7)
+          when 'eligible' then t.eligible
+          when 'sla_met' then t.eligible and t.ok
+          when 'sla_missed' then t.eligible and not t.ok
+          when 'eventually_proposed' then t.eligible and t.fp is not null
+          else false end
+  order by t.first_qualified_at, t.brand_id
+$$;
+
 -- Auto-assign rule (bet 2): idle qualified brands go only to ACCOUNT OWNERS (people who own at least one opportunity as of the date),
 -- never to a brand-list owner who has no opportunities (Brands stall at the handoff: Kabir owns 126 of 180 brands and no opportunities).
 -- Load = open opportunities + open tasks. Brands are assigned one at a time to the lowest load, counting the brands already handed out

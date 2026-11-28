@@ -106,7 +106,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           sub={Number(t.partnerships_gap) > 0 ? `${t.partnerships_gap} short of target` : 'Target met'} />
         <Stat label="Qualified brands vs target" value={<>{t.qualified_actual} <span className="text-base font-normal text-muted">/ {t.qualified_goal}</span></>}
           tone={Number(t.qualified_gap) > 0 ? 'bad' : 'good'}
-          sub={`${idleTotal} qualified brands have no opportunity (${idleWarm} warm)`} />
+          sub={<><Link href={withAsOf('/populations#no_deal', asOf)} className="font-semibold text-accent">{idleTotal} without a deal ({idleWarm} warm)</Link> · <Link href={withAsOf('/populations#qualified', asOf)} className="text-accent">see the {t.qualified_actual}</Link></>} />
         <Stat label="Confirmed value (reported, not cash)" value={lakh(f.confirmed_value_inr)}
           sub={`Cash ${lakh(f.confirmed_cash_inr)} · In-kind ${lakh(f.confirmed_in_kind_inr)}`} />
       </div>

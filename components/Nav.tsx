@@ -23,6 +23,7 @@ const GROUPS: { key: string; label: string; items: Item[] }[] = [
     { href: '/tasks', label: 'Tasks' },
     { href: '/initiatives', label: 'Experiments' },
     { href: '/campaigns', label: 'Analytics (campaigns)' },
+    { href: '/populations', label: 'Brand lists behind the numbers' },
     { href: '/owners', label: 'Team' },
   ] },
   { key: 'post', label: 'Post-launch', items: [
