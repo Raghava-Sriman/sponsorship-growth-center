@@ -844,7 +844,7 @@ describe('group B: forecast, initiatives, owners, campaigns, edit log, reset', (
     assert.equal(num(f.confirmed), 17);
     assert.equal(num(f.target), 28);
     assert.ok(num(f.projected_confirmed) > 17);
-    assert.equal(num(f.projected_confirmed), 26.9); // one engine: (wins + 5 x 0.60) / (closed + 5) x time factor
+    assert.equal(num(f.projected_confirmed), 24.6); // one engine: shrunk rate x stage factor x time factor
     assert.ok(rates.every((r) => num(r.close_rate) > 0 && num(r.close_rate) < 1));
     assert.equal(num(rates.find((r) => r.kind === 'warm').close_rate), 0.9048); // (16 + 3) / (16 + 5)
     assert.equal(num(rates.find((r) => r.kind === 'cold').close_rate), 0.4); // (1 + 3) / (5 + 5)
@@ -1195,31 +1195,66 @@ describe('forecast: rates by channel, no look-ahead, tasks never move it', () =>
       await db.query('rollback');
     }
   });
-  test('new opportunities use the Plan page new-opportunity close rate (0.50 [A]): 11 rebalanced deals move 26.9 -> 32.2; editing the rate moves it', async () => {
+  test('new opportunities use the Plan page new-opportunity close rate (0.50 [A]): 11 rebalanced deals move 24.6 -> 30; editing the rate moves it', async () => {
     await db.query('begin');
     try {
       const plan = await all(`select * from get_rebalance_plan('2025-03-15')`);
       assert.equal(plan.length, 11);
       for (const r of plan) await db.query(`select open_opportunity($1, $2, 'proposal_sent', null, 'cash', '2025-03-15T23:59:00+05:30')`, [r.brand_id, r.suggested_owner_id]);
       const f = await one(`select projected_confirmed from get_forecast('2025-03-15')`);
-      assert.equal(num(f.projected_confirmed), 32.2); // 26.9 + 11 x 0.50 x time factor
+      assert.equal(num(f.projected_confirmed), 30); // 24.6 + 11 x 0.50 x time factor
       const nw = await all(`select * from get_forecast_stages('2025-03-15') where kind = 'new'`);
       assert.equal(nw.reduce((s, r) => s + num(r.open_opportunities), 0), 11);
       assert.ok(nw.every((r) => num(r.close_rate) === 0.5 && /\[A\]/.test(r.rate_basis)));
       await db.query(`select update_assumption('close_rate_new', 0.3)`);
-      assert.ok(num((await one(`select projected_confirmed from get_forecast('2025-03-15')`)).projected_confirmed) < 32.2); // lower rate, lower forecast
+      assert.ok(num((await one(`select projected_confirmed from get_forecast('2025-03-15')`)).projected_confirmed) < 30); // lower rate, lower forecast
     } finally {
       await db.query('rollback');
     }
   });
-  test('backtest: weekly forecast vs the final 24; error at 15 Mar is +2.9 (26.9 vs 24); within 0.5 by 12 Apr', async () => {
+  test('backtest: weekly forecast vs the final 24; error at 15 Mar is +0.6 (24.6 vs 24); within 0.5 by 12 Apr', async () => {
     const rows = await all('select * from get_forecast_backtest()');
     assert.ok(rows.length >= 13);
     assert.ok(rows.every((r) => num(r.actual_final) === 24));
     const d15 = rows.find((r) => String(r.week_end) === '2025-03-15');
-    assert.equal(num(d15.forecast), 26.9);
-    assert.equal(num(d15.error), 2.9);
-    assert.equal(num(d15.error_pct), 0.1208);
+    assert.equal(num(d15.forecast), 24.6);
+    assert.equal(num(d15.error), 0.6);
+    assert.equal(num(d15.error_pct), 0.0258);
     assert.ok(Math.abs(num(rows.find((r) => String(r.week_end) === '2025-04-12').error)) <= 0.5); // smoothing leaves a small residual on the last open deals
+  });
+});
+
+describe('final build: forecast = shrunk rate x stage factor x time factor; PRD controlled fixture', () => {
+  test('15 Mar: no prospecting deal above 0.65; negotiating above prospecting inside a channel; same deal, same chance', async () => {
+    const deals = await all(`select * from get_forecast_deals('2025-03-15') where not is_new`);
+    assert.ok(deals.length > 20);
+    for (const d of deals.filter((x) => x.stage === 'prospecting')) assert.ok(num(d.p_close) <= 0.65, `${d.opportunity_id} ${d.p_close}`);
+    for (const kind of ['warm', 'cold']) {
+      const avg = (st) => { const r = deals.filter((x) => x.kind === kind && x.stage === st); return r.length ? r.reduce((a, x) => a + num(x.p_close), 0) / r.length : null; };
+      const p = avg('prospecting'); const n = avg('negotiating');
+      if (p !== null && n !== null) assert.ok(n > p, `${kind}: negotiating ${n} vs prospecting ${p}`);
+    }
+    const again = await all(`select opportunity_id, p_close_by_event from get_forecast_deals('2025-03-15') order by 1`);
+    const first = await all(`select opportunity_id, p_close_by_event from get_forecast_deals('2025-03-15') order by 1`);
+    assert.deepEqual(first, again);
+  });
+  test('the raw history rate is returned beside the modelled probability', async () => {
+    const d = await one(`select * from get_forecast_deals('2025-03-15') where not is_new and kind = 'warm' limit 1`);
+    assert.ok(num(d.raw_rate) >= 0 && num(d.shrunk_rate) > 0 && num(d.stage_factor) > 0);
+    assert.ok(Math.abs(num(d.p_close) - num(d.shrunk_rate) * num(d.stage_factor)) < 0.0002);
+  });
+  test('PRD fixture: A 2L (1.5L paid), B 1L (0.3L paid), C 3L negotiating at 40% close and 80% payment: forecast 3.60L, then 3.75L after 0.5L to A', async () => {
+    const f = async (recA, recB) => {
+      const receipts = recA + recB; const signed = 300000; const outstanding = signed - receipts;
+      return { receipts, outstanding, collection: receipts / signed,
+        weighted: 300000 * 0.4 * 0.8,
+        forecast: num((await one(`select forecast_cash_formula($1,$2,$3,$4,$5,$6) v`, [receipts, outstanding, 0.70, 300000, 0.4, 0.8])).v) };
+    };
+    const a = await f(150000, 30000);
+    assert.equal(a.receipts, 180000); assert.equal(a.outstanding, 120000); assert.equal(a.collection, 0.6);
+    assert.equal(Math.round(a.weighted), 96000); assert.equal(Math.round(a.forecast), 360000);
+    const b = await f(200000, 30000);
+    assert.equal(b.receipts, 230000); assert.equal(b.outstanding, 70000);
+    assert.equal(Math.round(b.collection * 10000) / 100, 76.67); assert.equal(Math.round(b.forecast), 375000);
   });
 });

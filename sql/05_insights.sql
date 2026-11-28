@@ -385,11 +385,33 @@ language sql stable as $$
   from per
 $$;
 
+-- Stage factor [A]: how far along the deal is (prospecting 0.60, contacted 0.70, proposal sent 0.85, negotiating 0.95). Editable in flag_thresholds.
+create or replace function stage_factor(p_stage text) returns numeric
+language sql stable as $$
+  select th('stage_factor_' || p_stage, case p_stage when 'prospecting' then 0.60 when 'contacted' then 0.70 when 'proposal_sent' then 0.85 else 0.95 end)
+$$;
+
+-- Payment scenario [A]: share of invoices collected before the event. Default 1.0 = the 2025 replay (paid on the due date).
+-- A what-if (97% on time, partial and late shares) is applied by the Collections and Plan pages; "Save as default" writes these settings.
+create or replace function pay_eff() returns numeric
+language sql stable as $$
+  select least(1, greatest(0, setting_num('pay_on_time_prob', 1.0) + setting_num('pay_partial_share', 0) * setting_num('pay_partial_fraction', 0.5)))
+$$;
+
+-- The deck / PRD forecast formula as one pure function (PRD controlled fixture):
+-- verified receipts + unpaid signed balance x p(paid on time) + open value x p(close in time) x p(paid on time | closed).
+create or replace function forecast_cash_formula(p_receipts numeric, p_unpaid_signed numeric, p_pay_signed numeric,
+                                                 p_open_value numeric, p_close numeric, p_pay_open numeric) returns numeric
+language sql immutable as $$
+  select p_receipts + p_unpaid_signed * p_pay_signed + p_open_value * p_close * p_pay_open
+$$;
+
 create or replace function get_forecast_deals(as_of date)
 returns table (opportunity_id text, opportunity_name text, brand_id text, brand_name text, owner_id text, owner_name text, kind text, stage text,
                support_type text, value_inr numeric, cash_value_inr numeric, is_new boolean, p_close numeric, time_factor numeric,
                p_close_by_event numeric, raw_rate numeric, raw_basis text, expected_sign_date date, p_pay_before_event numeric,
-               expected_value_inr numeric, expected_cash_before_event_inr numeric, method text)
+               expected_value_inr numeric, expected_cash_before_event_inr numeric, method text,
+               shrunk_rate numeric, stage_factor numeric)
 language sql stable as $$
   with ev as (select ist_date(event_start()) e, setting_num('payment_terms_days', 21)::int terms),
   o as (select x.*, po.created_in_app is_new, dd.expected_sign_date esd
@@ -404,7 +426,7 @@ language sql stable as $$
   m as (
     -- s = days the deal has already spent in its current stage; only past wins that took longer than s say anything about it.
     select j.*, greatest(coalesce(j.days_since_change, 0), 0) s,
-      case when j.is_new then j.cn else coalesce(j.hist_p, th('forecast_prior', 0.60)) end pc,
+      case when j.is_new then j.cn else coalesce(j.hist_p, th('forecast_prior', 0.60)) * stage_factor(j.stage) end pc,
       case when j.dleft <= 0 then 0
            else (coalesce((select count(*) filter (where x > greatest(coalesce(j.days_since_change, 0), 0) and x <= greatest(coalesce(j.days_since_change, 0), 0) + j.dleft) from unnest(j.win_days) x), 0) + 0.5)
                 / (coalesce((select count(*) filter (where x > greatest(coalesce(j.days_since_change, 0), 0)) from unnest(j.win_days) x), 0) + 1) end tf,
@@ -427,9 +449,10 @@ language sql stable as $$
          round(pp.pc, 4), round(pp.tf, 4), round(pp.pc * pp.tf, 4), pp.hist_raw,
          case when pp.is_new then 'raw history: none (opened in the app); modelled with the Plan page new-opportunity rate ' || pp.cn || ' [A]'
               else 'raw history: ' || coalesce(pp.kind, 'warm') || ' ' || pp.stage || ', ' || coalesce(pp.confirmed_deals, 0) || ' of ' || coalesce(pp.closed_deals, 0) || ' closed deals confirmed' end,
-         pp.sign_date, round(pp.ppay, 4), round(pp.pc * pp.tf * pp.proposed_value_inr, 2),
-         round(pp.pc * pp.tf * case when pp.support_type = 'cash' then pp.proposed_value_inr else 0 end * pp.ppay, 2),
-         'p(close) = (wins + ' || th('forecast_k', 5) || ' x ' || th('forecast_prior', 0.60) || ') / (closed + ' || th('forecast_k', 5) || ') per channel and stage; x time factor (share of past wins at that stage confirmed within the days left); cash x P(payment lands before the event)'
+         pp.sign_date, round(pp.ppay * pay_eff(), 4), round(pp.pc * pp.tf * pp.proposed_value_inr, 2),
+         round(pp.pc * pp.tf * case when pp.support_type = 'cash' then pp.proposed_value_inr else 0 end * pp.ppay * pay_eff(), 2),
+         'p(close in time) = shrunk rate x stage factor x time factor. Shrunk rate = (wins + ' || th('forecast_k', 5) || ' x ' || th('forecast_prior', 0.60) || ') / (closed + ' || th('forecast_k', 5) || ') per channel and stage, history before the as-of date only; stage factor [A] prospecting 0.60, contacted 0.70, proposal sent 0.85, negotiating 0.95; time factor = share of past wins at that stage confirmed within the days left. Cash = value x p(close in time) x p(paid on time).',
+         case when pp.is_new then null else round(pp.hist_p, 4) end, case when pp.is_new then null else stage_factor(pp.stage) end
   from pp
 $$;
 
@@ -479,19 +502,21 @@ language sql stable as $$
   s as (select coalesce(sum(p_close_by_event), 0) d, coalesce(sum(expected_value_inr), 0) v, coalesce(sum(expected_cash_before_event_inr), 0) c,
                bool_or(p_pay_before_event > 0) can_pay from get_forecast_deals(as_of)),
   c as (select * from get_cash_position(as_of)),
+  u as (select coalesce(sum(greatest(p.invoice_amount_inr - coalesce(case when p.received_at < cutoff(as_of) then p.received_amount_inr end, 0), 0)), 0) unpaid
+        from payments p where p.invoice_date <= as_of and (p.due_date::text || ' 12:00:00+05:30')::timestamptz <= event_start()),
   pl as (select max(collected_inr) filter (where scenario = 'Base') base_inr, max(collected_inr) filter (where scenario = 'Stretch') stretch_inr,
                 max(collected_lakh) filter (where scenario = '2025') p25, max(collected_lakh) filter (where scenario = 'Base') pb,
                 max(collected_lakh) filter (where scenario = 'Stretch') ps, max(collected_lakh) filter (where scenario = 'Low') plo from plan_scenarios())
   select as_of, t.partnerships_actual, round(s.d, 2), round(t.partnerships_actual + s.d, 1), t.partnerships_goal,
          round((t.partnerships_actual + s.d) / nullif(t.partnerships_goal, 0), 4),
          f.confirmed_value_inr, round(s.v, 0), round(f.confirmed_value_inr + s.v, 0),
-         c.due_before_event_inr, round(s.c, 0), coalesce(s.can_pay, false),
-         round(c.due_before_event_inr + s.c, 0), pl.p25, pl.pb, pl.ps,
-         'One engine: p(close) = (wins + 5 x 0.60) / (closed + 5) per channel and stage, x time factor; new in-app opportunities 0.50 [A]; cash x P(payment lands before the event); in-kind never counts as cash.',
+         round(c.received_before_event_inr + u.unpaid * pay_eff(), 2), round(s.c, 0), coalesce(s.can_pay, false),
+         round(forecast_cash_formula(c.received_before_event_inr, u.unpaid, pay_eff(), 0, 0, 0) + s.c, 0), pl.p25, pl.pb, pl.ps,
+         'One engine: p(close in time) = (wins + 5 x 0.60) / (closed + 5) per channel and stage x stage factor [A] x time factor; new in-app deals 0.50 [A]; cash x P(paid on time); in-kind never counts as cash.',
          round((t.partnerships_actual + s.d) / nullif(t.partnerships_goal, 0), 4), round(s.d, 2), pl.plo,
-         c.received_before_event_inr, round(pl.base_inr - (c.due_before_event_inr + s.c), 0), round(pl.stretch_inr - (c.due_before_event_inr + s.c), 0),
-         'p(close) = (wins + k x 0.60) / (closed + k), k = 5; x time factor; x P(payment before the event)'
-  from t, f, s, c, pl
+         c.received_before_event_inr, round(pl.base_inr - (c.received_before_event_inr + u.unpaid * pay_eff() + s.c), 0), round(pl.stretch_inr - (c.received_before_event_inr + u.unpaid * pay_eff() + s.c), 0),
+         'forecast cash = verified receipts before the event + unpaid signed balance x p(paid on time) + open value x p(close in time) x p(paid on time); p(close in time) = shrunk rate x stage factor x time factor'
+  from t, f, s, c, u, pl
 $$;
 
 -- ---------- review mode summary (after the event) ----------
