@@ -26,7 +26,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   let data;
   let deal: { brands: R[]; campaigns: R[]; owners: R[]; tiers: R[] } = { brands: [], campaigns: [], owners: [], tiers: [] };
   try {
-    const [targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap] = await Promise.all([
+    const [targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap, pace7] = await Promise.all([
       rpcOne<R>('get_targets', { as_of: asOf }),
       rpcOne<R>('get_funnel', { as_of: asOf }),
       rpcOne<R>('get_cash_position', { as_of: asOf }),
@@ -39,6 +39,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       rpcOne<R>('get_forecast', { as_of: asOf }),
       rpc<R>('get_forecast_stages', { as_of: asOf }),
       rpcOne<R>('get_kind_overlap', { as_of: asOf }),
+      rpcOne<R>('get_cash_pace', { as_of: asOf }),
     ]);
     // One parallel batch for the rest (each batch costs a round trip to the database).
     const [audience, team, deadlines, tasks, brief, suggestions, progress, completion, brands, campaigns, owners, tiers] = await Promise.all([
@@ -52,12 +53,12 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       ownerId ? Promise.resolve([] as R[]) : rpc<R>('get_team_completion', { as_of: asOf }),
       rpc<R>('list_brands', {}), rpc<R>('list_campaigns'), rpc<R>('list_owners'), rpc<R>('get_tier_inventory', {}),
     ]);
-    data = { targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap, audience, team, deadlines, tasks, brief, suggestions, progress, completion };
+    data = { pace7, targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap, audience, team, deadlines, tasks, brief, suggestions, progress, completion };
     deal = { brands, campaigns, owners, tiers: tiers.map((x) => ({ tier: x.tier, price_inr: x.price_inr })) };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
-  const { targets: t, funnel: f, cash: c, flags, trend, warm, cold, idle, pace: p, forecast: fc, stages, overlap: ov, audience: au, team } = data;
+  const { pace7, targets: t, funnel: f, cash: c, flags, trend, warm, cold, idle, pace: p, forecast: fc, stages, overlap: ov, audience: au, team } = data;
   const myDeals = ownerId ? data.deadlines.filter((r) => r.owner_id === ownerId && r.stage !== 'partner_confirmed') : [];
   const myName = ownerId ? team.find((r) => r.owner_id === ownerId)?.owner_name ?? ownerId : '';
   if (!t || !f || !c || !p || !fc) return <ErrorBox error="No data for this date (records start 15 Jan 2025)" />;
@@ -73,32 +74,22 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         <Link href={withAsOf('/brief', asOf)} className="rounded-md bg-accent-strong px-3 py-1.5 text-xs font-semibold text-white">Monday brief →</Link>
       </PageHeader>
 
-      <div className="grid gap-3 lg:grid-cols-[1.2fr_2fr]">
-        <section className="rounded-xl border-2 border-accent bg-surface p-4" aria-label="North star">
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-xs font-semibold uppercase tracking-wide text-accent">North star</div><SimulatedBadge />
-          </div>
-          <div className="mt-1 text-sm font-medium">Cash received before the fest</div>
-          <div className="text-[11px] text-muted" data-testid="north-star-def">Verified monetary receipts before the fest starts; excludes in-kind and unpaid; gross, TDS tracked separately.</div>
-          <div className="num mt-1 text-4xl font-semibold tracking-tight">{lakh(c.received_before_event_inr)}<Sim /></div>
-          <div className="mt-1 text-xs text-muted">
-            Received by {istDate(asOf)} [S] · due before the event {lakh(c.due_before_event_inr)} [S] · plan for signed deals {lakh(c.planned_prefest_collection_inr)} (×{c.prefest_collection_rate}) [A]
-          </div>
-          <div className="mt-2 text-xs">2026 plan comparison [A] (not a 2025 target): low {lakh(Number(fc.plan_low_lakh) * 1e5)} · base <b>{lakh(Number(fc.plan_base_lakh) * 1e5)}</b> · stretch <b>{lakh(Number(fc.plan_stretch_lakh) * 1e5)}</b> (2025 modelled {lakh(Number(fc.plan_2025_lakh) * 1e5)}, no payment data)</div>
+      <div data-tour="kpis" className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Cash first">
+        <section className="rounded-xl border-2 border-accent bg-surface p-3" aria-label="North star">
+          <div className="flex items-center justify-between gap-2"><div className="text-xs font-semibold uppercase tracking-wide text-accent">North star [S]</div><SimulatedBadge /></div>
+          <div className="mt-0.5 text-sm font-medium">Verified cash received before the fest</div>
+          <div className="num mt-1 text-3xl font-semibold tracking-tight" title="get_cash_position: verified receipts dated up to 12 Apr 2025 10:00 IST. How the numbers are made: /about#numbers">{lakh(c.received_before_event_inr)}<Sim /></div>
+          <div className="mt-1 text-[11px] text-muted" data-testid="north-star-def">Verified monetary receipts before the fest starts; excludes in-kind, unpaid and pending; net cash, TDS tracked separately.</div>
         </section>
-        <div data-tour="kpis" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Cash received before the fest [S]" value={<span title="get_cash_position: simulated receipts before 12 Apr 2025 10:00">{lakh(c.received_before_event_inr)}<Sim /></span>}
-            sub={<>{pct(c.collected_vs_plan)} of the plan for signed deals · {p.days_to_event > 0 ? `${p.days_to_event} days left` : 'event held'}</>} />
-          <Stat label="Forecast cash before the fest" value={<span title="get_forecast: scheduled cash + Σ p(close by the event) × cash value × P(payment before the event)">{lakh(fc.projected_cash_before_event_inr)}</span>}
-            sub={<>scheduled {lakh(fc.cash_due_before_event_inr)} [S] + open deals {lakh(fc.expected_new_cash_inr)} [A]</>} />
-          <Stat label="Gap vs Base ₹16.4L (2026 plan comparison)" tone={Number(fc.gap_vs_base_inr) > 0 ? 'warn' : 'good'}
-            value={<span title="Plan page Base (2026 model) minus the forecast cash before the fest">{Number(fc.gap_vs_base_inr) > 0 ? lakh(fc.gap_vs_base_inr) + ' short' : lakh(-Number(fc.gap_vs_base_inr)) + ' ahead'}</span>}
-            sub={<>Base {lakh(Number(fc.plan_base_lakh) * 1e5)} [A] vs forecast</>} />
-          <Stat label="Gap vs Stretch ₹28.3L (2026 plan comparison)" tone={Number(fc.gap_vs_stretch_inr) > 0 ? 'warn' : 'good'}
-            value={<span title="Plan page Stretch (2026 model) minus the forecast cash before the fest">{Number(fc.gap_vs_stretch_inr) > 0 ? lakh(fc.gap_vs_stretch_inr) + ' short' : lakh(-Number(fc.gap_vs_stretch_inr)) + ' ahead'}</span>}
-            sub={<>Stretch {lakh(Number(fc.plan_stretch_lakh) * 1e5)} [A] vs forecast</>} />
-        </div>
+        <Stat label="Forecast cash before the fest [A]" value={<span title="get_forecast: verified receipts + unpaid signed balance x p(paid on time) + open value x p(close in time) x p(paid on time)">{lakh(fc.projected_cash_before_event_inr)}</span>}
+          sub={<>receipts + signed unpaid {lakh(fc.cash_due_before_event_inr)} [S] + open deals {lakh(fc.expected_new_cash_inr)} [A]</>} />
+        <Stat label="Weekly cash pace vs plan [S]" tone={pace7?.pace_pct !== null && pace7?.pace_pct !== undefined && Number(pace7.pace_pct) < 0.8 ? 'warn' : undefined}
+          value={<span title="Cash received in the last 7 days / the weekly amount still needed to reach the Base plan by the event">{pace7?.pace_pct === null || pace7?.pace_pct === undefined ? 'not applicable' : pct(pace7.pace_pct)}</span>}
+          sub={pace7?.pace_pct === null || pace7?.pace_pct === undefined ? (pace7?.status ?? '') : <>{lakh(pace7.received_7d_inr)} last 7 days vs {lakh(pace7.needed_per_week_inr)} needed a week for Base {lakh(pace7.base_inr)} [A]</>} />
+        <Stat label="Unpaid invoiced value [S]" tone={Number(c.overdue_unpaid_inr) > 0 ? 'bad' : 'warn'} value={<>{lakh(c.invoiced_unpaid_inr)}<Sim /></>}
+          sub={<>{lakh(c.overdue_unpaid_inr)} overdue · {c.invoices} invoices</>} />
       </div>
+      <p className="-mt-2 text-[11px] text-muted">2026 plan comparison [A] (not a 2025 target): Base {lakh(Number(fc.plan_base_lakh) * 1e5)}, Stretch {lakh(Number(fc.plan_stretch_lakh) * 1e5)}; forecast is {Number(fc.gap_vs_base_inr) > 0 ? lakh(fc.gap_vs_base_inr) + ' short of' : lakh(-Number(fc.gap_vs_base_inr)) + ' ahead of'} Base. Payments are simulated [S].</p>
 
       <TopActions rows={data.brief} asOf={asOf} review={review} ownerId={ownerId} myDeals={myDeals} />
 
@@ -109,7 +100,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         </>
       ) : <TeamTable rows={team} asOf={asOf} completion={data.completion} plan={{ actual: Number(t.partnerships_actual), goal: Number(t.partnerships_goal) }} />}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3" aria-label="Deal counts (secondary)">
         <Stat label="Confirmed partnerships vs target" value={<>{t.partnerships_actual} <span className="text-base font-normal text-muted">/ {t.partnerships_goal}</span></>}
           tone={Number(t.partnerships_gap) > 0 ? 'bad' : 'good'}
           sub={Number(t.partnerships_gap) > 0 ? `${t.partnerships_gap} short of target` : 'Target met'} />
@@ -118,9 +109,6 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           sub={`${idleTotal} qualified brands have no opportunity (${idleWarm} warm)`} />
         <Stat label="Confirmed value (reported, not cash)" value={lakh(f.confirmed_value_inr)}
           sub={`Cash ${lakh(f.confirmed_cash_inr)} · In-kind ${lakh(f.confirmed_in_kind_inr)}`} />
-        <Stat label="Cash received before the event" value={<>{lakh(c.received_before_event_inr)}<Sim /></>}
-          tone={Number(c.collected_vs_plan) >= 1 ? 'good' : 'warn'}
-          sub={<span className="flex flex-wrap items-center gap-1">due before event {lakh(c.due_before_event_inr)} · plan {lakh(c.planned_prefest_collection_inr)} <SimulatedBadge /></span>} />
       </div>
 
       {au?.has_data && (

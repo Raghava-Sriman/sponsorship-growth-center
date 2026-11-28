@@ -532,6 +532,25 @@ language sql stable as $$
   from t, f, s, c, u, pl
 $$;
 
+-- Weekly cash pace vs plan: verified cash received in the 7 days to the as-of date, against the weekly amount still needed to reach the
+-- Plan page Base (2026 comparison [A]) by the event. "Not applicable" (null) once the event has started or when nothing is needed.
+create or replace function get_cash_pace(as_of date)
+returns table (as_of_date date, received_7d_inr numeric, received_before_event_inr numeric, base_inr numeric, weeks_left numeric,
+               needed_per_week_inr numeric, pace_pct numeric, status text)
+language sql stable as $$
+  with e as (select ist_date(event_start()) ev),
+  c as (select * from get_cash_position(as_of)),
+  b as (select max(collected_inr) base from plan_scenarios() where scenario = 'Base'),
+  w as (select coalesce(sum(rcpt_net(p.id, as_of, event_start()) - rcpt_net(p.id, as_of - 7, event_start())), 0) r7 from payments p where p.invoice_date <= as_of)
+  select as_of, w.r7, c.received_before_event_inr, b.base, round(greatest(e.ev - as_of, 0) / 7.0, 2),
+         case when e.ev - as_of > 0 then round(greatest(b.base - c.received_before_event_inr, 0) / ((e.ev - as_of) / 7.0), 0) end,
+         case when e.ev - as_of > 0 and b.base - c.received_before_event_inr > 0
+              then round(w.r7 / (greatest(b.base - c.received_before_event_inr, 0) / ((e.ev - as_of) / 7.0)), 4) end,
+         case when e.ev - as_of <= 0 then 'not applicable: the event has started'
+              when b.base - c.received_before_event_inr <= 0 then 'not applicable: Base already reached' else 'ok' end
+  from e, c, b, w
+$$;
+
 -- ---------- review mode summary (after the event) ----------
 create or replace function get_review_summary(as_of date)
 returns table (review_mode boolean, confirmed int, target numeric, confirmed_value_inr numeric, never_closed_inr numeric,

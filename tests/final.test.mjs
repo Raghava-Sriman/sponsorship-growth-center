@@ -141,3 +141,15 @@ describe('payment ledger: E09 E12 E14 E22 E34 E35, TDS, verification, refunds', 
     assert.ok(Number(rows[0].n) > 0);
   });
 });
+
+describe('cash pace', () => {
+  test('weekly cash pace vs plan: a number before the event, not applicable after', async () => {
+    const a = (await all(`select * from get_cash_pace('2025-03-15')`))[0];
+    assert.equal(a.status, 'ok');
+    assert.ok(Number(a.needed_per_week_inr) > 0);
+    assert.ok(a.pace_pct === null || Number(a.pace_pct) >= 0);
+    const b = (await all(`select * from get_cash_pace('2025-04-20')`))[0];
+    assert.equal(b.pace_pct, null);
+    assert.match(b.status, /not applicable/);
+  });
+});
