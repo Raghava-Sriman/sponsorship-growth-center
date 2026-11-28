@@ -1,0 +1,179 @@
+// Unit tests for the provider layer (lib/server/llm.ts): converters, model pickers and the fallback driver. No network.
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ProviderError, toOpenAITools, toOpenAIMessages, fromOpenAIMessage, openAIComplete, pickGroqModels, pickOpenRouterModels,
+  runFallback, allQuota, classifyHttp, PROVIDER_ORDER, UNAVAILABLE_MESSAGE,
+} from '../lib/server/llm.ts';
+
+const DECLS = [{
+  name: 'get_funnel', description: 'Funnel',
+  parameters: { type: 'OBJECT', properties: { as_of: { type: 'STRING' }, days: { type: 'INTEGER' }, tasks: { type: 'ARRAY', items: { type: 'OBJECT', properties: { title: { type: 'STRING' } } } } }, required: ['as_of'] },
+}];
+const NAMES = new Set(['get_funnel']);
+
+describe('tool declarations: Gemini -> OpenAI', () => {
+  test('types are lower-cased recursively, required kept', () => {
+    const [t] = toOpenAITools(DECLS);
+    assert.equal(t.type, 'function');
+    assert.equal(t.function.name, 'get_funnel');
+    assert.equal(t.function.parameters.type, 'object');
+    assert.equal(t.function.parameters.properties.days.type, 'integer');
+    assert.equal(t.function.parameters.properties.tasks.items.type, 'object');
+    assert.equal(t.function.parameters.properties.tasks.items.properties.title.type, 'string');
+    assert.deepEqual(t.function.parameters.required, ['as_of']);
+  });
+  test('a tool without parameters gets an empty object schema', () => {
+    assert.deepEqual(toOpenAITools([{ name: 'x' }])[0].function.parameters, { type: 'object', properties: {} });
+  });
+});
+
+describe('history: Gemini Content[] -> OpenAI messages', () => {
+  const history = [
+    { role: 'user', parts: [{ text: 'How many confirmed?' }] },
+    { role: 'model', parts: [{ functionCall: { name: 'get_funnel', args: { as_of: '2025-03-15' } }, thoughtSignature: 'sig' }] },
+    { role: 'user', parts: [{ functionResponse: { name: 'get_funnel', response: { result: { confirmed: 17 } } } }] },
+    { role: 'model', parts: [{ text: 'hidden thought', thought: true }, { text: '17 confirmed.' }] },
+    { role: 'user', parts: [{ text: 'and by value?' }] },
+  ];
+  const m = toOpenAIMessages('SYS', history);
+  test('system first, then user / assistant tool_calls / tool / assistant / user', () => {
+    assert.deepEqual(m.map((x) => x.role), ['system', 'user', 'assistant', 'tool', 'assistant', 'user']);
+    assert.equal(m[0].content, 'SYS');
+  });
+  test('tool call and its result share an id; arguments are a JSON string', () => {
+    assert.equal(m[2].tool_calls[0].id, m[3].tool_call_id);
+    assert.deepEqual(JSON.parse(m[2].tool_calls[0].function.arguments), { as_of: '2025-03-15' });
+    assert.deepEqual(JSON.parse(m[3].content), { result: { confirmed: 17 } });
+  });
+  test('thought parts are dropped; thought signatures never leak', () => {
+    assert.equal(m[4].content, '17 confirmed.');
+    assert.ok(!JSON.stringify(m).includes('sig'));
+  });
+  test('parallel calls are matched to results by name and order', () => {
+    const h = [
+      { role: 'user', parts: [{ text: 'q' }] },
+      { role: 'model', parts: [{ functionCall: { name: 'a', args: {} } }, { functionCall: { name: 'b', args: {} } }] },
+      { role: 'user', parts: [{ functionResponse: { name: 'b', response: 2 } }, { functionResponse: { name: 'a', response: 1 } }] },
+    ];
+    const out = toOpenAIMessages('S', h);
+    const calls = out[2].tool_calls;
+    assert.equal(out[3].tool_call_id, calls[1].id); // b first
+    assert.equal(out[4].tool_call_id, calls[0].id);
+  });
+});
+
+describe('reply: OpenAI message -> Gemini parts', () => {
+  test('valid tool call becomes a functionCall part', () => {
+    const parts = fromOpenAIMessage({ content: null, tool_calls: [{ id: 'c1', function: { name: 'get_funnel', arguments: '{"as_of":"2025-03-15"}' } }] }, NAMES);
+    assert.deepEqual(parts, [{ functionCall: { name: 'get_funnel', args: { as_of: '2025-03-15' } } }]);
+  });
+  test('empty arguments mean no arguments', () => {
+    assert.deepEqual(fromOpenAIMessage({ tool_calls: [{ function: { name: 'get_funnel', arguments: '' } }] }, NAMES)[0].functionCall.args, {});
+  });
+  test('plain text answer', () => {
+    assert.deepEqual(fromOpenAIMessage({ content: ' 17 confirmed. ' }, NAMES), [{ text: '17 confirmed.' }]);
+  });
+  test('malformed: invalid JSON, unknown tool, non-object arguments', () => {
+    for (const tc of [{ function: { name: 'get_funnel', arguments: '{"as_of":' } }, { function: { name: 'nope', arguments: '{}' } }, { function: { name: 'get_funnel', arguments: '[1]' } }]) {
+      assert.throws(() => fromOpenAIMessage({ tool_calls: [tc] }, NAMES), (e) => e instanceof ProviderError && e.kind === 'malformed');
+    }
+  });
+});
+
+describe('http classification and the OpenAI call', () => {
+  test('429 is quota; 5xx and other statuses are errors', () => {
+    assert.equal(classifyHttp(429), 'quota');
+    assert.equal(classifyHttp(503), 'error');
+    assert.equal(classifyHttp(401), 'error');
+  });
+  const cfg = (fetchImpl) => ({ baseUrl: 'http://x', key: 'k', model: 'm', fetchImpl });
+  const body = { messages: [], tools: [], toolChoice: 'required' };
+  test('429 -> quota ProviderError, 500 -> error, network failure -> error', async () => {
+    await assert.rejects(openAIComplete(cfg(async () => new Response('rate', { status: 429 })), body), (e) => e.kind === 'quota');
+    await assert.rejects(openAIComplete(cfg(async () => new Response('boom', { status: 500 })), body), (e) => e.kind === 'error' && e.status === 500);
+    await assert.rejects(openAIComplete(cfg(async () => { throw new TypeError('fetch failed'); }), body), (e) => e.kind === 'error');
+  });
+  test('a timeout is an error (call aborted after timeoutMs)', async () => {
+    // A real fetch keeps the event loop alive on its socket; the fake holds a timer instead (AbortSignal.timeout timers are unref'd).
+    const slow = (_u, init) => new Promise((_res, rej) => {
+      const keep = setTimeout(() => {}, 5000);
+      init.signal.addEventListener('abort', () => { clearTimeout(keep); rej(new DOMException('aborted', 'TimeoutError')); });
+    });
+    await assert.rejects(openAIComplete({ ...cfg(slow), timeoutMs: 30 }, body), (e) => e.kind === 'error' && /timeout/.test(e.message));
+  });
+  test('tool_choice "required" rejected with 400 retries once with "auto"', async () => {
+    const seen = [];
+    const f = async (_u, init) => {
+      const b = JSON.parse(init.body); seen.push(b.tool_choice);
+      return b.tool_choice === 'required' ? new Response('tool_choice required is not supported', { status: 400 }) : Response.json({ choices: [{ message: { content: 'ok' } }] });
+    };
+    const msg = await openAIComplete(cfg(f), body);
+    assert.deepEqual(seen, ['required', 'auto']);
+    assert.equal(msg.content, 'ok');
+  });
+});
+
+describe('model pickers (live lists)', () => {
+  test('Groq: skips whisper / guard / tts, prefers the tool-capable preference list, keeps order', () => {
+    const list = [{ id: 'whisper-large-v3' }, { id: 'meta-llama/llama-guard-4-12b' }, { id: 'llama-3.1-8b-instant' }, { id: 'openai/gpt-oss-120b' }, { id: 'llama-3.3-70b-versatile' }, { id: 'canopylabs/orpheus-v1-english' }];
+    assert.deepEqual(pickGroqModels(list, 3), ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'llama-3.1-8b-instant']);
+  });
+  test('Groq: inactive models are dropped', () => {
+    assert.deepEqual(pickGroqModels([{ id: 'llama-3.3-70b-versatile', active: false }, { id: 'openai/gpt-oss-20b', active: true }]), ['openai/gpt-oss-20b']);
+  });
+  test('OpenRouter: only free models that list "tools"; preference order then context length', () => {
+    const list = [
+      { id: 'a/paid-model', pricing: { prompt: '0.001', completion: '0.002' }, supported_parameters: ['tools'] },
+      { id: 'b/free-no-tools:free', pricing: { prompt: '0', completion: '0' }, supported_parameters: ['temperature'] },
+      { id: 'meta-llama/llama-3.3-70b-instruct:free', pricing: { prompt: '0', completion: '0' }, supported_parameters: ['tools', 'tool_choice'], context_length: 65536 },
+      { id: 'z/other:free', pricing: { prompt: '0', completion: '0' }, supported_parameters: ['tools'], context_length: 262144 },
+      { id: 'y/other:free', pricing: { prompt: '0', completion: '0' }, supported_parameters: ['tools'], context_length: 8192 },
+    ];
+    assert.deepEqual(pickOpenRouterModels(list, 3), ['meta-llama/llama-3.3-70b-instruct:free', 'z/other:free', 'y/other:free']);
+  });
+});
+
+describe('fallback driver', () => {
+  const fail = (kind, msg = 'x') => async () => { throw new ProviderError(kind, msg); };
+  test('order is Gemini, Groq, OpenRouter', () => assert.deepEqual(PROVIDER_ORDER, ['gemini', 'groq', 'openrouter']));
+  test('first provider that completes wins; later providers are not called', async () => {
+    const called = [];
+    const r = await runFallback(PROVIDER_ORDER, async (p) => { called.push(p); return `answer from ${p}`; });
+    assert.equal(r.provider, 'gemini');
+    assert.deepEqual(called, ['gemini']);
+  });
+  test('429, 5xx, timeout and malformed tool call each fall through to the next provider; the whole question reruns', async () => {
+    for (const kind of ['quota', 'error', 'malformed']) {
+      const called = [];
+      const r = await runFallback(PROVIDER_ORDER, async (p) => { called.push(p); if (p === 'gemini') throw new ProviderError(kind, 'x'); return p; });
+      assert.equal(r.provider, 'groq', kind);
+      assert.deepEqual(called, ['gemini', 'groq']);
+      assert.equal(r.failures[0].kind, kind);
+    }
+  });
+  test('two failures reach OpenRouter; no mixing: each provider gets its own fresh run', async () => {
+    const runs = [];
+    const r = await runFallback(PROVIDER_ORDER, async (p) => { runs.push(p); if (p !== 'openrouter') throw new ProviderError('error', 'x'); return { used: p }; });
+    assert.equal(r.provider, 'openrouter');
+    assert.deepEqual(r.value, { used: 'openrouter' });
+    assert.deepEqual(runs, ['gemini', 'groq', 'openrouter']);
+  });
+  test('all three fail: no provider, three failures recorded, quota detection', async () => {
+    const r = await runFallback(PROVIDER_ORDER, async (p) => fail('quota', p)());
+    assert.equal(r.provider, null);
+    assert.equal(r.failures.length, 3);
+    assert.ok(allQuota(r.failures));
+    const r2 = await runFallback(PROVIDER_ORDER, async (p) => (p === 'groq' ? fail('error')() : fail('quota')()));
+    assert.ok(!allQuota(r2.failures));
+  });
+  test('a forced provider runs alone with no fallback', async () => {
+    const called = [];
+    const r = await runFallback(['groq'], async (p) => { called.push(p); throw new ProviderError('error', 'x'); });
+    assert.equal(r.provider, null);
+    assert.deepEqual(called, ['groq']);
+  });
+  test('the unavailable message is the exact text', () => {
+    assert.equal(UNAVAILABLE_MESSAGE, 'The AI analyst is unavailable right now; the dashboard numbers are unaffected.');
+  });
+});

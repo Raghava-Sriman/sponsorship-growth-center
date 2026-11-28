@@ -8,7 +8,7 @@ type ToolCall = { name: string; args: Record<string, unknown>; rows: number; err
 type DraftTask = { title: string; description?: string | null; owner_id: string | null; owner_name: string | null; due_date: string;
   related_brand_id?: string | null; related_opportunity_id?: string | null; related_campaign_id?: string | null };
 type Draft = { draft_id: string; tasks: DraftTask[]; state?: 'pending' | 'saving' | 'confirmed' | 'discarded'; error?: string };
-type Msg = { role: 'user' | 'assistant'; text: string; toolCalls?: ToolCall[]; drafts?: Draft[]; error?: boolean; notice?: boolean; model?: string | null };
+type Msg = { role: 'user' | 'assistant'; text: string; toolCalls?: ToolCall[]; drafts?: Draft[]; error?: boolean; notice?: boolean; model?: string | null; provider?: string | null };
 
 const SUGGESTIONS = [
   'Why are we behind on partnerships?',
@@ -88,7 +88,7 @@ export default function ChatPanel() {
       setContents(j.contents);
       if (!openRef.current) setUnread((u) => u + 1);
       setMsgs((m) => [...m, {
-        role: 'assistant', text: j.reply || 'No answer came back. Please try again.', toolCalls: j.toolCalls, model: j.model,
+        role: 'assistant', text: j.reply || 'No answer came back. Please try again.', toolCalls: j.toolCalls, model: j.model, provider: j.provider,
         notice: j.status && j.status !== 'ok', drafts: (j.drafts ?? []).map((d: Draft) => ({ ...d, state: 'pending' })),
       }]);
     } catch (e) {
@@ -157,7 +157,7 @@ export default function ChatPanel() {
                 {m.role === 'user' ? m.text : (
                   <div className={m.error ? 'text-bad' : m.notice ? 'rounded-lg border border-warn/40 bg-warn-bg p-2 text-warn' : ''}>
                     <Markdown text={m.text} />
-                    {m.model && <div className="mt-1 text-[10px] text-muted">answered by {m.model} · tags: D = data, A = assumption, S = simulated</div>}
+                    {m.model && <div className="mt-1 text-[10px] text-muted">answered by {m.provider ? `${m.provider} · ` : ''}{m.model} · tags: D = data, A = assumption, S = simulated</div>}
                     {m.toolCalls && m.toolCalls.length > 0 && (
                       <details className="mt-1 text-[11px] text-muted">
                         <summary className="cursor-pointer">Numbers from {m.toolCalls.length} tool call{m.toolCalls.length > 1 ? 's' : ''}</summary>

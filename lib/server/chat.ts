@@ -2,8 +2,12 @@ import 'server-only';
 import { rpc } from './db';
 import { addDays } from '../dates';
 import { DEFAULT_AS_OF, isReviewMode } from '../format';
+import {
+  PROVIDER_ORDER, UNAVAILABLE_MESSAGE, CALL_TIMEOUT_MS, ProviderError, allQuota, fromOpenAIMessage, openAIComplete, pickGroqModels, pickOpenRouterModels,
+  runFallback, toOpenAIMessages, toOpenAITools, GROQ_FALLBACK_MODELS, OPENROUTER_FALLBACK_MODELS, type Provider,
+} from './llm';
 
-// Gemini (Google AI Studio) with function calling. The model never sees raw tables and never does arithmetic:
+// Gemini (Google AI Studio) first, then Groq, then OpenRouter, all with function calling (see llm.ts). The model never sees raw tables and never does arithmetic:
 // every number comes from a tool that runs a SQL function.
 
 const API = 'https://generativelanguage.googleapis.com/v1beta';
@@ -321,7 +325,7 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
   }
 }
 
-// ---------- Gemini calls with fallback ----------
+// ---------- Gemini calls (model fallback inside Gemini) ----------
 class RetryableError extends Error {}
 class QuotaError extends RetryableError {}
 const exhaustedUntil = new Map<string, number>();
@@ -338,10 +342,11 @@ async function callGemini(model: string, body: Record<string, unknown>) {
     try {
       res = await fetch(`${API}/models/${model}:generateContent`, {
         method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(Number(process.env.GEMINI_TIMEOUT_MS) || 45000),
+        signal: AbortSignal.timeout(Number(process.env.GEMINI_TIMEOUT_MS) || CALL_TIMEOUT_MS),
       });
     } catch (e) {
       console.log(`[chat] ${model} timeout/network after ${Date.now() - t0}ms`);
+      exhaustedUntil.set(model, Date.now() + 300_000); // a model that hangs is skipped for 5 minutes instead of costing 20 s per question
       throw new RetryableError(`${model}: ${e instanceof Error ? e.name : 'network error'}`);
     }
     console.log(`[chat] ${model} ${res.status} ${Date.now() - t0}ms`);
@@ -365,99 +370,188 @@ async function callGemini(model: string, body: Record<string, unknown>) {
   throw new RetryableError(last);
 }
 
-export type ChatResult = {
-  reply: string; contents: Content[]; toolCalls: ToolCallLog[]; drafts: Draft[]; model: string | null; asOf: string;
-  status: 'ok' | 'quota' | 'model_error';
+// ---------- providers: Gemini (own model fallback inside), then Groq, then OpenRouter ----------
+// One whole question runs on ONE provider. If it fails (429, 5xx, timeout over 20 s, malformed tool call, no answer) the whole question
+// is retried from the original history on the next provider. The history the browser keeps is always Gemini-format Content[]; llm.ts
+// converts it for the OpenAI-compatible providers, so the next question may land on a different provider.
+
+const TOOL_NAMES = new Set(DECLARATIONS.map((d) => d.name));
+type Gen = (history: Content[], round: number) => Promise<{ parts: Part[]; model: string }>;
+type Session = { gen: Gen; model: () => string | null };
+
+const toProviderError = (e: unknown): ProviderError => {
+  if (e instanceof ProviderError) return e;
+  if (e instanceof QuotaError) return new ProviderError('quota', e.message, 429);
+  const msg = e instanceof Error ? e.message : String(e);
+  return new ProviderError(/is not set/.test(msg) ? 'config' : 'error', msg);
 };
 
-export async function chat({ contents, message, asOf }: { contents: Content[]; message: string; asOf?: string }): Promise<ChatResult> {
-  const day = isDate(asOf) ? String(asOf) : DEFAULT_AS_OF;
-  const history: Content[] = Array.isArray(contents) ? contents.slice(-80) : [];
-  while (history.length && !(history[0].role === 'user' && history[0].parts?.some((p) => typeof p.text === 'string'))) history.shift();
-  const startLen = history.length;
-  history.push({ role: 'user', parts: [{ text: message }] });
+// Gemini 3 wants a thought signature on function calls; calls written by another provider have none, so mark them.
+const withSignatures = (history: Content[]): Content[] => history.map((c) => ({
+  ...c, parts: c.parts.map((p) => (p.functionCall && !p.thoughtSignature ? { ...p, thoughtSignature: 'skip_thought_signature_validator' } : p)),
+}));
 
-  const ctx: Ctx = { asOf: day, drafts: [], cache: new Map(), userText: message };
-  const toolCalls: ToolCallLog[] = [];
+async function geminiSession(day: string, toolCount: () => number, turnStartOf: () => number): Promise<Session> {
   const candidates = await candidateModels();
   let modelIdx = 0;
   while (modelIdx < candidates.length - 1 && isExhausted(candidates[modelIdx])) modelIdx++;
-  const turnStart = history.length - 1;
-  let quotaHits = 0;
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-  const callAny = async (makeBody: () => Record<string, unknown>) => {
+  const callAny = async (history: Content[], round: number) => {
+    const makeBody = () => ({
+      systemInstruction: { parts: [{ text: systemPrompt(day) }] },
+      contents: withSignatures(history),
+      tools: [{ functionDeclarations: DECLARATIONS }],
+      // Round 0 must call a tool: answers always rest on fresh SQL results, never on memory.
+      toolConfig: { functionCallingConfig: { mode: round === 0 ? 'ANY' : 'AUTO' } },
+      generationConfig: { temperature: 0.2, thinkingConfig: { thinkingLevel: 'low' } },
+    });
     let midTurnRetries = 0;
     for (;;) {
       try { return await callGemini(candidates[modelIdx], makeBody()); }
       catch (e) {
         if (!(e instanceof RetryableError)) throw e;
-        if (e instanceof QuotaError) quotaHits++;
-        if (!(e instanceof QuotaError) && toolCalls.length > 0 && midTurnRetries < 2) { midTurnRetries++; await sleep(2000 * midTurnRetries); continue; }
+        if (!(e instanceof QuotaError) && toolCount() > 0 && midTurnRetries < 2) { midTurnRetries++; await sleep(2000 * midTurnRetries); continue; }
         do { modelIdx++; } while (modelIdx < candidates.length && isExhausted(candidates[modelIdx]));
         if (modelIdx >= candidates.length) throw e;
         midTurnRetries = 0;
-        if (toolCalls.length > 0) {
-          for (const c of history.slice(turnStart)) for (const p of c.parts) if (p.thoughtSignature) p.thoughtSignature = 'skip_thought_signature_validator';
+        if (toolCount() > 0) {
+          for (const c of history.slice(turnStartOf())) for (const p of c.parts) if (p.thoughtSignature) p.thoughtSignature = 'skip_thought_signature_validator';
         }
       }
     }
   };
-
-  const fail = (status: 'quota' | 'model_error', reply: string): ChatResult => {
-    history.length = startLen; // drop this turn so the next question starts clean
-    return { reply, contents: history, toolCalls, drafts: [], model: null, asOf: day, status };
+  return {
+    model: () => candidates[modelIdx] ?? null,
+    gen: async (history, round) => {
+      try {
+        const out = await callAny(history, round);
+        const cand = out.candidates?.[0];
+        const parts: Part[] = cand?.content?.parts ?? [];
+        if (!parts.length) throw new ProviderError('error', `${candidates[modelIdx]}: no answer (${cand?.finishReason || out.promptFeedback?.blockReason || 'empty response'})`);
+        return { parts, model: candidates[modelIdx] };
+      } catch (e) { throw toProviderError(e); }
+    },
   };
+}
 
+const modelLists: Partial<Record<Provider, { at: number; models: string[] }>> = {};
+async function liveModels(p: 'groq' | 'openrouter'): Promise<string[]> {
+  const override = process.env[p === 'groq' ? 'GROQ_MODEL' : 'OPENROUTER_MODEL'];
+  if (override) return override.split(',').map((s) => s.trim()).filter(Boolean);
+  const hit = modelLists[p];
+  if (hit && Date.now() - hit.at < 3600_000) return hit.models;
+  let models: string[] = [];
   try {
-    for (let round = 0; round < 6; round++) {
-      const out = await callAny(() => ({
-        systemInstruction: { parts: [{ text: systemPrompt(day) }] },
-        contents: history,
-        tools: [{ functionDeclarations: DECLARATIONS }],
-        // Round 0 must call a tool: answers always rest on fresh SQL results, never on memory.
-        toolConfig: { functionCallingConfig: { mode: round === 0 ? 'ANY' : 'AUTO' } },
-        generationConfig: { temperature: 0.2, thinkingConfig: { thinkingLevel: 'low' } },
-      }));
-      const cand = out.candidates?.[0];
-      const parts: Part[] = cand?.content?.parts ?? [];
-      if (!parts.length) {
-        return fail('model_error', `The AI model returned no answer (${cand?.finishReason || out.promptFeedback?.blockReason || 'empty response'}). Please rephrase or try again. The dashboards are unaffected.`);
-      }
-      history.push({ role: 'model', parts });
-      const calls = parts.filter((p) => p.functionCall);
-      if (!calls.length) break;
-      // Run this round's tool calls in parallel; identical SQL calls share one run.
-      const responses = await Promise.all(calls.map(async (p) => {
-        const { name, args = {} } = p.functionCall!;
-        const before = ctx.cache.size;
+    const res = await fetch(p === 'groq' ? 'https://api.groq.com/openai/v1/models' : 'https://openrouter.ai/api/v1/models', {
+      headers: { authorization: `Bearer ${process.env[p === 'groq' ? 'GROQ_API_KEY' : 'OPENROUTER_API_KEY'] || ''}` }, signal: AbortSignal.timeout(10000),
+    });
+    const j = await res.json();
+    models = p === 'groq' ? pickGroqModels(j.data ?? []) : pickOpenRouterModels(j.data ?? []);
+  } catch { /* use the short fallback list below */ }
+  if (!models.length) models = p === 'groq' ? GROQ_FALLBACK_MODELS : OPENROUTER_FALLBACK_MODELS;
+  modelLists[p] = { at: Date.now(), models };
+  return models;
+}
+
+export async function providerModels(p: Provider): Promise<string[]> { return p === 'gemini' ? candidateModels() : liveModels(p); }
+
+async function openAISession(p: 'groq' | 'openrouter', day: string): Promise<Session> {
+  const key = process.env[p === 'groq' ? 'GROQ_API_KEY' : 'OPENROUTER_API_KEY'];
+  if (!key) throw new ProviderError('config', `${p === 'groq' ? 'GROQ_API_KEY' : 'OPENROUTER_API_KEY'} is not set`);
+  const models = await liveModels(p);
+  const tools = toOpenAITools(DECLARATIONS);
+  const system = systemPrompt(day);
+  const baseUrl = p === 'groq' ? 'https://api.groq.com/openai/v1' : 'https://openrouter.ai/api/v1';
+  const headers = p === 'openrouter' ? { 'HTTP-Referer': 'https://sponsorship-growth-center.vercel.app', 'X-Title': 'Sponsorship Growth Center' } : undefined;
+  let used: string | null = null;
+  return {
+    model: () => used,
+    gen: async (history, round) => {
+      let last: unknown = new ProviderError('error', `${p}: no model available`);
+      for (const model of models) { // models of the SAME provider; the history is neutral so switching is safe
         try {
-          const result = withMoneyText(await runTool(name, args, ctx));
-          const rows = Array.isArray((result as { rows?: unknown[] }).rows) ? (result as { rows: unknown[] }).rows.length : 1;
-          toolCalls.push({ name, args, rows, cached: ctx.cache.size === before && name !== 'propose_tasks' && name !== 'describe_schema' });
-          return { functionResponse: { name, response: { result } } } as Part;
-        } catch (e) {
-          const msg = e instanceof Error ? e.message : String(e);
-          toolCalls.push({ name, args, rows: 0, error: msg });
-          return { functionResponse: { name, response: { error: msg } } } as Part;
-        }
-      }));
-      history.push({ role: 'user', parts: responses });
-    }
-  } catch (e) {
-    if (e instanceof QuotaError || (e instanceof RetryableError && quotaHits > 0)) {
-      return fail('quota', 'The AI analyst has used up its free Gemini quota for today (Google allows 20 requests per model per day on the free tier). Every dashboard, flag and page still works. Try again after the daily reset (about 13:30 IST), or add a billed Gemini key to lift the limit.');
-    }
-    const msg = e instanceof Error ? e.message : String(e);
-    return fail('model_error', `The AI model is unavailable right now (${msg.slice(0, 120)}). Please try again in a minute. The dashboards are unaffected.`);
+          const msg = await openAIComplete({ baseUrl, key, model, headers }, { messages: toOpenAIMessages(system, history), tools, toolChoice: round === 0 ? 'required' : 'auto' });
+          const parts = fromOpenAIMessage(msg, TOOL_NAMES);
+          if (!parts.length) throw new ProviderError('error', `${model}: empty answer`);
+          used = model;
+          return { parts, model };
+        } catch (e) { last = e; console.log(`[chat] ${p} ${model}: ${e instanceof Error ? e.message.slice(0, 140) : e}`); }
+      }
+      throw toProviderError(last);
+    },
+  };
+}
+
+type Attempt = { history: Content[]; toolCalls: ToolCallLog[]; ctx: Ctx; model: string | null; reply: string };
+
+// One whole question on one provider, from the original history.
+async function attempt(provider: Provider, base: Content[], message: string, day: string): Promise<Attempt> {
+  const history: Content[] = structuredClone(base);
+  history.push({ role: 'user', parts: [{ text: message }] });
+  const turnStart = history.length - 1;
+  const ctx: Ctx = { asOf: day, drafts: [], cache: new Map(), userText: message };
+  const toolCalls: ToolCallLog[] = [];
+  const session = provider === 'gemini' ? await geminiSession(day, () => toolCalls.length, () => turnStart) : await openAISession(provider, day);
+  let model = session.model();
+  for (let round = 0; round < 6; round++) {
+    const out = await session.gen(history, round);
+    model = out.model;
+    const calls = out.parts.filter((p) => p.functionCall);
+    const bad = calls.find((p) => !TOOL_NAMES.has(p.functionCall!.name));
+    if (bad) throw new ProviderError('malformed', `${model}: unknown tool "${bad.functionCall!.name.slice(0, 60)}"`);
+    if (round === 0 && !calls.length) throw new ProviderError('malformed', `${model}: no tool call in the first round`);
+    history.push({ role: 'model', parts: out.parts });
+    if (!calls.length) break;
+    // Run this round's tool calls in parallel; identical SQL calls share one run.
+    const responses = await Promise.all(calls.map(async (p) => {
+      const { name, args = {} } = p.functionCall!;
+      const before = ctx.cache.size;
+      try {
+        const result = withMoneyText(await runTool(name, args, ctx));
+        const rows = Array.isArray((result as { rows?: unknown[] }).rows) ? (result as { rows: unknown[] }).rows.length : 1;
+        toolCalls.push({ name, args, rows, cached: ctx.cache.size === before && name !== 'propose_tasks' && name !== 'describe_schema' });
+        return { functionResponse: { name, response: { result } } } as Part;
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        toolCalls.push({ name, args, rows: 0, error: msg });
+        return { functionResponse: { name, response: { error: msg } } } as Part;
+      }
+    }));
+    history.push({ role: 'user', parts: responses });
   }
   const last = [...history].reverse().find((c) => c.role === 'model');
   const reply = (last?.parts ?? []).filter((p) => p.text && !p.thought).map((p) => p.text).join('\n').trim();
-  if (!reply) return fail('model_error', 'The AI model stopped before writing an answer. Please ask again; the numbers above are unaffected.');
+  if (!reply) throw new ProviderError('error', `${model}: stopped before writing an answer`);
+  return { history, toolCalls, ctx, model, reply };
+}
+
+export type ChatResult = {
+  reply: string; contents: Content[]; toolCalls: ToolCallLog[]; drafts: Draft[]; model: string | null; provider: Provider | null; asOf: string;
+  status: 'ok' | 'quota' | 'model_error';
+};
+
+const GEMINI_QUOTA_MESSAGE = 'The AI analyst has used up its free Gemini quota for today (Google allows 20 requests per model per day on the free tier). Every dashboard, flag and page still works. Try again after the daily reset (about 13:30 IST), or add a billed Gemini key to lift the limit.';
+
+export async function chat({ contents, message, asOf, provider }: { contents: Content[]; message: string; asOf?: string; provider?: string }): Promise<ChatResult> {
+  const day = isDate(asOf) ? String(asOf) : DEFAULT_AS_OF;
+  const base: Content[] = Array.isArray(contents) ? contents.slice(-80) : [];
+  while (base.length && !(base[0].role === 'user' && base[0].parts?.some((p) => typeof p.text === 'string'))) base.shift();
+  // A provider can be forced (tests only): that provider alone, no fallback.
+  const forced = (PROVIDER_ORDER as string[]).includes(String(provider)) ? (provider as Provider) : null;
+  const order = forced ? [forced] : PROVIDER_ORDER;
+
+  const run = await runFallback(order, (p) => attempt(p, base, message, day),
+    (f) => console.log(`[chat] provider ${f.provider} failed (${f.kind}): ${f.message.slice(0, 160)}`));
+  if (!run.provider) {
+    const quota = allQuota(run.failures);
+    const reply = forced === 'gemini' && quota ? GEMINI_QUOTA_MESSAGE : UNAVAILABLE_MESSAGE;
+    return { reply, contents: base, toolCalls: [], drafts: [], model: null, provider: null, asOf: day, status: quota ? 'quota' : 'model_error' };
+  }
+  const { history, toolCalls, ctx, model, reply } = run.value;
   // Review mode is stated by the app, not left to the model: after 13 Apr 2025 every answer is results only and carries no drafts.
   const shown = isReviewMode(day) && !/review mode/i.test(reply)
     ? `Review mode (${day} is after the event): results only.
 
 ${reply}` : reply;
-  return { reply: shown, contents: history, toolCalls, drafts: isReviewMode(day) ? [] : ctx.drafts, model: candidates[modelIdx], asOf: day, status: 'ok' };
+  return { reply: shown, contents: history, toolCalls, drafts: isReviewMode(day) ? [] : ctx.drafts, model, provider: run.provider, asOf: day, status: 'ok' };
 }

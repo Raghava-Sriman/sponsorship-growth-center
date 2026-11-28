@@ -1,4 +1,5 @@
-// Chatbot test bank: node scripts/test-chat.mjs <baseUrl> [--only 1,2,3] [--skip-passed]
+// Chatbot test bank: node scripts/test-chat.mjs <baseUrl> [--only 1,2,3] [--skip-passed] [--provider gemini|groq|openrouter]
+// --provider forces that provider alone (no fallback) and writes tests/results/chat-bank-<provider>.json/.md; without it the normal chain runs.
 // Calls the real /api/chat endpoint (Gemini + SQL tools) and checks every answer against scripted expected values.
 // Results are written to tests/results/chat-bank.json and tests/results/chat-bank.md.
 // A case that hits the Gemini quota is recorded as "skipped (quota)", not as a pass.
@@ -8,7 +9,11 @@ const args = process.argv.slice(2);
 const BASE = (args.find((a) => a.startsWith('http')) || process.env.CHAT_BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
 const only = (args[args.indexOf('--only') + 1] || '').split(',').filter(Boolean).map(Number);
 const ONLY = args.includes('--only') ? new Set(only) : null;
-const RESULTS = 'tests/results/chat-bank.json';
+const PROVIDER = args.includes('--provider') ? args[args.indexOf('--provider') + 1] : null;
+if (args.includes('--provider') && !['gemini', 'groq', 'openrouter'].includes(PROVIDER)) { console.error('--provider must be gemini, groq or openrouter'); process.exit(2); }
+const SUFFIX = PROVIDER ? `-${PROVIDER}` : '';
+const RESULTS = `tests/results/chat-bank${SUFFIX}.json`;
+const RESULTS_MD = `tests/results/chat-bank${SUFFIX}.md`;
 const previous = fs.existsSync(RESULTS) ? JSON.parse(fs.readFileSync(RESULTS, 'utf8')) : { cases: [] };
 const SKIP_PASSED = args.includes('--skip-passed');
 const EVENT_END = '2025-04-13';
@@ -23,7 +28,7 @@ async function post(path, body) {
   if (!res.ok || j.error) throw new Error(j.error || `HTTP ${res.status}`);
   return j;
 }
-const ask = (message, asOf, contents = []) => post('/api/chat', { message, contents, asOf });
+const ask = (message, asOf, contents = []) => post('/api/chat', { message, contents, asOf, ...(PROVIDER ? { provider: PROVIDER } : {}) });
 const taskCount = async () => (await (await fetch(`${BASE}/api/tasks`)).json()).count;
 
 const checkLabels = (c) => [...c.checks.map((x) => x[0]), ...(isReview(c.asOf) ? [REVIEW_CHECK_LABEL] : [])];
@@ -129,7 +134,7 @@ for (const c of CASES) {
     const before = c.pre ? await taskCount() : null;
     const r = await ask(c.q, c.asOf, convHistory[c.conv] || []);
     if (c.pre) { r._countBefore = before; r._countAfter = await taskCount(); }
-    out.model = r.model; out.tools = r.toolCalls.map((t) => t.name); out.reply = r.reply;
+    out.model = r.provider ? `${r.provider}/${r.model}` : r.model; out.tools = r.toolCalls.map((t) => t.name); out.reply = r.reply;
     if (r.status === 'quota') { out.status = 'skipped (quota)'; }
     else if (r.status !== 'ok') { out.status = 'fail'; out.checks.push({ label: 'model answered', pass: false }); }
     else {
@@ -164,9 +169,9 @@ const summary = {
   skipped: merged.filter((c) => c?.status?.startsWith('skipped')).length,
 };
 fs.writeFileSync(RESULTS, JSON.stringify({ summary, cases: merged }, null, 2));
-const md = [`# Chatbot test bank results`, '', `Run ${summary.run_at} against ${BASE}: **${summary.passed} passed, ${summary.failed} failed, ${summary.skipped} skipped (quota)** of ${summary.total}.`, '',
+const md = [`# Chatbot test bank results${PROVIDER ? ` (provider: ${PROVIDER} only, no fallback)` : ' (provider chain: Gemini, Groq, OpenRouter)'}`, '', `Run ${summary.run_at} against ${BASE}: **${summary.passed} passed, ${summary.failed} failed, ${summary.skipped} skipped (quota)** of ${summary.total}.`, '',
   '| # | As of | Question | Result | Model | Checks |', '|---|---|---|---|---|---|',
   ...merged.filter(Boolean).map((c) => `| ${c.id} | ${c.asOf} | ${c.q.replace(/\|/g, '/')} | ${c.status} | ${c.model ?? '–'} | ${c.checks.map((x) => `${x.pass ? '✔' : '✖'} ${x.label}`).join('<br>')} |`)].join('\n');
-fs.writeFileSync('tests/results/chat-bank.md', md + '\n');
+fs.writeFileSync(RESULTS_MD, md + '\n');
 console.log(`\n${summary.passed} passed, ${summary.failed} failed, ${summary.skipped} skipped (quota) of ${summary.total}. Results: ${RESULTS}`);
 process.exit(summary.failed ? 1 : 0);
