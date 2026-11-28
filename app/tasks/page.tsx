@@ -30,7 +30,7 @@ export default async function Tasks({ searchParams }: { searchParams: Promise<Re
       <PageHeader title="Tasks"
         subtitle={<>Execution tracker. Overdue = not done and due before the as-of date ({istDate(asOf)}), because the app replays 2025 history.{ownerId && <> Showing <b>your tasks only</b> (demo role).</>}</>} />
       <Card title="New task"><NewTask owners={owners as never} asOf={asOf} initiatives={initiatives} /></Card>
-      <Card title={`Tasks (${tasks.length})`} subtitle={overdue ? `${overdue} overdue` : undefined} right={<TaskFilters owners={owners as never} initiatives={initiatives} />}>
+      <Card tour="task-list" title={`Tasks (${tasks.length})`} subtitle={overdue ? `${overdue} overdue` : undefined} right={<TaskFilters owners={owners as never} initiatives={initiatives} />}>
         {tasks.length === 0 ? <Note>No tasks match. Create one above, or draft them from the Pipeline page or the chat.</Note> : (
           <TableWrap>
             <table className="data">

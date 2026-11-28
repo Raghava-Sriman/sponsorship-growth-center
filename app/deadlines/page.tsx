@@ -97,7 +97,7 @@ export default async function Deadlines({ searchParams }: { searchParams: Promis
         )}
       </Card>
 
-      <Card title={`Alerts (${reds.length})`} subtitle="Each red deal with its reason. Create task shows a draft first; nothing is saved until you confirm."
+      <Card tour="deadline-alerts" title={`Alerts (${reds.length})`} subtitle="Each red deal with its reason. Create task shows a draft first; nothing is saved until you confirm."
         right={!review && reds.length > 0 ? <TaskDraftButton label={`Create ${reds.length} tasks`} tasks={reds.map(task)} /> : undefined}>
         {reds.length === 0 ? <p className="text-sm text-muted">No red deadlines on this date.</p> : (
           <ul className="divide-y divide-line">

@@ -50,7 +50,7 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
         subtitle={<>Computed live in SQL (plan_scenarios, plan_2026, plan_bets, plan_capacity) from the assumptions table: an exact port of <code>sponsor_model_v5.py</code>.
           Every number is a plan figure. Tags: [D] dataset, [G] GHC experience, [A] assumption, [S] simulated.</>} />
 
-      <Card title="Scenarios: expected cash before the fest (signed cash in brackets)" subtitle="Change any assumption below and every number on this page recalculates.">
+      <Card tour="plan-scenarios" title="Scenarios: expected cash before the fest (signed cash in brackets)" subtitle="Change any assumption below and every number on this page recalculates.">
         <TableWrap>
           <table className="data">
             <thead><tr><th>Scenario</th><th>Rule</th><th className="r">Opportunities</th><th className="r">Deals</th><th className="r">Avg cash deal</th><th className="r">Signed cash</th><th className="r">Cash before fest</th></tr></thead>

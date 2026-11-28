@@ -80,7 +80,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           </div>
           <div className="mt-2 text-xs">2026 plan [A]: low {lakh(Number(fc.plan_low_lakh) * 1e5)} · base <b>{lakh(Number(fc.plan_base_lakh) * 1e5)}</b> · stretch <b>{lakh(Number(fc.plan_stretch_lakh) * 1e5)}</b> (2025 modelled {lakh(Number(fc.plan_2025_lakh) * 1e5)}, no payment data)</div>
         </section>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div data-tour="kpis" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat label="Cash received before fest [S]" value={<>{lakh(c.received_before_event_inr)}<Sim /></>}
             sub={<span className="flex flex-wrap items-center gap-1">{pct(c.collected_vs_plan)} of plan <SimulatedBadge /></span>} />
           <Stat label="Forecast to event day" value={<>{Number(fc.projected_confirmed).toFixed(1)} <span className="text-base font-normal text-muted">/ {fc.target}</span></>}
@@ -96,7 +96,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
 
       {ownerId ? (
         <>
-          <MyTodos name={myName} tasks={data.tasks} suggestions={data.suggestions} progress={data.progress[0]} asOf={asOf} review={review} />
+          <div data-tour="todos"><MyTodos name={myName} tasks={data.tasks} suggestions={data.suggestions} progress={data.progress[0]} asOf={asOf} review={review} /></div>
           <MyWork name={myName} deals={myDeals} asOf={asOf} />
         </>
       ) : <TeamTable rows={team} asOf={asOf} completion={data.completion} plan={{ actual: Number(t.partnerships_actual), goal: Number(t.partnerships_goal) }} />}

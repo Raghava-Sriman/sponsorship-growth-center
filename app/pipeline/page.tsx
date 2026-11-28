@@ -70,12 +70,12 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
       <PageHeader title="Pipeline"
         subtitle={<>Opportunities as of {istDate(asOf)}. Changing a stage inserts a new history row effective at the end of {istDate(asOf)} (IST);
           earlier snapshots stay unchanged. Lost and withdrawn need a reason.</>}>
-        <NewDealButton asOf={asOf} review={review} brands={d.brands as never} campaigns={d.campaigns as never} owners={d.owners as never}
-          tiers={d.tierList.map((x) => ({ tier: x.tier, price_inr: x.price_inr })) as never} />
+        <span data-tour="new-deal" className="inline-block"><NewDealButton asOf={asOf} review={review} brands={d.brands as never} campaigns={d.campaigns as never} owners={d.owners as never}
+          tiers={d.tierList.map((x) => ({ tier: x.tier, price_inr: x.price_inr })) as never} /></span>
       </PageHeader>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_27rem]">
-        <Card title={`${show === 'open' ? 'Open' : 'All'} opportunities (${rows.length})`}
+        <Card tour="opp-list" title={`${show === 'open' ? 'Open' : 'All'} opportunities (${rows.length})`}
           right={<a className="text-xs font-semibold text-accent" href={`?${new URLSearchParams({ ...(asOf !== '2025-04-20' ? { asof: asOf } : {}), ...(show === 'open' ? { show: 'all' } : {}) })}`}>
             {show === 'open' ? 'Show closed too' : 'Open only'}</a>}>
           <TableWrap maxH="38rem">
@@ -136,7 +136,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
       </div>
 
       <div id="idle" />
-      <Card title={`Idle qualified brands (${idle.length})`}
+      <Card tour="idle-brands" title={`Idle qualified brands (${idle.length})`}
         subtitle="Latest qualification is 'qualified' but the brand has no opportunity. 7-day rule: each is auto-assigned to the account owner with the lowest load (open opportunities + open tasks) (counting this batch); 7+ days waiting = escalate to the head."
         right={review ? undefined : <div className="flex flex-wrap gap-2">
           <TaskDraftButton label={`Rebalance: draft ${warmIdleTasks.length} warm tasks`} tasks={warmIdleTasks} />

@@ -9,6 +9,7 @@ export async function act<T = Record<string, unknown>>(action: string, args: Rec
   });
   const j = await res.json();
   if (!res.ok || j.error) throw new Error(j.error || `HTTP ${res.status}`);
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('sgc-action', { detail: { action, args, rows: j.rows } }));
   return j.rows as T[];
 }
 

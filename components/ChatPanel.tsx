@@ -62,7 +62,7 @@ export default function ChatPanel() {
   const [unread, setUnread] = useState(0);
   const openRef = useRef(false);
   const endRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { openRef.current = open; if (open) setUnread(0); }, [open]);
+  useEffect(() => { openRef.current = open; if (open) setUnread(0); window.dispatchEvent(new CustomEvent('sgc-chat-open', { detail: open })); }, [open]);
 
   useEffect(() => {
     try {
@@ -88,6 +88,7 @@ export default function ChatPanel() {
       if (!res.ok || j.error) throw new Error(j.error || `HTTP ${res.status}`);
       setContents(j.contents);
       if (!openRef.current) setUnread((u) => u + 1);
+      window.dispatchEvent(new CustomEvent('sgc-chat-answered', { detail: { question: text, reply: j.reply, status: j.status, drafts: (j.drafts ?? []).length } }));
       setMsgs((m) => [...m, {
         role: 'assistant', text: j.reply || 'No answer came back. Please try again.', toolCalls: j.toolCalls, model: j.model, provider: j.provider, cached: !!j.cached, dataOnly: j.status === 'data_only',
         notice: j.status && j.status !== 'ok', drafts: (j.drafts ?? []).map((d: Draft) => ({ ...d, state: 'pending' })),
@@ -103,8 +104,11 @@ export default function ChatPanel() {
   useEffect(() => {
     // The guided demo asks questions through this event.
     const onAsk = (e: Event) => { setOpen(true); void sendRef.current(String((e as CustomEvent).detail ?? '')); };
+    // The guided tour puts a question in the input box (the user presses Send).
+    const onPrefill = (e: Event) => { setOpen(true); setInput(String((e as CustomEvent).detail ?? '')); };
     window.addEventListener('sgc-ask', onAsk);
-    return () => window.removeEventListener('sgc-ask', onAsk);
+    window.addEventListener('sgc-prefill', onPrefill);
+    return () => { window.removeEventListener('sgc-ask', onAsk); window.removeEventListener('sgc-prefill', onPrefill); };
   }, []);
 
   async function confirm(mi: number, di: number) {
@@ -216,7 +220,7 @@ export default function ChatPanel() {
             <div ref={endRef} />
           </div>
           <form className="flex gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); send(input); }}>
-            <input className="flex-1" placeholder="Ask a question…" value={input} onChange={(e) => setInput(e.target.value)} aria-label="Message" />
+            <input data-tour="chat-input" className="flex-1" placeholder="Ask a question…" value={input} onChange={(e) => setInput(e.target.value)} aria-label="Message" />
             <button disabled={busy || !input.trim()} className="rounded-md bg-accent-strong px-3 py-1.5 text-sm font-semibold text-white">Send</button>
           </form>
         </aside>

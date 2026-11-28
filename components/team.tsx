@@ -13,7 +13,7 @@ export function TeamTable({ rows, asOf, plan, completion = [] }: { rows: R[]; as
   const planW = completion.reduce((s, c) => s + Number(c.planned_week ?? 0), 0);
   const pctText = (done: number, planned: number) => (planned > 0 ? `${Math.round((100 * done) / planned)}%` : 'no tasks due');
   return (
-    <Card title="Team (sponsorship head view)" subtitle={passed
+    <Card tour="team-table" title="Team (sponsorship head view)" subtitle={passed
       ? 'T-30 (MoU lock) has passed: the last column counts open deals that missed it.'
       : 'At risk of missing T-30 = open deals still before proposal, or with no stage change for 14+ days.'}
       right={<Link href={withAsOf('/deadlines', asOf)} className="text-xs font-semibold text-accent">Deadlines →</Link>}>

@@ -47,7 +47,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
           <Stat label="Overdue" value={<>{inr(c.overdue_unpaid_inr)}<Sim /></>} tone="bad" />
         </div>
       )}
-      <Card title={`Invoices (${payments.length})`} right={<SimulatedBadge />}>
+      <Card tour="invoices" title={`Invoices (${payments.length})`} right={<SimulatedBadge />}>
         <TableWrap>
           <table className="data">
             <thead><tr><th>Sponsor</th><th className="r">Invoice</th><th>Invoiced</th><th>Due</th><th className="r">Received</th><th>Received on</th><th>Status</th><th>Note</th><th></th></tr></thead>

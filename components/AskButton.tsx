@@ -1,5 +1,7 @@
 'use client';
-import { askAnalyst } from '@/components/GuidedDemo';
+export function askAnalyst(q: string) {
+  window.dispatchEvent(new CustomEvent('sgc-ask', { detail: q }));
+}
 
 // Sends a question to the AI analyst panel.
 export function AskButton({ q, label }: { q: string; label: string }) {

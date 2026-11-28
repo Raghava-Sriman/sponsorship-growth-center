@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { DATA_LABEL, DEFAULT_AS_OF, isReviewMode, lakh, parseAsOf, withAsOf } from '@/lib/format';
 import { addDays } from '@/lib/dates';
-import GuidedDemo from '@/components/GuidedDemo';
+import Tour, { TourLauncher } from '@/components/Tour';
 
 type Item = { href: string; label: string; asOf?: string; note?: string };
 const GROUPS: { key: string; label: string; items: Item[] }[] = [
@@ -111,7 +111,7 @@ function WeeklyLoop({ asOf, pathname, go }: { asOf: string; pathname: string; go
 }
 
 // One line per view: which phase it belongs to and the decision it supports (owner's brief: past / present / future views).
-const VIEWS: { prefix: string; phase: string; decision: string }[] = [
+const VIEWS: { prefix: string; phase: string; decision: string; purpose?: string; first?: string }[] = [
   { prefix: '/plan', phase: 'Pre-launch (future)', decision: 'How many partnerships and how much cash to commit to for 2026, and which bets to fund.' },
   { prefix: '/replay', phase: 'Pre-launch (past)', decision: 'Would our flags have told us earlier in 2025? Which signals to trust in 2026.' },
   { prefix: '/data', phase: 'Pre-launch (past)', decision: 'Can we trust the numbers? Every dataset trap and whether the app handles it.' },
@@ -135,21 +135,64 @@ const VIEWS: { prefix: string; phase: string; decision: string }[] = [
 ];
 
 function ViewStrip({ pathname }: { pathname: string }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [pathname]);
   const v = VIEWS.find((x) => (x.prefix === '/' ? pathname === '/' : pathname.startsWith(x.prefix)));
   if (!v) return null;
+  const help = HELP[v.prefix];
   return (
-    <div className="border-b border-line bg-surface px-4 py-1 text-xs text-muted">
-      <div className="mx-auto max-w-[1400px]"><b className="text-ink">{v.phase}</b> · Decision this view supports: {v.decision}</div>
+    <div className="relative border-b border-line bg-surface px-4 py-1 text-xs text-muted">
+      <div className="mx-auto flex max-w-[1400px] items-center gap-2">
+        <span><b className="text-ink">{v.phase}</b> · Decision this view supports: {v.decision}</span>
+        {help && (
+          <button onClick={() => setOpen(!open)} aria-expanded={open} aria-label="What is this page for?" title="What is this page for?"
+            className="ml-auto grid h-5 w-5 shrink-0 place-items-center rounded-full border border-line font-bold text-ink hover:border-accent">?</button>
+        )}
+      </div>
+      {open && help && (
+        <div role="dialog" aria-label="About this page" className="absolute right-4 z-40 mt-1 w-[min(92vw,24rem)] rounded-lg border border-line bg-surface p-3 text-xs text-ink shadow-lg">
+          <div className="font-semibold">What this page is for</div><p className="mt-0.5 text-muted">{help.purpose}</p>
+          <div className="mt-2 font-semibold">Decision it supports</div><p className="mt-0.5 text-muted">{v.decision}</p>
+          <div className="mt-2 font-semibold">First thing to do</div><p className="mt-0.5 text-muted">{help.first}</p>
+          <button onClick={() => setOpen(false)} className="mt-2 rounded border border-line px-2 py-0.5">Close</button>
+        </div>
+      )}
     </div>
   );
 }
+
+// "?" popover text per page: what it is for and the first thing to do.
+const HELP: Record<string, { purpose: string; first: string }> = {
+  '/': { purpose: 'The command center: where you are against the 28-partnership target and the north star (verified cash received before the fest).', first: 'Read the four KPI cards, then open the top action this week.' },
+  '/plan': { purpose: 'The 2026 model: the funnel, scenarios, bets and capacity behind the deck, recalculated from editable assumptions.', first: 'Check the Base and Stretch cash before the fest, then try the weeks input (8 weeks = over capacity).' },
+  '/replay': { purpose: 'Replays 2025 week by week to test whether the flags would have warned in time.', first: 'Slide to 10 Feb and see which flags fired.' },
+  '/data': { purpose: 'Every trap in the dataset and a live pass / fail against the expected values.', first: 'Confirm every row passes; upload a changed workbook to see what moves.' },
+  '/brief': { purpose: 'The Monday review on one page: pace, red and amber flags, overdue tasks and three actions with owners.', first: 'Turn one action into a task (it asks you to confirm).' },
+  '/pipeline': { purpose: 'Every opportunity with stage, value and owner; idle qualified brands; stale deals.', first: 'Hand the idle warm brands to the suggested owners, or move a deal to its next stage.' },
+  '/deadlines': { purpose: 'One bar per open deal against T-40, T-35, T-30 and T-7; red rows are behind.', first: 'Open the alerts list and create a task for the most urgent red deal.' },
+  '/tasks': { purpose: 'Who does what by when; overdue tasks are highlighted against the as-of date.', first: 'Filter by owner and close anything done.' },
+  '/initiatives': { purpose: 'The five bets with their KPI, owner, budget and scale / change / stop flag.', first: 'Find any bet flagged change or stop and read its action.' },
+  '/campaigns': { purpose: 'Every sponsor campaign with stage counts, conversion, reply rate by touch and cost per rupee raised.', first: 'Compare warm and cold campaigns: which source closes?' },
+  '/owners': { purpose: 'The team view: each owner\'s brands, open deals, tasks, overdue items and deals at risk.', first: 'Look for an owner with many brands and no open deals: that is where brands stall.' },
+  '/results': { purpose: 'How 2025 finished against the target, after the event (review mode, results only).', first: 'Read what never closed.' },
+  '/report': { purpose: 'A results report per sponsor with deliverable proof status (simulated).', first: 'Create the T+14 renewal task for a sponsor.' },
+  '/renewals': { purpose: 'The 2025 sponsors and their 2026 renewal status.', first: 'Draft outreach for the largest 2025 sponsor (nothing is sent).' },
+  '/log': { purpose: 'Every edit with who, what, old and new value; reset the demo data here.', first: 'Check the last change, or reset the demo before a walkthrough.' },
+  '/payments': { purpose: 'Simulated invoices and receipts: what is due before the event and what has been received.', first: 'Mark a matured invoice received and watch the cash numbers move.' },
+  '/budgets': { purpose: 'Costs per campaign and bet, and cost per rupee raised.', first: 'Find the campaign with the lowest cost per rupee raised.' },
+  '/changes': { purpose: 'What changed between two dates: stage moves, new qualified brands, withdrawals.', first: 'Compare last week with this week (the Verify step).' },
+  '/deliverables': { purpose: 'What each sponsor was promised and whether proof was logged (simulated).', first: 'Find deliverables still pending proof.' },
+  '/about': { purpose: 'What the tool does, how it is built and what is deliberately not built.', first: 'Read the future scope.' },
+};
 
 function RoleSwitcher({ owners }: { owners: { owner_id: string; owner_name: string }[] }) {
   const router = useRouter();
   const [role, setRole] = useState('head');
   useEffect(() => {
-    const m = document.cookie.match(/(?:^|; )sgc_role=([^;]+)/);
-    if (m) setRole(decodeURIComponent(m[1]));
+    const read = () => { const m = document.cookie.match(/(?:^|; )sgc_role=([^;]+)/); setRole(m ? decodeURIComponent(m[1]) : 'head'); };
+    read();
+    window.addEventListener('sgc-role', read);
+    return () => window.removeEventListener('sgc-role', read);
   }, []);
   return (
     <label className="flex items-center gap-1.5 text-xs text-muted" title="Demo only: no login. Changes what the home, deadlines, pipeline and tasks pages show.">
@@ -159,6 +202,7 @@ function RoleSwitcher({ owners }: { owners: { owner_id: string; owner_name: stri
           const v = e.target.value;
           setRole(v);
           document.cookie = `sgc_role=${encodeURIComponent(v)}; path=/; max-age=${60 * 60 * 24 * 30}; samesite=lax`;
+          window.dispatchEvent(new CustomEvent('sgc-role', { detail: v }));
           router.refresh();
         }}>
         <option value="head">Sponsorship head</option>
@@ -216,7 +260,7 @@ export default function Nav({ owners = [] }: { owners?: { owner_id: string; owne
           </nav>
           <div className="ml-auto flex flex-wrap items-center gap-3">
             <RoleSwitcher owners={owners} />
-            <GuidedDemo />
+            <TourLauncher />
             <span className="hidden rounded bg-neutral-bg px-2 py-1 text-xs font-medium text-muted xl:inline">
               {isPlan ? '2026 plan model' : DATA_LABEL}
             </span>
@@ -232,6 +276,7 @@ export default function Nav({ owners = [] }: { owners?: { owner_id: string; owne
       </header>
       {!isPlan && <WeeklyLoop asOf={asOf} pathname={pathname} go={go} />}
       <ViewStrip pathname={pathname} />
+      <Tour />
       {!isPlan && isReviewMode(asOf) && <ReviewBanner asOf={asOf} />}
     </>
   );

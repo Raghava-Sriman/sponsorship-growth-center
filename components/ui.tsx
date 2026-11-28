@@ -12,11 +12,11 @@ export function PageHeader({ title, subtitle, children }: { title: string; subti
   );
 }
 
-export function Card({ title, subtitle, children, className = '', right }: {
-  title?: ReactNode; subtitle?: ReactNode; children: ReactNode; className?: string; right?: ReactNode;
+export function Card({ title, subtitle, children, className = '', right, tour }: {
+  title?: ReactNode; subtitle?: ReactNode; children: ReactNode; className?: string; right?: ReactNode; tour?: string;
 }) {
   return (
-    <section className={`rounded-xl border border-line bg-surface p-4 ${className}`}>
+    <section data-tour={tour} className={`rounded-xl border border-line bg-surface p-4 ${className}`}>
       {(title || right) && (
         <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
           <div>
