@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "seed": "node scripts/seed.mjs remote",
-    "test": "node --test --test-reporter=spec tests/metrics.test.mjs tests/deals.test.mjs tests/todos.test.mjs tests/rpc.test.mjs tests/migrate.test.mjs tests/crosscheck.test.mjs tests/llm.test.mjs tests/final.test.mjs",
+    "test": "node --test --test-reporter=spec tests/metrics.test.mjs tests/deals.test.mjs tests/todos.test.mjs tests/rpc.test.mjs tests/migrate.test.mjs tests/crosscheck.test.mjs tests/llm.test.mjs tests/final.test.mjs tests/evals.test.mjs",
     "test:remote": "node scripts/test-remote.mjs",
     "test:chat": "node scripts/test-chat.mjs",
     "setup-sql": "node scripts/build-setup-sql.mjs",

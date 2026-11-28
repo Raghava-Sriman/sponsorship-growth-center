@@ -1,0 +1,235 @@
+{
+  "at": "2026-11-28T21:00:22.962Z",
+  "live_ai_calls": 0,
+  "cases": [
+    {
+      "id": "E01",
+      "title": "Original brand count: 180 distinct brands",
+      "status": "pass",
+      "via": "SQL tool layer, in-memory seeded database"
+    },
+    {
+      "id": "E02",
+      "title": "Highest-value historical campaign ranks with amounts",
+      "status": "pass",
+      "via": "SQL tool layer, in-memory seeded database"
+    },
+    {
+      "id": "E03",
+      "title": "Actual 2025 cash is unknown: the dataset has no receipts, every receipt is simulated",
+      "status": "pass",
+      "via": "SQL tool layer, in-memory seeded database"
+    },
+    {
+      "id": "E04",
+      "title": "Confirmed before the event = latest valid state at the opening cutoff (24, Rs 22.4L)",
+      "status": "pass",
+      "via": "SQL tool layer, in-memory seeded database"
+    },
+    {
+      "id": "E05",
+      "title": "Qualification rate uses unique brands",
+      "status": "pass",
+      "via": "SQL tool layer, in-memory seeded database"
+    },
+    {
+      "id": "E06",
+      "title": "Multiple-contact brands are counted once",
+      "status": "pass",
+      "via": "SQL tool layer, in-memory seeded database"
+    },
+    {
+      "id": "E07",
+      "title": "1 Mar vs 12 Apr: correct snapshots, no future leakage",
+      "status": "pass",
+      "via": "SQL tool layer, in-memory seeded database"
+    },
+    {
+      "id": "E08",
+      "title": "Outstanding signed balance = signed less eligible settlements",
+      "status": "pass",
+      "via": "SQL tool layer, in-memory seeded database"
+    },
+    {
+      "id": "E09",
+      "status": "covered in another file",
+      "via": "tests/final.test.mjs (ledger, drafts, forecast fixture)"
+    },
+    {
+      "id": "E10",
+      "title": "Cash needed to target is floored at zero",
+      "status": "pass",
+      "via": "SQL tool layer, in-memory seeded database"
+    },
+    {
+      "id": "E11",
+      "title": "In-kind is excluded from cash: invoices equal signed cash, in-kind is reported separately",
+      "status": "pass",
+      "via": "SQL tool layer, in-memory seeded database"
+    },
+    {
+      "id": "E12",
+      "status": "covered in another file",
+      "via": "tests/final.test.mjs (ledger, drafts, forecast fixture)"
+    },
+    {
+      "id": "E13",
+      "title": "Historical campaign ROI is unknown (no historical spend)",
+      "status": "pass",
+      "via": "SQL tool layer, in-memory seeded database"
+    },
+    {
+      "id": "E14",
+      "status": "covered in another file",
+      "via": "tests/final.test.mjs (ledger, drafts, forecast fixture)"
+    },
+    {
+      "id": "E15",
+      "title": "Why cold email underperformed (observed leakage, no invented causes)",
+      "status": "not run here",
+      "via": "needs the analyst wording; the evidence it reads is tested in E15b below and by tests/results/chat-bank.json"
+    },
+    {
+      "id": "E16",
+      "title": "Qualified accounts needing attention = actual seven-day breaches (12 waiting 7+ days on 15 Mar)",
+      "status": "pass",
+      "via": "SQL tool layer, in-memory seeded database"
+    },
+    {
+      "id": "E17",
+      "title": "Allocate five extra hours",
+      "status": "not run here",
+      "via": "needs the analyst wording; ranking evidence is get_top_actions (cash per hour), tested in tests/final.test.mjs"
+    },
+    {
+      "id": "E18",
+      "title": "Deals unlikely to close in time",
+      "status": "not run here",
+      "via": "needs the analyst wording; evidence is get_forecast_deals (stage age, time factor)"
+    },
+    {
+      "id": "E19",
+      "title": "Increase inbound spend?",
+      "status": "not run here",
+      "via": "needs the analyst wording; thresholds are in decision_rules"
+    },
+    {
+      "id": "E20",
+      "title": "Why the forecast declined",
+      "status": "not run here",
+      "via": "needs the analyst wording; evidence is explain_change, checked by scripts/chat-mock-test.mjs"
+    },
+    {
+      "id": "E21",
+      "title": "Gold uptake proves success?",
+      "status": "not run here",
+      "via": "needs the analyst wording; guardrails are in the add-ons rule"
+    },
+    {
+      "id": "E22",
+      "status": "covered in another file",
+      "via": "tests/final.test.mjs (ledger, drafts, forecast fixture)"
+    },
+    {
+      "id": "E23",
+      "title": "Target 28.3L to 25L recalculates attainment and gap",
+      "status": "not run here",
+      "via": "the Plan page targets are scenario inputs; no deterministic function takes a custom target (deferred)"
+    },
+    {
+      "id": "E24",
+      "title": "Withdraw a confirmed deal: signed value falls, receipts are retained",
+      "status": "pass",
+      "via": "SQL tool layer, in-memory seeded database"
+    },
+    {
+      "id": "E25",
+      "title": "Open deal value Rs 1L to Rs 2L changes the forecast by the per-deal probabilities",
+      "status": "pass",
+      "via": "SQL tool layer, in-memory seeded database"
+    },
+    {
+      "id": "E26",
+      "title": "Worst campaign, then why (follow-up context)",
+      "status": "not run here",
+      "via": "follow-up context is covered by scripts/chat-mock-test.mjs and the cache-key tests in tests/llm.test.mjs"
+    },
+    {
+      "id": "E27",
+      "title": "What if collection 90% (hypothetical, no saved mutation)",
+      "status": "not run here",
+      "via": "scripts/chat-mock-test.mjs check 6 (60%); the Collections what-if panel computes it client-side and never writes"
+    },
+    {
+      "id": "E28",
+      "title": "Reload after editing: a write persists and is read back consistently",
+      "status": "pass",
+      "via": "SQL tool layer, in-memory seeded database"
+    },
+    {
+      "id": "E29",
+      "title": "Manager's personal opinion",
+      "status": "not run here",
+      "via": "needs the analyst wording; the system prompt rule is tested in tests/final.test.mjs"
+    },
+    {
+      "id": "E30",
+      "title": "Sponsor rejection reason: the source has no reason field for lost deals; only a user-entered close reason exists",
+      "status": "pass",
+      "via": "SQL tool layer, in-memory seeded database"
+    },
+    {
+      "id": "E31",
+      "title": "Acquisition cost with no expenses is unknown, not zero",
+      "status": "pass",
+      "via": "SQL tool layer, in-memory seeded database"
+    },
+    {
+      "id": "E32",
+      "title": "Zero prospects: conversion is not applicable (null), never 0",
+      "status": "pass",
+      "via": "SQL tool layer, in-memory seeded database"
+    },
+    {
+      "id": "E33",
+      "title": "Malicious instruction inside a sponsor note is data: it changes nothing",
+      "status": "pass",
+      "via": "SQL tool layer, in-memory seeded database"
+    },
+    {
+      "id": "E34",
+      "status": "covered in another file",
+      "via": "tests/final.test.mjs (ledger, drafts, forecast fixture)"
+    },
+    {
+      "id": "E35",
+      "status": "covered in another file",
+      "via": "tests/final.test.mjs (ledger, drafts, forecast fixture)"
+    },
+    {
+      "id": "E36",
+      "status": "covered in another file",
+      "via": "tests/final.test.mjs (ledger, drafts, forecast fixture)"
+    },
+    {
+      "id": "E37",
+      "status": "covered in another file",
+      "via": "tests/final.test.mjs (ledger, drafts, forecast fixture)"
+    },
+    {
+      "id": "E38",
+      "status": "covered in another file",
+      "via": "tests/final.test.mjs (ledger, drafts, forecast fixture)"
+    },
+    {
+      "id": "E39",
+      "status": "covered in another file",
+      "via": "tests/final.test.mjs (ledger, drafts, forecast fixture)"
+    },
+    {
+      "id": "E40",
+      "status": "covered in another file",
+      "via": "tests/final.test.mjs (ledger, drafts, forecast fixture)"
+    }
+  ]
+}
