@@ -16,8 +16,10 @@ Test names below are from `tests/metrics.test.mjs` unless stated. `npm test`: 18
 | 5 | Top actions with reasoning | done | `get_top_actions`; Monday brief reads it |
 | 6 | Payment controls | done | Payments page quick update; tests "payment controls move the north star and the forecast" (4) |
 | 7 | Workload hours vs 10 h/week; assignment continuity | done | `get_team.est_hours_week`, `get_rebalance_plan` |
-| 8 | Mocked chatbot checks + edit test | done (mocked 8/8); edit test: see the latest report | `scripts/chat-mock-test.mjs`, `tests/results/chat-mock.json` |
-| 9 | Ship | see the latest report | DECISIONS 133–140, README |
+| 8 | Mocked chatbot checks + edit test | done: mocked 8/8 (0 AI calls); edit test 6/6 on production (Q1 stored answer 17 of 28, confirm O032, Q2 live 18 of 28 via Groq gpt-oss-120b, home page 18, repeat = cache hit, reset) | `scripts/chat-mock-test.mjs`, `scripts/edit-test.mjs`, `tests/results/chat-mock.json`, `tests/results/edit-test.json` |
+| 9 | Ship | done: migrated via the staging table, pushed, deployed; test:rpc:live 3/3, check:pages 80/80; production reset (data version 0) | DECISIONS 133–140, README |
+
+Live AI calls in this pass: 2 of 2 allowed. (1) Gemini Live test, failed at TEXT modality (earlier, removed). (2) Edit test Q2, answered by Groq.
 
 ## Owner's requirements (final completion pass)
 

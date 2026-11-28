@@ -1,0 +1,49 @@
+{
+  "base": "https://sponsorship-growth-center.vercel.app",
+  "at": "2026-11-28T20:05:48.173Z",
+  "live_ai_questions": 1,
+  "steps": [
+    {
+      "name": "Q1 from stored answers (no AI): 17 of 28",
+      "ok": true,
+      "detail": {
+        "cached": true,
+        "reply": "As of 15 Mar 2025 under the Sponsor revised plan [A], 17 [D] partnerships are confirmed against a goal of 28 [D], leaving a gap of 11 [D].\n\n* Confirmed value is"
+      }
+    },
+    {
+      "name": "confirm O032",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "name": "Q2 after the edit (live analyst): 18",
+      "ok": true,
+      "detail": {
+        "status": "ok",
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "reply": "As of 2025‑03‑15 under the Sponsor revised plan, **18 partnerships are confirmed out of a target of 28** (10 short) [D].\n\n- Partnerships target: 28 [D]  \n- Partnerships confirmed: 18 [D]  \n- Gap to ta"
+      }
+    },
+    {
+      "name": "reload: home page shows 18 confirmed",
+      "ok": true,
+      "detail": {
+        "found18of28": true
+      }
+    },
+    {
+      "name": "ask again: cache hit, same answer, no AI",
+      "ok": true,
+      "detail": {
+        "cached": true
+      }
+    },
+    {
+      "name": "reset demo data",
+      "ok": true,
+      "detail": "ok"
+    }
+  ]
+}
