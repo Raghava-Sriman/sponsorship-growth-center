@@ -210,7 +210,10 @@ async function rawRpcSource<T = Row>(fn: RpcName, args: Record<string, unknown> 
     return rows as T[]; // type parsers in scripts/lib/db.mjs already match PostgREST's shapes
   }
   const client = ctx ? supabaseWith(headersFor(ctx)) : supabase();
-  let { data, error } = await limited(() => client.rpc(fn, clean));
+  const tq = Date.now(); let started = tq;
+  let { data, error } = await limited(() => { started = Date.now(); return client.rpc(fn, clean); });
+  const tEnd = Date.now();
+  if (tEnd - tq > 1500) console.warn(`[slow-rpc] ${fn} total=${tEnd - tq}ms queue=${started - tq}ms db+network=${tEnd - started}ms`);
   // A read that hits the database's statement timeout under a burst of cold queries (e.g. right after a reset) is retried once.
   if (error && !ctx && /statement timeout|canceling statement/i.test(error.message)) {
     await new Promise((r) => setTimeout(r, 400));
