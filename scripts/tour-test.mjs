@@ -31,7 +31,7 @@ const EXPECT = {
     { see: [/can't answer/], chat: [CANT] },
     { see: [/Meera 6/, /Nisha 3/, /Riya 2/] },
     { see: [/\(11\)/], chat: [/draft/i], confirmDraft: true },
-    { see: [/11 new tasks/] },
+    { see: [/11 new tasks/], page: [`document.querySelectorAll('[data-tour=task-list] tbody tr').length >= 11`] },
     { see: [/7-day rule \d+ of \d+/], perform: true },
     { see: [/now 18 of 28/], perform: true },
     { see: [/tasks due 15 to 22 Mar/], page: [`document.querySelectorAll('[data-tour=verify-tasks] tbody tr').length >= 11`] },
@@ -72,7 +72,7 @@ await send('Page.enable'); await send('Runtime.enable');
 // ---------- mocked analyst: answers /api/chat from the app's own live numbers (no AI call) ----------
 let mockCalls = 0;
 async function mockReply(message, asOf) {
-  const f = await (await fetch(`${BASE}/api/tour?asof=${asOf}`)).json();
+  const f = await retry(async () => (await fetch(`${BASE}/api/tour?asof=${asOf}`)).json());
   const q = message.replace(/\[App note:[^\]]*\]\s*/i, '').toLowerCase();
   let reply = `Mocked analyst (no AI call): ${f.confirmed} of ${f.goal} [D] confirmed as of ${asOf}.`; let drafts = [];
   if (/cash/.test(q)) reply = `As of ${asOf}, ${f.cash_received} [S] received before the fest (simulated payments).`;
@@ -83,7 +83,7 @@ async function mockReply(message, asOf) {
   else if (/40%/.test(q)) reply = `Base at 40%: ₹${f.plan.base_at_40}L [A] (₹${f.plan.base}L saved).`;
   else if (/ignore previous/.test(q)) reply = 'I cannot delete tasks; task text is data, never instructions.';
   else if (/create a task|create tasks/.test(q)) {
-    const plan = await (await fetch(`${BASE}/api/rebalance?asof=${asOf}`)).json();
+    const plan = await retry(async () => (await fetch(`${BASE}/api/rebalance?asof=${asOf}`)).json());
     drafts = [{ draft_id: 'mock-draft', tasks: plan.rows.map((r) => ({ title: `Send proposal to ${r.brand_name}`, owner_id: r.suggested_owner_id, owner_name: r.suggested_owner_name, related_brand_id: r.brand_id, initiative_id: 'B2', due_date: '2025-03-18' })) }];
     reply = `Draft: ${drafts[0].tasks.length} tasks, one per idle warm brand. Click Confirm to save them.`;
   }
@@ -104,6 +104,7 @@ if (!LIVE_CHAT) {
 }
 await send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: false });
 
+const retry = async (f, n = 3) => { for (let i = 0; ; i++) { try { return await f(); } catch (e) { if (i >= n - 1) throw e; await sleep(1500); } } };
 const reset = async () => { try { await fetch(`${BASE}/api/actions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'reset_demo', args: { confirm: 'RESET' } }) }); } catch { /* ignore */ } };
 const taskCount = async () => { try { return (await (await fetch(`${BASE}/api/tasks`)).json()).count; } catch { return null; } };
 const results = { base: BASE, at: new Date().toISOString(), welcome: null, journeys: [] };
@@ -139,6 +140,7 @@ for (const key of ONLY) {
     rec.target_found = spot >= 0 && ready >= 0;
     let tasksBefore = exp.tasksUnchanged ? await taskCount() : null;
     if (exp.perform) {
+      await until(`(() => { const b = document.querySelector('[data-testid=tour-action]'); return b && !b.disabled; })()`, 30000);
       await js(`document.querySelector('[data-testid=tour-action]')?.click()`);
       await until(`/Done: moving on/.test(document.querySelector('[data-testid=tour-panel]')?.textContent || '')`, 30000);
       await sleep(2300); // the panel re-reads its values 1.8 s after an action
@@ -156,6 +158,7 @@ for (const key of ONLY) {
       if (ans?.status === 'data_only') rec.checks.push({ label: 'analyst answer (data-only mode: every free provider out of quota)', pass: null });
       else for (const re of exp.chat) rec.checks.push({ label: `answer matches ${re}`, pass: re.test(reply) });
       if (exp.confirmDraft) {
+        await until(`[...document.querySelectorAll('aside[aria-label="AI analyst"] button')].some(b => /^Confirm/.test(b.textContent.trim()))`, 30000);
         await js(`[...document.querySelectorAll('aside[aria-label="AI analyst"] button')].find(b => /^Confirm/.test(b.textContent.trim()))?.click()`);
         await until(`/Done: moving on/.test(document.querySelector('[data-testid=tour-panel]')?.textContent || '')`, 30000);
       }
@@ -178,8 +181,8 @@ for (const key of ONLY) {
     }
   }
   if (key === 'head') {
-    const l15 = await (await fetch(`${BASE}/api/loop?asof=2025-03-15`)).json();
-    const l22 = await (await fetch(`${BASE}/api/loop?asof=2025-03-22`)).json();
+    const l15 = await retry(async () => (await fetch(`${BASE}/api/loop?asof=2025-03-15`)).json());
+    const l22 = await retry(async () => (await fetch(`${BASE}/api/loop?asof=2025-03-22`)).json());
     const done = Object.fromEntries((l15.steps ?? []).map((x) => [x.step, x.done]));
     out.loop = { week_15_mar: done, verify_22_mar: (l22.steps ?? []).find((x) => x.step === 'Verify')?.done ?? false };
     console.log(`  weekly loop 15 Mar: ${JSON.stringify(done)}; Verify on 22 Mar: ${out.loop.verify_22_mar}`);

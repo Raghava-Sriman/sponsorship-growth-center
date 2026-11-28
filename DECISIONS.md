@@ -226,7 +226,7 @@ Judgment calls made while building, with the reason for each. Corrections from t
    - **Per-visitor limit:** 20 AI questions per hour per browser session (`visitor_usage`). After that, data-only mode with a note. Cache hits do not count.
    - None of these tables bump the data version.
 129. **Replay precompute.**
-   - `replay_store` holds the weeks, every week's flags and actions, the rule backtest and the forecast backtest for one data version. The Replay page reads it and runs no heavy SQL. If it is stale, the page shows the stored copy with a note and refreshes in the background (`after()`). Writes also schedule a refresh, at most once a minute per server instance.
+   - `replay_store` holds the weeks, every week's flags and actions, the rule backtest and the forecast backtest for one data version. The Replay page reads it and runs no heavy SQL. If it is stale, the page shows the stored copy with a note and refreshes in the background (`after()`). A refresh on every write was tried and dropped: on the free-tier database a rebuild (5 to 10 s of CPU) slowed the next page loads, so it now happens only when the Replay page finds its copy stale.
    - Indexes are added on the history tables. The heavy functions get `statement_timeout = 15s`, though PostgREST's 8 s role limit applies to the calling statement. `service_role` is given 20 s where the platform allows it.
    - A timeout page shows "taking longer than usual… retrying" and retries once.
 130. **Weekly loop.**

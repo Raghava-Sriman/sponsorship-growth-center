@@ -1,0 +1,171 @@
+{
+  "summary": {
+    "base": "https://sponsorship-growth-center.vercel.app",
+    "at": "2026-11-28T18:11:17.884Z",
+    "loads": 200,
+    "timeouts": 0,
+    "errors": 0
+  },
+  "pages": [
+    {
+      "page": "/",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 404,
+      "max_ms": 473
+    },
+    {
+      "page": "/plan",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 422,
+      "max_ms": 10085
+    },
+    {
+      "page": "/pipeline",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 331,
+      "max_ms": 529
+    },
+    {
+      "page": "/deadlines",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 344,
+      "max_ms": 477
+    },
+    {
+      "page": "/tasks",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 271,
+      "max_ms": 311
+    },
+    {
+      "page": "/initiatives",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 404,
+      "max_ms": 527
+    },
+    {
+      "page": "/campaigns",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 403,
+      "max_ms": 489
+    },
+    {
+      "page": "/owners",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 319,
+      "max_ms": 541
+    },
+    {
+      "page": "/brief",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 303,
+      "max_ms": 364
+    },
+    {
+      "page": "/payments",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 280,
+      "max_ms": 427
+    },
+    {
+      "page": "/budgets",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 257,
+      "max_ms": 519
+    },
+    {
+      "page": "/replay",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 389,
+      "max_ms": 544
+    },
+    {
+      "page": "/changes",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 282,
+      "max_ms": 460
+    },
+    {
+      "page": "/data",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 405,
+      "max_ms": 633
+    },
+    {
+      "page": "/results",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 238,
+      "max_ms": 402
+    },
+    {
+      "page": "/renewals",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 260,
+      "max_ms": 276
+    },
+    {
+      "page": "/report",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 276,
+      "max_ms": 449
+    },
+    {
+      "page": "/deliverables",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 417,
+      "max_ms": 579
+    },
+    {
+      "page": "/log",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 414,
+      "max_ms": 523
+    },
+    {
+      "page": "/about",
+      "loads": 10,
+      "timeouts": 0,
+      "errors": 0,
+      "median_ms": 231,
+      "max_ms": 5101
+    }
+  ]
+}
