@@ -47,7 +47,7 @@ export function TeamTable({ rows, asOf, plan, completion = [] }: { rows: R[]; as
       {plan && (
         <p className="mt-2 text-xs text-muted">
           Team vs plan: <b className="text-ink">{plan.actual} of {plan.goal}</b> partnerships confirmed ({plan.goal - plan.actual > 0 ? `${plan.goal - plan.actual} behind` : 'target met'}); owners hold {sum('open_deals')} open deals worth {lakh(sum('open_pipeline_inr'))}.
-          Task columns are counts only (week = the 7 days to the as-of date); individual to-do lists are not shown here. Confirmed per owner counts deals by the opportunity owner, so it can differ from brand ownership.
+          Task columns are counts only (week = the 7 days to the as-of date); individual to-do lists are not shown here. Confirmed per owner counts deals by the deal owner, so it can differ from brand ownership.
         </p>
       )}
     </Card>

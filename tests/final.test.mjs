@@ -246,3 +246,10 @@ describe('E36-E40: drafts write nothing; approving twice never duplicates', () =
     assert.ok(!/rpc\(\s*'(update_payment|record_payment|change_opportunity_stage|update_assumption|update_setting|upsert_budget|record_refund|verify_payment)'/.test(src), 'chat.ts must not call UI-only write functions');
   });
 });
+
+describe('one vocabulary: deal, not opportunity', () => {
+  test('displayText maps opportunity to deal in values, leaves identifiers alone', () => {
+    assert.equal(displayText('Open opportunities: 30; an opportunity was lost'), 'Open deals: 30; a deal was lost');
+    assert.equal(displayText('partner_opportunities and opportunity_id'), 'partner_opportunities and opportunity_id');
+  });
+});

@@ -20,7 +20,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
   const { ownerId } = await getRole();
   let d;
   try {
-    const [opps, idle, stale, workload, projection, plan, tiers, brands, campaigns, owners, tierList, details, fdeals] = await Promise.all([
+    const [deals, idle, stale, workload, projection, plan, tiers, brands, campaigns, owners, tierList, details, fdeals] = await Promise.all([
       rpc<R>('opportunities_asof', { as_of: asOf }),
       rpc<R>('list_idle_qualified', { as_of: asOf }),
       rpc<R>('list_stale_opportunities', { as_of: asOf, days: 14 }),
@@ -35,7 +35,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
       rpc<R>('list_deal_details'),
       rpc<R>('get_forecast_deals', { as_of: asOf }),
     ]);
-    d = { opps, idle, stale, workload, projection, plan, tiers, brands, campaigns, owners, tierList, details, fdeals };
+    d = { deals, idle, stale, workload, projection, plan, tiers, brands, campaigns, owners, tierList, details, fdeals };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
@@ -46,16 +46,16 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
   const tierOf = new Map(d.tiers.map((t) => [t.opportunity_id, t]));
   const detailOf = new Map(d.details.map((x) => [x.opportunity_id, x]));
   const chanceOf = new Map((d.fdeals as R[]).map((x) => [x.opportunity_id, x.p_close_by_event]));
-  const opps = mine(d.opps), idle = mine(d.idle), stale = mine(d.stale), workload = mine(d.workload);
-  const rows = opps
+  const deals = mine(d.deals), idle = mine(d.idle), stale = mine(d.stale), workload = mine(d.workload);
+  const rows = deals
     .filter((o) => show === 'all' || o.is_open)
     .sort((a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage) || b.days_since_change - a.days_since_change);
-  // 7-day rule (bet 2): each idle brand goes to the account owner with the lowest load (open opportunities + open tasks) (get_rebalance_plan); escalate after 7 days.
+  // 7-day rule (bet 2): each idle brand goes to the account owner with the lowest load (open deals + open tasks) (get_rebalance_plan); escalate after 7 days.
   const idleTasks = idle.map((b) => {
     const p = suggest.get(b.brand_id);
     return {
       title: `Send proposal to ${b.brand_name}${p?.escalate ? ' (escalated: 7+ days)' : ''}`,
-      description: `Qualified on ${istDate(b.qualified_at)} via ${b.campaign_name} (${b.kind}); no opportunity yet. ${p?.reason ?? ''}`,
+      description: `Qualified on ${istDate(b.qualified_at)} via ${b.campaign_name} (${b.kind}); no deal yet. ${p?.reason ?? ''}`,
       owner_id: p?.suggested_owner_id ?? b.owner_id, owner_name: p?.suggested_owner_name ?? b.owner_name, related_brand_id: b.brand_id,
       related_campaign_id: b.sponsor_campaign_id, initiative_id: 'B2', due_date: addDays(asOf, 3),
     };
@@ -71,14 +71,14 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
   return (
     <div className="space-y-5">
       <PageHeader title="SponsorOS Pipeline"
-        subtitle={<>Opportunities as of {istDate(asOf)}. Changing a stage inserts a new history row effective at the end of {istDate(asOf)} (IST);
+        subtitle={<>Deals as of {istDate(asOf)}. Changing a stage inserts a new history row effective at the end of {istDate(asOf)} (IST);
           earlier snapshots stay unchanged. Lost and withdrawn need a reason.</>}>
         <span data-tour="new-deal" className="inline-block"><NewDealButton asOf={asOf} review={review} brands={d.brands as never} campaigns={d.campaigns as never} owners={d.owners as never}
           tiers={d.tierList.map((x) => ({ tier: x.tier, price_inr: x.price_inr })) as never} /></span>
       </PageHeader>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_27rem]">
-        <Card tour="opp-list" title={`${show === 'open' ? 'Open' : 'All'} opportunities (${rows.length})`}
+        <Card tour="opp-list" title={`${show === 'open' ? 'Open' : 'All'} deals (${rows.length})`}
           right={<a className="text-xs font-semibold text-accent" href={`?${new URLSearchParams({ ...(asOf !== '2025-04-20' ? { asof: asOf } : {}), ...(show === 'open' ? { show: 'all' } : {}) })}`}>
             {show === 'open' ? 'Show closed too' : 'Open only'}</a>}>
           <DealTable asOf={asOf} rows={rows.map((o) => ({
@@ -91,9 +91,9 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
         </Card>
 
         <div className="space-y-4">
-          <Card title="Owner workload" subtitle="Open opportunities and open tasks per owner (owners come from the data).">
+          <Card title="Owner workload" subtitle="Open deals and open tasks per owner (owners come from the data).">
             <table className="data">
-              <thead><tr><th>Owner</th><th className="r">Open opps</th><th className="r">Stale</th><th className="r">Idle brands</th><th className="r">Open tasks</th></tr></thead>
+              <thead><tr><th>Owner</th><th className="r">Open deals</th><th className="r">Stale</th><th className="r">Idle brands</th><th className="r">Open tasks</th></tr></thead>
               <tbody>
                 {workload.map((w) => (
                   <tr key={w.owner_id}><td>{w.owner_name}<div className="text-[11px] text-muted">{w.owner_id}</div></td>
@@ -128,7 +128,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
 
       <div id="idle" />
       <Card tour="idle-brands" title={`Idle qualified brands (${idle.length})`}
-        subtitle="Latest qualification is 'qualified' but the brand has no opportunity. 7-day rule: each is auto-assigned to the account owner with the lowest load (open opportunities + open tasks) (counting this batch); 7+ days waiting = escalate to the head."
+        subtitle="Latest qualification is 'qualified' but the brand has no deal. 7-day rule: each is auto-assigned to the account owner with the lowest load (open deals + open tasks) (counting this batch); 7+ days waiting = escalate to the head."
         right={review ? undefined : <div className="flex flex-wrap gap-2">
           <TaskDraftButton label={`Rebalance: draft ${warmIdleTasks.length} warm tasks`} tasks={warmIdleTasks} />
           <TaskDraftButton small label={`All ${idle.length}`} tasks={idleTasks} />
@@ -156,12 +156,12 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
         </TableWrap>
       </Card>
 
-      <Card title={`Stale opportunities (${stale.length})`} subtitle="Open stage with no change in 14+ days. Rule: each becomes a task for its owner."
+      <Card title={`Stale deals (${stale.length})`} subtitle="Open stage with no change in 14+ days. Rule: each becomes a task for its owner."
         right={<TaskDraftButton label={`Draft tasks for ${staleTasks.length} without a task`} tasks={staleTasks} />}>
-        {stale.length === 0 ? <Note>No stale opportunities on this date.</Note> : (
+        {stale.length === 0 ? <Note>No stale deals on this date.</Note> : (
           <TableWrap maxH="24rem">
             <table className="data">
-              <thead><tr><th>Opportunity</th><th>Stage</th><th>Owner</th><th>Last change</th><th className="r">Days</th><th className="r">Proposed</th><th>Open task</th></tr></thead>
+              <thead><tr><th>Deal</th><th>Stage</th><th>Owner</th><th>Last change</th><th className="r">Days</th><th className="r">Proposed</th><th>Open task</th></tr></thead>
               <tbody>
                 {stale.map((s) => (
                   <tr key={s.opportunity_id}><td>{s.opportunity_name}</td><td>{label(s.stage)}</td><td>{s.owner_name}</td>

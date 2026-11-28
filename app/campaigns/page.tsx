@@ -41,13 +41,13 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
     <div className="space-y-5">
       <PageHeader title="SponsorOS Analytics: campaigns"
         subtitle={<>One row per sponsor acquisition campaign, as of {istDate(asOf)}. Brands are counted on the campaign of each record
-          (interaction, latest qualification, originating opportunity). Campaign links are associations, not proof of cause.</>} />
+          (interaction, latest qualification, originating deal). Campaign links are associations, not proof of cause.</>} />
 
       {coldUnq && Number(coldUnq.cold_opportunities) > 0 && (
         <div className="grid gap-3 md:grid-cols-2">
           <div className="rounded-xl border border-bad/40 bg-bad-bg p-4 text-sm text-bad">
             <div className="text-xs font-semibold uppercase tracking-wide">Finding</div>
-            <div className="mt-1" data-testid="finding-cold"><b>{finding('cold_unqualified')}</b> {finding('cold_confirmed')} Opening opportunities before qualification spent effort on brands that had not shown fit.</div>
+            <div className="mt-1" data-testid="finding-cold"><b>{finding('cold_unqualified')}</b> {finding('cold_confirmed')} Opening deals before qualification spent effort on brands that had not shown fit.</div>
           </div>
           {overlap && (
             <div className="rounded-xl border border-line bg-surface p-4 text-sm">
@@ -100,7 +100,7 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
           <table className="data">
             <thead>
               <tr>
-                <th>Campaign</th><th className="r">Prospect → positive</th><th className="r" title="Share of qualified brands that have an opportunity">Qualified with opp</th><th className="r">Opp → confirmed</th>
+                <th>Campaign</th><th className="r">Prospect → positive</th><th className="r" title="Share of qualified brands that have a deal">Qualified with a deal</th><th className="r">Opp → confirmed</th>
                 <th className="r">Prospect → confirmed</th><th className="r">Proposal in 7 days</th>
                 <th className="r">Touch 1 (sends · reply)</th><th className="r">Touch 2</th><th className="r">Touch 3+</th>
                 <th className="r">Follow-ups · positive</th>
@@ -155,7 +155,7 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Lost opportunities: did the ask go up?" subtitle="First vs highest proposed value in each lost deal's history.">
           <table className="data">
-            <thead><tr><th>Opportunity</th><th>Campaign</th><th className="r">First ask</th><th className="r">Peak ask</th><th>Raised</th></tr></thead>
+            <thead><tr><th>Deal</th><th>Campaign</th><th className="r">First ask</th><th className="r">Peak ask</th><th>Raised</th></tr></thead>
             <tbody>
               {lost.map((l) => (
                 <tr key={l.opportunity_id}><td>{l.opportunity_name}</td><td className="text-muted">{l.campaign_name}</td>
@@ -182,7 +182,7 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
         <TableWrap>
           <table className="data">
             <thead><tr><th>Industry</th><th className="r">Brands</th><th className="r">Warm brands</th><th className="r">Qualified</th><th className="r">Engaged</th><th className="r">Dormant</th>
-              <th className="r">Opportunities</th><th className="r">Signed</th><th className="r">Avg deal (all)</th><th className="r">Avg deal (cash only)</th><th className="r">Confirmed value</th></tr></thead>
+              <th className="r">Deals</th><th className="r">Signed</th><th className="r">Avg deal (all)</th><th className="r">Avg deal (cash only)</th><th className="r">Confirmed value</th></tr></thead>
             <tbody>
               {segments.map((g) => (
                 <tr key={g.industry}><td className="font-medium">{g.industry}</td><td className="r">{g.brands}</td><td className="r">{g.warm_brands}</td>

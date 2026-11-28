@@ -111,7 +111,7 @@ export function TaskDraftButton({ label, tasks, createdBy = 'user', small }: { l
   );
 }
 
-// Opens an opportunity (proposal sent) for an idle qualified brand: inserts a new opportunity and its first history row,
+// Opens a deal (proposal sent) for an idle qualified brand: inserts a new deal and its first history row,
 // effective at the end of the as-of day. Reset demo data removes it.
 export function OpenOpportunityButton({ brandId, ownerId, ownerName, asOf }: { brandId: string; ownerId?: string | null; ownerName?: string | null; asOf: string }) {
   const router = useRouter();
@@ -119,9 +119,9 @@ export function OpenOpportunityButton({ brandId, ownerId, ownerName, asOf }: { b
   const [msg, setMsg] = useState<string | null>(null);
   return (
     <div className="flex flex-col gap-1">
-      <button disabled={busy} className="rounded-md border border-line px-2 py-1 text-xs font-semibold" title={`Opens an opportunity at proposal sent, owned by ${ownerName ?? 'the brand owner'}`}
+      <button disabled={busy} className="rounded-md border border-line px-2 py-1 text-xs font-semibold" title={`Opens a deal at proposal sent, owned by ${ownerName ?? 'the brand owner'}`}
         onClick={async () => {
-          if (!window.confirm(`Open an opportunity (proposal sent) for this brand, owned by ${ownerName ?? 'the brand owner'}? It is saved as a new opportunity and history row dated ${asOf}.`)) return;
+          if (!window.confirm(`Open a deal (proposal sent) for this brand, owned by ${ownerName ?? 'the brand owner'}? It is saved as a new deal and history row dated ${asOf}.`)) return;
           setBusy(true); setMsg(null);
           try {
             await act('open_opportunity', { brand_id: brandId, owner_id: ownerId ?? undefined, stage: 'proposal_sent', effective_at: endOfDayIst(asOf) });
@@ -135,7 +135,7 @@ export function OpenOpportunityButton({ brandId, ownerId, ownerName, asOf }: { b
 
 const TIERS = ['', 'Associate', 'Partner', 'Gold', 'Title'];
 
-// 2026 tier on an opportunity. Gold/Title are refused when another sponsor from the same industry holds one (category exclusivity).
+// 2026 tier on a deal. Gold/Title are refused when another sponsor from the same industry holds one (category exclusivity).
 export function TierPicker({ opportunityId, tier, addon, asOf }: { opportunityId: string; tier?: string | null; addon?: boolean; asOf: string }) {
   const router = useRouter();
   const [value, setValue] = useState(tier ?? '');

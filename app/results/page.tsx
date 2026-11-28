@@ -48,7 +48,7 @@ export default async function Results({ searchParams }: { searchParams: Promise<
       <Card title="By campaign" subtitle="Confirmed partnerships and value per sponsor campaign at the end.">
         <TableWrap>
           <table className="data">
-            <thead><tr><th>Campaign</th><th className="r">Brands</th><th className="r">Qualified</th><th className="r">Opportunities</th><th className="r">Confirmed</th><th className="r">Value</th><th className="r">Never closed</th></tr></thead>
+            <thead><tr><th>Campaign</th><th className="r">Brands</th><th className="r">Qualified</th><th className="r">Deals</th><th className="r">Confirmed</th><th className="r">Value</th><th className="r">Never closed</th></tr></thead>
             <tbody>
               {camps.map((c) => (
                 <tr key={c.sponsor_campaign_id}><td className="font-medium">{c.campaign_name}</td><td className="r">{c.prospects}</td><td className="r">{c.qualified_brands}</td>

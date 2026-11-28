@@ -51,6 +51,8 @@ alter table initiatives add column if not exists mechanism text;
 alter table partner_opportunities add column if not exists created_in_app boolean not null default false;
 alter table tasks add column if not exists source text not null default 'user';
 alter table tasks add column if not exists rule_key text;
+alter table tasks add column if not exists draft_key text;
+create unique index if not exists tasks_draft_key on tasks (draft_key) where draft_key is not null;
 do $$ begin
   alter table tasks add constraint tasks_source_check check (source in ('user', 'chatbot', 'rule'));
 exception when duplicate_object then null; end $$;
@@ -635,7 +637,13 @@ begin
      'SIMULATED payments: invoice on confirmation, due this many days later, received on the due date', 10),
   ('default_as_of', 'Default as-of date', null, '2025-03-15', 'Start of the revised target plan (55 qualified / 28 partnerships)', 20),
   ('season_start', 'Season start (week 1)', null, '2025-01-15', '"By week N" rules count weeks from this date', 30),
-  ('review_after', 'Review mode after', null, '2025-04-13', 'Event end date. Later dates show results only, no recommendations', 40);
+  ('review_after', 'Review mode after', null, '2025-04-13', 'Event end date. Later dates show results only, no recommendations', 40),
+  ('pay_on_time_prob', 'Payment scenario [A]: share of invoices paid on time', 1, null, 'Default 1.0 = the 2025 replay (paid on the due date). The 2026 what-if uses 0.97 [A]; change it on the Collections page and Save as default', 50),
+  ('pay_late_share', 'Payment scenario [A]: share paid late', 0, null, 'Late payers miss the event in the forecast (conservative)', 51),
+  ('pay_late_delay_days', 'Payment scenario [A]: average delay of late payers (days)', 7, null, 'Shown for planning; late payments count after the event', 52),
+  ('pay_partial_share', 'Payment scenario [A]: share paid in part', 0, null, 'A part payer pays the fraction below before the event', 53),
+  ('pay_partial_fraction', 'Payment scenario [A]: fraction a part payer pays', 0.5, null, 'Used with the partial share', 54),
+  ('pay_nonpay_share', 'Payment scenario [A]: share never paid', 0, null, 'Never paid: no cash in the forecast', 55);
   perform set_config('sgc.skip_log', 'off', true);
 end $$;
 
@@ -1302,23 +1310,29 @@ end $$;
 
 -- ---------- tasks ----------
 -- p_tasks: JSON array of {title, description, owner_id, related_opportunity_id, related_brand_id, related_campaign_id, initiative_id, due_date}
-create or replace function create_tasks(p_tasks jsonb, p_created_by text default 'user')
+create or replace function create_tasks(p_tasks jsonb, p_created_by text default 'user', p_draft_key text default null)
 returns setof tasks language plpgsql as $$
-declare t jsonb; v_name text;
+declare t jsonb; v_name text; rw record;
 begin
-  for t in select * from jsonb_array_elements(p_tasks) loop
+  -- Idempotent confirm: a draft key that already created tasks returns those tasks and writes nothing.
+  if p_draft_key is not null and exists (select 1 from tasks where draft_key like p_draft_key || ':%') then
+    return query select * from tasks where draft_key like p_draft_key || ':%' order by id;
+    return;
+  end if;
+  for rw in select value, ordinality from jsonb_array_elements(p_tasks) with ordinality loop
+    t := rw.value;
     v_name := null;
     if t->>'owner_id' is not null then
       select owner_name into v_name from list_owners() where owner_id = t->>'owner_id';
       if v_name is null then raise exception 'Unknown owner %', t->>'owner_id'; end if;
     end if;
     return query insert into tasks (title, description, owner_id, owner_name, related_opportunity_id, related_brand_id,
-        related_campaign_id, initiative_id, due_date, status, created_by, source, rule_key)
+        related_campaign_id, initiative_id, due_date, status, created_by, source, rule_key, draft_key)
       values (t->>'title', t->>'description', t->>'owner_id', coalesce(v_name, t->>'owner_name'),
         nullif(t->>'related_opportunity_id',''), nullif(t->>'related_brand_id',''), nullif(t->>'related_campaign_id',''),
         nullif(t->>'initiative_id',''), nullif(t->>'due_date','')::date, coalesce(t->>'status','todo'), p_created_by,
         case when t->>'source' in ('user','chatbot','rule') then t->>'source' when p_created_by = 'chatbot' then 'chatbot' else 'user' end,
-        nullif(t->>'rule_key',''))
+        nullif(t->>'rule_key',''), case when p_draft_key is not null then p_draft_key || ':' || rw.ordinality end)
       returning *;
   end loop;
 end $$;
@@ -2052,6 +2066,51 @@ language sql stable as $$
   from a, b, i
 $$;
 
+-- Drill-down for every 7-day and idle count: the brands behind the number and why each is in it.
+-- kinds: qualified | no_deal | waiting_7d | eligible | sla_met | sla_missed | eventually_proposed
+-- Definitions: qualified = latest qualification is qualified; no_deal = qualified with no deal at all; waiting_7d = no_deal for 7+ days;
+-- eligible = qualified 7+ days ago (the SLA denominator); sla_met = first proposal within 7 days of qualifying;
+-- eventually_proposed = eligible brands that have reached proposal_sent by the as-of date, on time or late.
+create or replace function get_population(as_of date, p_kind text)
+returns table (brand_id text, brand_name text, owner_id text, owner_name text, campaign_name text, kind text, qualified_at timestamptz,
+               days_since_qualified int, first_proposal_at timestamptz, days_to_proposal numeric, opportunity_id text, why text)
+language sql stable as $$
+  with q as (select * from qualification_asof(as_of) where qualification_status = 'qualified'),
+  s as (
+    select q.*, (select min(h.effective_at) from opportunity_history h join partner_opportunities po on po.opportunity_id = h.opportunity_id
+                 where po.brand_id = q.brand_id and h.stage = 'proposal_sent' and h.effective_at < cutoff(as_of)) fp,
+           (select min(o.opportunity_id) from opportunities_asof(as_of) o where o.brand_id = q.brand_id) opp
+    from q
+  ),
+  t as (
+    select s.*, (as_of - ist_date(s.first_qualified_at)) age,
+           round((extract(epoch from (s.fp - s.first_qualified_at)) / 86400)::numeric, 1) dtp,
+           (s.first_qualified_at <= cutoff(as_of) - make_interval(days => th('sla_days', 7)::int)) eligible,
+           (s.fp is not null and s.fp <= s.first_qualified_at + make_interval(days => th('sla_days', 7)::int)) ok
+    from s
+  )
+  select t.brand_id, t.brand_name, t.owner_id, t.owner_name, t.campaign_name, t.kind, t.first_qualified_at, t.age, t.fp, t.dtp, t.opp,
+         case p_kind
+           when 'qualified' then 'Latest qualification is qualified (since ' || to_char(t.first_qualified_at at time zone 'Asia/Kolkata', 'DD Mon YYYY') || ')'
+           when 'no_deal' then 'Qualified ' || t.age || ' days ago and has no deal yet'
+           when 'waiting_7d' then 'Qualified ' || t.age || ' days ago, no deal: past the ' || th('sla_days', 7)::int || '-day rule'
+           when 'eligible' then 'Qualified ' || t.age || ' days ago, so it counts in the 7-day rule'
+           when 'sla_met' then 'First proposal ' || t.dtp || ' days after qualifying'
+           when 'sla_missed' then case when t.fp is null then 'Qualified ' || t.age || ' days ago and no proposal yet' else 'First proposal came ' || t.dtp || ' days after qualifying (late)' end
+           else 'Reached proposal ' || coalesce(t.dtp::text, '?') || ' days after qualifying' end
+  from t
+  where case p_kind
+          when 'qualified' then true
+          when 'no_deal' then t.opp is null
+          when 'waiting_7d' then t.opp is null and t.age >= th('sla_days', 7)
+          when 'eligible' then t.eligible
+          when 'sla_met' then t.eligible and t.ok
+          when 'sla_missed' then t.eligible and not t.ok
+          when 'eventually_proposed' then t.eligible and t.fp is not null
+          else false end
+  order by t.first_qualified_at, t.brand_id
+$$;
+
 -- Auto-assign rule (bet 2): idle qualified brands go only to ACCOUNT OWNERS (people who own at least one opportunity as of the date),
 -- never to a brand-list owner who has no opportunities (Brands stall at the handoff: Kabir owns 126 of 180 brands and no opportunities).
 -- Load = open opportunities + open tasks. Brands are assigned one at a time to the lowest load, counting the brands already handed out
@@ -2469,7 +2528,8 @@ returns table (as_of_date date, confirmed int, expected_new_deals numeric, proje
                cash_due_before_event_inr numeric, expected_new_cash_inr numeric, new_deals_can_pay_before_event boolean,
                projected_cash_before_event_inr numeric, plan_2025_lakh numeric, plan_base_lakh numeric, plan_stretch_lakh numeric, note text,
                coverage numeric, weighted_pipeline_deals numeric, plan_low_lakh numeric,
-               received_inr numeric, gap_vs_base_inr numeric, gap_vs_stretch_inr numeric, method text)
+               received_inr numeric, gap_vs_base_inr numeric, gap_vs_stretch_inr numeric, method text,
+               signed_unpaid_inr numeric, pay_share numeric, expected_new_cash_at_full_inr numeric)
 language sql stable as $$
   with t as (select * from get_targets(as_of)),
   f as (select * from get_funnel(as_of)),
@@ -2489,8 +2549,28 @@ language sql stable as $$
          'One engine: p(close in time) = (wins + 5 x 0.60) / (closed + 5) per channel and stage x stage factor [A] x time factor; new in-app deals 0.50 [A]; cash x P(paid on time); in-kind never counts as cash.',
          round((t.partnerships_actual + s.d) / nullif(t.partnerships_goal, 0), 4), round(s.d, 2), pl.plo,
          c.received_before_event_inr, round(pl.base_inr - (c.received_before_event_inr + u.unpaid * pay_eff() + s.c), 0), round(pl.stretch_inr - (c.received_before_event_inr + u.unpaid * pay_eff() + s.c), 0),
-         'forecast cash = verified receipts before the event + unpaid signed balance x p(paid on time) + open value x p(close in time) x p(paid on time); p(close in time) = shrunk rate x stage factor x time factor'
+         'forecast cash = verified receipts before the event + unpaid signed balance x p(paid on time) + open value x p(close in time) x p(paid on time); p(close in time) = shrunk rate x stage factor x time factor',
+         u.unpaid, pay_eff(), round(s.c / nullif(pay_eff(), 0), 0)
   from t, f, s, c, u, pl
+$$;
+
+-- Weekly cash pace vs plan: verified cash received in the 7 days to the as-of date, against the weekly amount still needed to reach the
+-- Plan page Base (2026 comparison [A]) by the event. "Not applicable" (null) once the event has started or when nothing is needed.
+create or replace function get_cash_pace(as_of date)
+returns table (as_of_date date, received_7d_inr numeric, received_before_event_inr numeric, base_inr numeric, weeks_left numeric,
+               needed_per_week_inr numeric, pace_pct numeric, status text)
+language sql stable as $$
+  with e as (select ist_date(event_start()) ev),
+  c as (select * from get_cash_position(as_of)),
+  b as (select max(collected_inr) base from plan_scenarios() where scenario = 'Base'),
+  w as (select coalesce(sum(rcpt_net(p.id, as_of, event_start()) - rcpt_net(p.id, as_of - 7, event_start())), 0) r7 from payments p where p.invoice_date <= as_of)
+  select as_of, w.r7, c.received_before_event_inr, b.base, round(greatest(e.ev - as_of, 0) / 7.0, 2),
+         case when e.ev - as_of > 0 then round(greatest(b.base - c.received_before_event_inr, 0) / ((e.ev - as_of) / 7.0), 0) end,
+         case when e.ev - as_of > 0 and b.base - c.received_before_event_inr > 0
+              then round(w.r7 / (greatest(b.base - c.received_before_event_inr, 0) / ((e.ev - as_of) / 7.0)), 4) end,
+         case when e.ev - as_of <= 0 then 'not applicable: the event has started'
+              when b.base - c.received_before_event_inr <= 0 then 'not applicable: Base already reached' else 'ok' end
+  from e, c, b, w
 $$;
 
 -- ---------- review mode summary (after the event) ----------
@@ -2561,15 +2641,18 @@ $$;
 create or replace function get_budget_summary(as_of date)
 returns table (scope text, scope_id text, name text, budget_inr numeric, collateral_inr numeric, activation_inr numeric,
                stall_inr numeric, travel_inr numeric, total_cost_inr numeric, remaining_inr numeric, raised_inr numeric,
-               cash_raised_inr numeric, cost_per_rupee_raised numeric, simulated boolean, budget_source text)
+               cash_raised_inr numeric, cost_per_rupee_raised numeric, simulated boolean, budget_source text,
+               collected_inr numeric, cost_per_rupee_collected numeric, fulfilment_cost_inr numeric, net_cash_contribution_inr numeric, historical_roi text)
 language sql stable as $$
   with items as (
     select 'campaign' scope, c.sponsor_campaign_id scope_id, c.campaign_name nm,
            (select f.confirmed_value_inr from get_funnel(as_of, c.sponsor_campaign_id) f) raised,
-           (select f.confirmed_cash_inr from get_funnel(as_of, c.sponsor_campaign_id) f) cash
+           (select f.confirmed_cash_inr from get_funnel(as_of, c.sponsor_campaign_id) f) cash,
+           (select coalesce(sum(rcpt_net(p.id, as_of, event_start())), 0) from payments p join partner_opportunities po on po.opportunity_id = p.opportunity_id
+             where po.sponsor_campaign_id = c.sponsor_campaign_id and p.invoice_date <= as_of) collected
     from sponsor_campaigns c
     union all
-    select 'initiative', i.id, i.name, null, null from initiatives i where i.id <> 'TARGET'
+    select 'initiative', i.id, i.name, null, null, null from initiatives i where i.id <> 'TARGET'
   )
   select it.scope, it.scope_id, it.nm, b.budget_inr,
          coalesce(sum(x.amount_inr) filter (where x.category = 'collateral'), 0),
@@ -2577,12 +2660,16 @@ language sql stable as $$
          coalesce(sum(x.amount_inr) filter (where x.category = 'stall'), 0),
          coalesce(sum(x.amount_inr) filter (where x.category = 'travel'), 0),
          coalesce(sum(x.amount_inr), 0), b.budget_inr - coalesce(sum(x.amount_inr), 0), it.raised, it.cash,
-         round(coalesce(sum(x.amount_inr), 0) / nullif(it.raised, 0), 4),
-         coalesce(b.simulated, true) or coalesce(bool_or(x.simulated), false), b.source
+         case when count(x.id) = 0 then null else round(coalesce(sum(x.amount_inr), 0) / nullif(it.raised, 0), 4) end,
+         coalesce(b.simulated, true) or coalesce(bool_or(x.simulated), false), b.source,
+         it.collected, case when count(x.id) = 0 then null else round(coalesce(sum(x.amount_inr), 0) / nullif(it.collected, 0), 4) end,
+         coalesce(sum(x.amount_inr) filter (where x.category = 'activation delivery'), 0),
+         case when it.collected is null or count(x.id) = 0 then null else it.collected - coalesce(sum(x.amount_inr), 0) end,
+         'unknown: the dataset has no historical spend, so a historical ROI cannot be computed; costs here are simulated [S] placeholders'
   from items it
   left join budgets b on b.scope = it.scope and b.scope_id = it.scope_id
   left join costs x on x.scope = it.scope and x.scope_id = it.scope_id
-  group by it.scope, it.scope_id, it.nm, b.budget_inr, b.simulated, b.source, it.raised, it.cash
+  group by it.scope, it.scope_id, it.nm, b.budget_inr, b.simulated, b.source, it.raised, it.cash, it.collected
   order by it.scope, it.scope_id
 $$;
 
@@ -3025,6 +3112,59 @@ language sql stable as $$
 $$;
 
 
+
+-- Rule-based actions (PRD section 5). Each row is a suggested task; nothing is written until the user confirms.
+--   1 qualified 7+ days without a deal -> review          5 forecast gap -> prioritise collectible deals
+--   2 signed deal without invoice -> contracts follow-up   6 overspend vs budget -> review discretionary spend
+--   3 overdue invoice -> finance escalation                7 underperforming bet -> diagnose before changing
+--   4 deal untouched 14+ days -> review the next action
+create or replace function get_rule_actions(as_of date)
+returns table (rule_key text, title text, detail text, owner_id text, owner_name text, related_ids text[], suggested_task jsonb, hours numeric)
+language sql stable as $$
+  with rm as (select is_review_mode(as_of) r),
+  w as (select owner_id, owner_name, count(*) n, array_agg(brand_id order by brand_id) ids from get_population(as_of, 'waiting_7d') group by 1, 2),
+  nsi as (select o.owner_id, o.owner_name, array_agg(o.opportunity_id order by o.opportunity_id) ids, count(*) n
+          from opportunities_asof(as_of) o
+          where o.stage = 'partner_confirmed' and o.support_type = 'cash'
+            and not exists (select 1 from payments p where p.opportunity_id = o.opportunity_id and p.invoice_date <= as_of) group by 1, 2),
+  od as (select o.owner_id, o.owner_name, array_agg(p.opportunity_id order by p.opportunity_id) ids, count(*) n, sum(p.invoice_amount_inr - coalesce(p.received_amount_inr, 0)) amt
+         from list_payments(as_of) p join opportunities_asof(as_of) o on o.opportunity_id = p.opportunity_id
+         where p.status = 'overdue' group by 1, 2),
+  st as (select s.owner_id, s.owner_name, array_agg(s.opportunity_id order by s.opportunity_id) ids, count(*) n from list_stale_opportunities(as_of, 14) s group by 1, 2),
+  gap as (select f.gap_vs_base_inr g from get_forecast(as_of) f),
+  coll as (select array_agg(x.opportunity_id order by x.expected_cash_before_event_inr desc) ids, count(*) n
+           from (select * from get_forecast_deals(as_of) where expected_cash_before_event_inr > 0 order by expected_cash_before_event_inr desc limit 5) x),
+  ov as (select string_agg(b.name, ', ') names, count(*) n, array_agg(b.scope_id) ids from get_budget_summary(as_of) b where b.budget_inr > 0 and b.total_cost_inr > b.budget_inr),
+  uf as (select string_agg(bet, '; ') names, count(*) n, array_agg(key) ids from get_decision_flags(as_of) where flag in ('stop', 'change') and key not in ('pace', 'cash_plan')),
+  hd as (select owner_id, owner_name from list_owners() order by owner_id limit 1),
+  rows as (
+    select '7d_review' k, 'Review ' || w.n || ' qualified brand' || case when w.n > 1 then 's' else '' end || ' waiting 7+ days' t,
+           'Qualified 7 or more days ago with no deal (7-day rule)' d, w.owner_id oid, w.owner_name oname, w.ids ids, (w.n * 1.0) h from w
+    union all
+    select 'signed_no_invoice', 'Contracts follow-up: ' || nsi.n || ' signed deal' || case when nsi.n > 1 then 's' else '' end || ' without an invoice or schedule',
+           'Confirmed cash deals with no invoice raised yet', nsi.owner_id, nsi.owner_name, nsi.ids, nsi.n * 1.0 from nsi
+    union all
+    select 'overdue_invoice', 'Finance escalation: ' || od.n || ' overdue invoice' || case when od.n > 1 then 's' else '' end || ' (simulated)',
+           'Past the due date and unpaid', od.owner_id, od.owner_name, od.ids, od.n * 1.0 from od
+    union all
+    select 'stale_14d', 'Review the next action on ' || st.n || ' deal' || case when st.n > 1 then 's' else '' end || ' untouched for 14+ days',
+           'No stage change in 14 days', st.owner_id, st.owner_name, st.ids, st.n * 2.5 from st
+    union all
+    select 'forecast_gap', 'Prioritise the ' || coll.n || ' most collectible open deals',
+           'Forecast is below the Base comparison; these deals add the most expected cash before the event', null, null, coll.ids, coll.n * 2.0
+    from coll, gap where gap.g > 0 and coll.n > 0
+    union all
+    select 'overspend', 'Review discretionary spend: ' || ov.names, 'Cost is above the budget set for it', null, null, ov.ids, 1.0 from ov where ov.n > 0
+    union all
+    select 'underperformance', 'Diagnose before changing: ' || uf.names, 'A bet is flagged change or stop: find the cause in the data first (stage leakage, owner load, sample size)', null, null, uf.ids, 2.0
+    from uf where uf.n > 0
+  )
+  select r.k, r.t, r.d, r.oid, r.oname, r.ids,
+         jsonb_build_object('title', r.t, 'description', r.d, 'owner_id', coalesce(r.oid, (select owner_id from hd)), 'due_date', as_of + 3, 'rule_key', r.k),
+         r.h
+  from rows r, rm where not rm.r
+  order by case r.k when 'overdue_invoice' then 1 when 'signed_no_invoice' then 2 when '7d_review' then 3 when 'stale_14d' then 4 when 'forecast_gap' then 5 when 'overspend' then 6 else 7 end, r.oname
+$$;
 
 -- ---------- Monday brief ----------
 create or replace function get_monday_brief(as_of date)

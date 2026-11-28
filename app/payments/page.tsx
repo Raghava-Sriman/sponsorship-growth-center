@@ -31,7 +31,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
         <SimulatedBadge />
       </PageHeader>
       <Note tone="warn">
-        <b>Simulated, not source data.</b> The dataset has no payments. Rule: one invoice per confirmed cash opportunity, issued on the
+        <b>Simulated, not source data.</b> The dataset has no payments. Rule: one invoice per confirmed cash deal, issued on the
         confirmation date for the confirmed value; due after the payment terms below; assumed <b>received in full on the due date</b> (12:00 IST).
         Cash counts as &ldquo;before the event&rdquo; only if received by 12 Apr 2025, 10:00 IST. In-kind deals get no invoice. Deals confirmed in the app get
         an invoice under the same rule. Changing the terms re-derives every simulated invoice; edit rows below to record a different receipt.

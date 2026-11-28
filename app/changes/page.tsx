@@ -47,7 +47,7 @@ export default async function Changes({ searchParams }: { searchParams: Promise<
       </div>
 
       <Card tour="verify-tasks" title={`Verify: tasks due ${istDate(a)} to ${istDate(b)} vs what moved (${tasks.length})`}
-        subtitle="The weekly loop's last step: did last week's tasks happen, and did the numbers move? Tasks never move the forecast on their own; opportunities and stage changes do.">
+        subtitle="The weekly loop's last step: did last week's tasks happen, and did the numbers move? Tasks never move the forecast on their own; deals and stage changes do.">
         {tasks.length === 0 ? <p className="text-sm text-muted">No tasks were due in this window. Create this week&apos;s tasks from the Monday brief or the Pipeline page.</p> : (
           <TableWrap><table className="data"><thead><tr><th>Task</th><th>Owner</th><th>Due</th><th>Status</th></tr></thead>
             <tbody>{tasks.map((t) => <tr key={t.id}><td>{t.title}</td><td>{t.owner_name ?? '–'}</td><td>{istDate(t.due_date)}</td><td className={t.status === 'done' ? 'text-good' : t.is_overdue ? 'font-semibold text-bad' : ''}>{t.status}{t.is_overdue ? ' (overdue)' : ''}</td></tr>)}</tbody></table></TableWrap>
@@ -55,11 +55,11 @@ export default async function Changes({ searchParams }: { searchParams: Promise<
         <p className="mt-2 text-xs text-muted">What moved over the same window: {summary.filter((r) => r.entity !== 'Target (partnerships)').map((r) => `${r.entity} ${Number(r.value_inr) >= 0 ? '+' : ''}${r.entity === 'Confirmed value' ? inr(r.value_inr) : r.value_inr}`).join(' · ') || 'nothing'}.</p>
       </Card>
 
-      <Card title={`Deals that moved (${deals.length})`} subtitle="Stage changes, new opportunities and withdrawals, with ₹ (confirmed value for confirmations and withdrawals; proposed value otherwise).">
+      <Card title={`Deals that moved (${deals.length})`} subtitle="Stage changes, new deals and withdrawals, with ₹ (confirmed value for confirmations and withdrawals; proposed value otherwise).">
         {deals.length === 0 ? <div className="text-sm text-muted">No deal moved.</div> : (
           <TableWrap maxH="28rem">
             <table className="data">
-              <thead><tr><th>Type</th><th>Opportunity</th><th>Campaign</th><th>From</th><th>To</th><th className="r">₹</th></tr></thead>
+              <thead><tr><th>Type</th><th>Deal</th><th>Campaign</th><th>From</th><th>To</th><th className="r">₹</th></tr></thead>
               <tbody>
                 {deals.map((r, i) => (
                   <tr key={i}>

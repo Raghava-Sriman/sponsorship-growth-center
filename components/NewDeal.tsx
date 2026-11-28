@@ -12,7 +12,7 @@ const STAGES = ['prospecting', 'contacted', 'proposal_sent', 'negotiating', 'par
 const short = (n: number) => (n >= 100000 ? `${n / 100000}L` : `${n / 1000}k`);
 
 // "New deal": pick an existing brand (searchable) or create one, then the deal fields. Writes a brand (if new), a qualification
-// version, an opportunity and its history row dated to the as-of date, with U-prefixed ids (see sql/06_deals.sql).
+// version, a deal and its history row dated to the as-of date, with U-prefixed ids (see sql/06_deals.sql).
 export function NewDealButton({ asOf, brands, campaigns, owners, tiers, review, plus }: {
   asOf: string; brands: Brand[]; campaigns: Campaign[]; owners: Owner[]; tiers: Tier[]; review?: boolean; plus?: boolean;
 }) {
@@ -137,7 +137,7 @@ export function NewDealButton({ asOf, brands, campaigns, owners, tiers, review, 
                 <input type="date" value={sign} onChange={(e) => setSign(e.target.value)} className="mt-0.5 w-full" aria-label="Expected sign date" /></label>
             </div>
             <p className="mt-2 text-[11px] text-muted">
-              Saved as new rows with U ids (brand, qualification version, opportunity, history row) dated {asOf}; Gold and Title are refused when another sponsor in the
+              Saved as new rows with U ids (brand, qualification version, deal, history row) dated {asOf}; Gold and Title are refused when another sponsor in the
               same industry holds one. A confirmed cash deal gets a simulated invoice. Everything is logged in the edit log and removed by Reset demo data.
             </p>
             {msg && <p className="mt-2 text-xs text-bad">{msg}</p>}

@@ -14,6 +14,8 @@ const FIRST = DISPLAY_NAMES.map((d) => [new RegExp('\\b' + d.first + '\\b', 'g')
 /** Replace dataset names with display names inside one string. */
 export function displayText(s: string): string {
   let out = s;
+  out = out.replace(/\bOpportunities\b/g, 'Deals').replace(/\bopportunities\b/g, 'deals').replace(/\bOpportunity\b/g, 'Deal').replace(/\bopportunity\b/g, 'deal');
+  out = out.replace(/\ban deal/g, 'a deal').replace(/\bAn deal/g, 'A deal');
   for (const [from, to] of FULL) if (out.includes(from)) out = out.split(from).join(to);
   for (const [re, to] of FIRST) out = out.replace(re, to);
   return out;

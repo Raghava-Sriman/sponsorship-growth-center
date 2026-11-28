@@ -44,7 +44,7 @@ export default async function Deadlines({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-5">
       <PageHeader title="Deadlines"
-        subtitle={<>One bar per open opportunity (and confirmed cash deals not yet paid), from creation to the event, as of {istDate(asOf)}.
+        subtitle={<>One bar per open deal (and confirmed cash deals not yet paid), from creation to the event, as of {istDate(asOf)}.
           Red: still before proposal at T-40, not signed by T-35 (payment terms sign-by), not confirmed at T-30, or cash unpaid at T-7.{role === 'owner' && <> Showing <b>your deals only</b> (demo role).</>}</>}>
         <SimulatedBadge />
       </PageHeader>

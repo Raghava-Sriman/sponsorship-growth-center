@@ -21,14 +21,14 @@ export default async function Owners({ searchParams }: { searchParams: Promise<R
   const { workload, campaigns, owners, team } = d;
   return (
     <div className="space-y-5">
-      <PageHeader title="Team" subtitle={<>Workload per owner as of {istDate(asOf)}, and sponsor campaign management. Owners come from the data (brands, campaigns, opportunity history).</>} />
+      <PageHeader title="Team" subtitle={<>Workload per owner as of {istDate(asOf)}, and sponsor campaign management. Owners come from the data (brands, campaigns, deal history).</>} />
 
       <TeamTable rows={team} asOf={asOf} />
 
-      <Card title="Owner workload" subtitle="Brands owned, open opportunities, open and overdue tasks (overdue = due before the as-of date).">
+      <Card title="Owner workload" subtitle="Brands owned, open deals, open and overdue tasks (overdue = due before the as-of date).">
         <TableWrap>
           <table className="data">
-            <thead><tr><th>Owner</th><th className="r">Brands owned</th><th className="r">Open opportunities</th><th className="r">Open pipeline</th>
+            <thead><tr><th>Owner</th><th className="r">Brands owned</th><th className="r">Open deals</th><th className="r">Open pipeline</th>
               <th className="r">Stale (14+ days)</th><th className="r">Confirmed deals</th><th className="r">Idle qualified brands</th><th className="r">Open tasks</th><th className="r">Overdue tasks</th></tr></thead>
             <tbody>
               {workload.map((w) => (

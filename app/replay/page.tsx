@@ -86,7 +86,7 @@ export default async function Replay({ searchParams }: { searchParams: Promise<R
             </tbody>
           </table>
         </TableWrap>
-        {cold && <div className="mt-3"><Note>Hours saved (GHC effort model [G], from the author’s 2025 sponsorship records: 1 h per brand touched + 7.5 h per lost opportunity): {cold.how}.
+        {cold && <div className="mt-3"><Note>Hours saved (GHC effort model [G], from the author’s 2025 sponsorship records: 1 h per brand touched + 7.5 h per lost deal): {cold.how}.
           The other rules add work (more proposals, more intros) rather than save it, so no saving is claimed for them.</Note></div>}
       </Card>
     </div>

@@ -54,14 +54,14 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
         subtitle={<>Computed live in SQL (plan_scenarios, plan_2026, plan_bets, plan_capacity) from the assumptions table: an exact port of <code>sponsor_model_v5.py</code>.
           Every number is a plan figure. Tags: [D] dataset, [G] GHC experience, [A] assumption, [S] simulated.</>} />
 
-      <Card tour="plan-funnel" title="2026 funnel (deck slide 1): 2025 / base / stretch" subtitle="The same model, one row per funnel stage. Conversations = prospects x 39/44 positive replies [D]; proposals = opportunities; stretch signed = 25 x 96% + 24 x 50% x 0.96.">
+      <Card tour="plan-funnel" title="2026 funnel (deck slide 1): 2025 / base / stretch" subtitle="The same model, one row per funnel stage. Conversations = prospects x 39/44 positive replies [D]; proposals = deals; stretch signed = 25 x 96% + 24 x 50% x 0.96.">
         <TableWrap>
           <table className="data" data-testid="plan-funnel">
             <thead><tr><th>Stage</th>{FUNNEL_COLS.map((c) => <th key={c} className="r">{c === '2025' ? '2025' : c}</th>)}</tr></thead>
             <tbody>
               {([
                 ['Prospects (warm + inbound brands)', 'prospects', 0], ['Conversations (positive replies)', 'conversations', 0], ['Qualified', 'qualified', 0],
-                ['Proposals', 'opportunities', 0], ['Signed', 'deals', 0],
+                ['Proposals', 'deals', 0], ['Signed', 'deals', 0],
               ] as [string, string, number][]).map(([lbl, k]) => (
                 <tr key={k}><td>{lbl}</td>{FUNNEL_COLS.map((c) => <td key={c} className="r">{Math.round(Number(byScen(c)?.[k] ?? 0))}</td>)}</tr>
               ))}
@@ -76,7 +76,7 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
       <Card tour="plan-scenarios" title="Scenarios: expected cash before the fest (signed cash in brackets)" subtitle="Change any assumption below and every number on this page recalculates.">
         <TableWrap>
           <table className="data">
-            <thead><tr><th>Scenario</th><th>Rule</th><th className="r">Opportunities</th><th className="r">Deals</th><th className="r">Avg cash deal</th><th className="r">Signed cash</th><th className="r">Cash before fest</th></tr></thead>
+            <thead><tr><th>Scenario</th><th>Rule</th><th className="r">Proposals</th><th className="r">Signed deals</th><th className="r">Avg cash deal</th><th className="r">Signed cash</th><th className="r">Cash before fest</th></tr></thead>
             <tbody>
               {scen.map((s) => (
                 <tr key={s.scenario} className={s.scenario === 'Base' ? 'font-semibold' : ''}>
@@ -93,7 +93,7 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
           </table>
         </TableWrap>
         <div className="mt-3"><Note tone="warn">
-          <b>Renewal-rate assumption.</b> The stretch assumes 2025 rates repeat: the first {av('existing_opportunities')} opportunities (renewals and repeat-type warm deals)
+          <b>Renewal-rate assumption.</b> The stretch assumes 2025 rates repeat: the first {av('existing_opportunities')} deals (renewals and repeat-type warm deals)
           close at {pct(av('close_rate_existing'))} {TAG[a.close_rate_existing?.source]} and new ones at {pct(av('close_rate_new'))} {TAG[a.close_rate_new?.source]}.
           If renewals close at 60% instead, the stretch falls from {L(stretch.collected_lakh)} to <b>{L(stretchAt60?.collected_lakh)}</b>. The 2025 row is modelled: 2025 has no payment records.
         </Note></div>
@@ -230,8 +230,8 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
         <pre className="overflow-x-auto rounded-md bg-surface-2 p-3 text-xs leading-relaxed">{`extra qualified = (warm − 44) × 36/44 + inbound × 13/17
 opportunities   = 25 + extra × 25/36                       (2025 rate)
                 = (36 + extra) × 0.90                       (7-day rule)
-deals           = opportunities × close × (1 − 1/25)        Low (40%) and Base (60%): one close rate
-                = old × 96% + (opportunities − old) × 50% × (1 − 1/25), old = min(opportunities, 25)   2025 and Stretch
+signed deals    = proposals × close × (1 − 1/25)        Low (40%) and Base (60%): one close rate
+                = old × 96% + (proposals − old) × 50% × (1 − 1/25), old = min(proposals, 25)   2025 and Stretch
 deals           = min(deals, 40 slots)                      inventory ceiling only
 avg cash deal   = ₹1,00,000 + (25% × ₹50,000 with outcome add-ons)
 signed cash     = deals × 20/24 × avg cash deal ; cash before fest = signed cash × 60% / 70% / 85%`}</pre>

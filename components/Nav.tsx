@@ -224,7 +224,7 @@ const HELP: Record<string, { purpose: string; first: string }> = {
   '/replay': { purpose: 'Replays 2025 week by week to test whether the flags would have warned in time.', first: 'Slide to 10 Feb and see which flags fired.' },
   '/data': { purpose: 'Every trap in the dataset and a live pass / fail against the expected values.', first: 'Confirm every row passes; upload a changed workbook to see what moves.' },
   '/brief': { purpose: 'The Monday review on one page: pace, red and amber flags, overdue tasks and three actions with owners.', first: 'Turn one action into a task (it asks you to confirm).' },
-  '/pipeline': { purpose: 'Every opportunity with stage, value and owner; idle qualified brands; stale deals.', first: 'Hand the idle warm brands to the suggested owners, or move a deal to its next stage.' },
+  '/pipeline': { purpose: 'Every deal with stage, value and owner; idle qualified brands; stale deals.', first: 'Hand the idle warm brands to the suggested owners, or move a deal to its next stage.' },
   '/deadlines': { purpose: 'One bar per open deal against T-40, T-35, T-30 and T-7; red rows are behind.', first: 'Open the alerts list and create a task for the most urgent red deal.' },
   '/tasks': { purpose: 'Who does what by when; overdue tasks are highlighted against the as-of date.', first: 'Filter by owner and close anything done.' },
   '/initiatives': { purpose: 'The five bets with their KPI, owner, budget and scale / change / stop flag.', first: 'Find any bet flagged change or stop and read its action.' },

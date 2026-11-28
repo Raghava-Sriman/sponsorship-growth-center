@@ -172,8 +172,8 @@ export default async function Overview({ searchParams }: { searchParams: Promise
             { label: 'Prospects (brands)', value: Number(f.prospects), detail: 'Distinct brands with a root touch: outreach sent, introduction received or web inbound' },
             { label: 'Conversations (brands)', value: Number(f.positive_reply_brands), detail: 'Distinct brands with at least one positive reply (a real conversation)' },
             { label: 'Qualified (brands)', value: Number(f.qualified_brands), detail: 'Brands whose latest qualification version is qualified on this date' },
-            { label: 'Proposals (opps)', value: Number(f.proposals), detail: 'Opportunities that ever reached proposal_sent by this date' },
-            { label: 'Signed (opps)', value: Number(f.confirmed), detail: 'Opportunities whose latest stage is partner_confirmed' },
+            { label: 'Proposals (deals)', value: Number(f.proposals), detail: 'Deals that ever reached proposal_sent by this date' },
+            { label: 'Signed (deals)', value: Number(f.confirmed), detail: 'Deals whose latest stage is partner_confirmed' },
             { label: 'Cash collected (deals)', value: Number(c.paid_before_event_invoices), detail: 'Cash deals whose simulated invoice was received before the event start (12 Apr 2025, 10:00 IST)' },
           ]} />
           <div className="mt-4 grid grid-cols-2 gap-2 text-xs text-muted sm:grid-cols-5">
@@ -249,7 +249,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         <TableWrap>
           <table className="data">
             <thead><tr><th>Source</th><th className="r">Prospects</th><th className="r">Conversations (positive replies)</th><th className="r">Qualified</th>
-              <th className="r">Opportunities</th><th className="r">Confirmed</th><th className="r">Opp → confirmed</th><th className="r">Confirmed value</th><th className="r">Open pipeline</th></tr></thead>
+              <th className="r">Deals</th><th className="r">Confirmed</th><th className="r">Deal → confirmed</th><th className="r">Confirmed value</th><th className="r">Open pipeline</th></tr></thead>
             <tbody>
               {([['Warm', warm], ['Cold', cold]] as [string, R | undefined][]).map(([name, r]) => r && (
                 <tr key={name}>

@@ -71,7 +71,7 @@ export function NewTask({ owners, asOf, initiatives = [] }: { owners: Owner[]; a
       <button disabled={busy} className="rounded-md bg-accent-strong px-3 py-1.5 text-xs font-semibold text-white">Add task</button>
       <input className="sm:col-span-2" placeholder="Description (optional)" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
       <input placeholder="Brand ID (optional)" value={f.related_brand_id} onChange={(e) => setF({ ...f, related_brand_id: e.target.value })} />
-      <input placeholder="Opportunity ID (optional)" value={f.related_opportunity_id} onChange={(e) => setF({ ...f, related_opportunity_id: e.target.value })} />
+      <input placeholder="Deal ID (optional)" value={f.related_opportunity_id} onChange={(e) => setF({ ...f, related_opportunity_id: e.target.value })} />
       <select value={f.initiative_id} onChange={(e) => setF({ ...f, initiative_id: e.target.value })} aria-label="Initiative">
         <option value="">No initiative</option>
         {initiatives.map((i) => <option key={i.id} value={i.id}>{i.id} {i.name}</option>)}
