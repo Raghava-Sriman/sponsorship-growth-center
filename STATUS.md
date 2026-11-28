@@ -3,7 +3,21 @@
 Every item in sections 1–8 of the round-4 brief, with evidence (file, function or test name).
 Legend: **done** / **pending (needs you)**. The audit taken before any change is in git (`277e7f8`).
 
-Test names below are from `tests/metrics.test.mjs` unless stated. `npm test`: 157 / 157 pass. Data checks page: 27 / 27 pass (production).
+Test names below are from `tests/metrics.test.mjs` unless stated. `npm test`: 181 / 181 pass. Data checks page: 27 / 27 pass (production).
+
+## Consistency pass (latest)
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Date-correct findings + sweep test | done | `get_findings`; tests "date-correct findings", "findings sweep" (5 dates) |
+| 2 | One forecast engine | done | `get_forecast_deals` feeds home, Pipeline ("Chance by event"), Plan and the chat tools; test "forecast engine"; mocked chat check "same deal, same chance" |
+| 3 | One rules table (deck slide 3) + forbidden wording | done | `decision_rules`, `rule_bands`, `rule_action`; tests "one rules table", "no leftover wording" |
+| 4 | Cash-first command center; 2025 replay / 2026 plan switch; "2025 backtest" labels | done | `app/page.tsx`, `components/Nav.tsx` |
+| 5 | Top actions with reasoning | done | `get_top_actions`; Monday brief reads it |
+| 6 | Payment controls | done | Payments page quick update; tests "payment controls move the north star and the forecast" (4) |
+| 7 | Workload hours vs 10 h/week; assignment continuity | done | `get_team.est_hours_week`, `get_rebalance_plan` |
+| 8 | Mocked chatbot checks + edit test | done (mocked 8/8); edit test: see the latest report | `scripts/chat-mock-test.mjs`, `tests/results/chat-mock.json` |
+| 9 | Ship | see the latest report | DECISIONS 133–140, README |
 
 ## Owner's requirements (final completion pass)
 

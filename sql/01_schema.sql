@@ -17,6 +17,7 @@ end $$;
 
 drop table if exists att_checkins, att_registrations, att_people, att_targets cascade;
 drop table if exists renewals, deliverables, opportunity_tiers, tiers, team_roles cascade;
+drop table if exists decision_rules cascade;
 drop table if exists data_state, llm_usage, visitor_usage, replay_store, loop_progress cascade;
 drop table if exists chat_cache, todo_dismissals, edit_log, import_log, costs, budgets, tasks, considered_bets, initiatives, payments, assumptions, settings, flag_thresholds, sponsor_campaigns_original cascade;
 drop table if exists sponsor_activations, opportunity_history, partner_opportunities, brand_qualification,
@@ -255,3 +256,18 @@ create table team_roles (
 
 -- Chatbot answer cache (app data, never shown as data; see sql/08_chat.sql)
 create table chat_cache (key text primary key, value jsonb not null, created_at timestamptz not null default now(), permanent boolean not null default false);
+
+-- Deal details (expected sign date, close reason); also created by 06_deals.sql. Needed before 05 (the forecast reads expected sign dates).
+create table if not exists deal_details (
+  opportunity_id text primary key references partner_opportunities(opportunity_id) on delete cascade,
+  expected_sign_date date,
+  close_reason text,
+  updated_at timestamptz not null default now()
+);
+
+-- The decision rules of deck slide 3 (one row per bet; every flag, page, tour step and analyst answer reads its wording from here).
+create table if not exists decision_rules (
+  key text primary key, bet text not null, metric text not null, need text not null,
+  scale_rule text, scale_action text, change_rule text, change_action text, stop_rule text, stop_action text,
+  hold_action text, min_evidence text, sort_order int
+);

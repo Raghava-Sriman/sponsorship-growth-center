@@ -10,12 +10,12 @@ export default async function Budgets({ searchParams }: { searchParams: Promise<
   const asOf = parseAsOf((await searchParams).asof);
   let d;
   try {
-    const [summary, costs] = await Promise.all([rpc<R>('get_budget_summary', { as_of: asOf }), rpc<R>('list_costs')]);
-    d = { summary, costs };
+    const [summary, costs, findings] = await Promise.all([rpc<R>('get_budget_summary', { as_of: asOf }), rpc<R>('list_costs'), rpc<R>('get_findings', { as_of: asOf })]);
+    d = { summary, costs, coldRaised: String(findings.find((f) => f.key === 'cold_raised')?.text ?? '') };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
-  const { summary, costs } = d;
+  const { summary, costs, coldRaised } = d;
   const camps = summary.filter((s) => s.scope === 'campaign');
   const inits = summary.filter((s) => s.scope === 'initiative');
   const table = (rows: R[], showRaised: boolean) => (
@@ -46,7 +46,7 @@ export default async function Budgets({ searchParams }: { searchParams: Promise<
     <div className="space-y-5">
       <PageHeader title="Budgets" subtitle={<>Costs in ₹ per campaign and per initiative, as of {istDate(asOf)}. Raised = confirmed value (reported, not cash).</>}><SimulatedBadge /></PageHeader>
       <Note tone="warn">The dataset has no costs or budgets. Seeded amounts are <b>simulated placeholders</b> and labelled so; replace them with real figures below. An edited or added row becomes &ldquo;entered&rdquo;.</Note>
-      <Card title="By campaign" subtitle="Cost per ₹ raised = total cost ÷ confirmed value. Cold campaigns raised nothing.">{table(camps, true)}</Card>
+      <Card title="By campaign" subtitle={`Cost per ₹ raised = total cost ÷ confirmed value. ${coldRaised}`}>{table(camps, true)}</Card>
       <Card title="By initiative (2026 bets)" subtitle="Bet budgets are assumptions [A] from the deck: acquisition ₹15,000 = warm intros ₹10,000 + inbound page ₹5,000; payment terms, 7-day rule and add-ons ₹0. Add-on delivery (~₹10,000 each [A]) is charged against add-on revenue, not this budget.">{table(inits, false)}</Card>
       <Card title="Cost lines" subtitle="Categories: collateral, activation delivery, stall, travel.">
         <TableWrap>

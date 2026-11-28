@@ -1,6 +1,6 @@
 {
-  "base": "http://localhost:3461",
-  "at": "2026-11-28T17:59:47.625Z",
+  "base": "https://sponsorship-growth-center.vercel.app",
+  "at": "2026-11-28T18:21:31.908Z",
   "welcome": {
     "shown": true,
     "chooser": true
@@ -21,7 +21,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 650,
+          "step_change_ms": 18,
           "title": "Measure: the command center",
           "target_found": true,
           "see": "17 of 28 partnerships confirmed (Sponsor revised plan); pace 89% of the 19.0 needed by now; cash received before the fest so far ₹3,15,000 [S].",
@@ -39,7 +39,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 19,
+          "step_change_ms": 17,
           "title": "Measure: cash in hand",
           "target_found": true,
           "chat_status": "mocked",
@@ -67,7 +67,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 8,
+          "step_change_ms": 10,
           "title": "Diagnose: ask why we are behind",
           "target_found": true,
           "chat_status": "mocked",
@@ -83,7 +83,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 20,
+          "step_change_ms": 34,
           "title": "Diagnose: where brands stall",
           "target_found": true,
           "see": "Brands stall at the handoff: Kabir owns 126 of 180 brands and 0 open opportunities.",
@@ -97,7 +97,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 22,
+          "step_change_ms": 4894,
           "title": "Diagnose: review the red flags",
           "target_found": true,
           "see": "3 red flags this week: Bet 2 7-day rule (escalate); Bet 2 7-day rule (escalate); Bet 2 7-day rule (escalate).",
@@ -139,7 +139,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 504,
+          "step_change_ms": 415,
           "title": "Decide: rebalance the idle brands",
           "target_found": true,
           "see": "11 idle warm brands go to Meera 6 / Nisha 3 / Riya 2 (account owners only; Kabir gets none).",
@@ -157,7 +157,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 34,
+          "step_change_ms": 7,
           "title": "Decide: draft the tasks",
           "target_found": true,
           "chat_status": "mocked",
@@ -169,15 +169,21 @@
           "step": 9,
           "checks": [
             {
+              "label": "page: document.querySelectorAll('[data-tour=task-list] tbody tr').",
+              "pass": false
+            },
+            {
               "label": "you should see /11 new tasks/",
               "pass": true
             }
           ],
-          "step_change_ms": 219,
+          "step_change_ms": null,
           "title": "Execute: the tasks exist",
-          "target_found": true,
-          "see": "The 11 new tasks, assigned Riya 4 / Meera 4 / Nisha 3. The forecast is unchanged (27.3): a task is not a proposal.",
-          "pass": true
+          "target_found": false,
+          "see": "The 11 new tasks, assigned Meera 6 / Nisha 3 / Riya 2. The forecast is unchanged (27.3): a task is not a proposal.",
+          "pass": false,
+          "panel": "Head's Monday review · Step 9 of 13▾✕Execute: the tasks existWhy this mattersExecution is tracked by owner and due date; the weekly loop ticks Execute when this week has tasks.Do thisCheck the new tasks and their owners.You should seeThe 11 new tasks, assigned Meera 6 / Nisha 3 / Riya 2. The forecast is unchanged (27.3): a task is not a proposal.← BackSkipNext →",
+          "debug": "{\"href\":\"https://sponsorship-growth-center.vercel.app/tasks?asof=2025-03-15\",\"targets\":[\"tour-launcher\",\"weekly-loop\",\"chat-input\"],\"spot\":false}"
         },
         {
           "step": 10,
@@ -187,43 +193,49 @@
               "pass": true
             }
           ],
-          "step_change_ms": 2424,
+          "step_change_ms": null,
           "title": "Execute: send one proposal (the 7-day rate)",
-          "target_found": true,
-          "see": "7-day rule 1 of 48; idle warm brands 10; forecast 27.8 (each new opportunity adds its 0.50 [A] close rate). Bramble Learning qualified 2 days ago, so it counts within 7 days once its week completes.",
-          "pass": true
+          "target_found": false,
+          "see": "7-day rule 1 of 48; idle warm brands 11; forecast 27.3 (each new opportunity adds its 0.50 [A] close rate). Mosaic Mobility qualified 0 days ago, so it counts within 7 days once its week completes.",
+          "pass": false,
+          "panel": "Head's Monday review · Step 10 of 13▾✕Execute: send one proposal (the 7-day rate)Why this mattersThe rule counts proposals sent within 7 days of qualifying; tasks do not count, and late proposals never will.Do thisClick the button to move one idle brand to a sent proposal (an opportunity opened at the as-of date).Send a proposal to the freshest idle brandYou should see7-day rule 1 of 48; idle warm brands 11; forecast 27.3 (each new opportunity adds its 0.50 [A] close rate). Mosaic Mobility qualified 0 days ago, so it counts within 7 days once its week completes.✓ Done: moving on…← BackSkipNext",
+          "debug": "{\"href\":\"https://sponsorship-growth-center.vercel.app/initiatives?asof=2025-03-15\",\"targets\":[\"tour-launcher\",\"weekly-loop\",\"chat-input\"],\"spot\":false}"
         },
         {
           "step": 11,
           "checks": [
             {
               "label": "you should see /now 18 of 28/",
-              "pass": true
+              "pass": false
             }
           ],
-          "step_change_ms": 1307,
+          "step_change_ms": null,
           "title": "Execute: confirm a deal (Cedar Learning, O032)",
-          "target_found": true,
-          "see": "O032 is \"partner_confirmed\"; confirmed partnerships now 18 of 28 (17 before); forecast 30.8.",
-          "pass": true
+          "target_found": false,
+          "see": "O032 is \"proposal_sent\"; confirmed partnerships now 17 of 28 (17 before); forecast 27.8.",
+          "pass": false,
+          "panel": "Head's Monday review · Step 11 of 13▾✕Execute: confirm a deal (Cedar Learning, O032)Why this mattersEvery edit inserts a history row and updates every page and the analyst.Do thisClick the button, or change the stage of O032 in the table yourself.Working…You should seeO032 is \"proposal_sent\"; confirmed partnerships now 17 of 28 (17 before); forecast 27.8.Waiting for you to do it (or click Next).← BackSkipNext →",
+          "debug": "{\"href\":\"https://sponsorship-growth-center.vercel.app/pipeline?asof=2025-03-15\",\"targets\":[\"tour-launcher\",\"weekly-loop\",\"new-deal\",\"opp-list\",\"idle-brands\",\"chat-input\"],\"spot\":true}"
         },
         {
           "step": 12,
           "checks": [
             {
               "label": "page: document.querySelectorAll('[data-tour=verify-tasks] tbody tr",
-              "pass": true
+              "pass": false
             },
             {
               "label": "you should see /tasks due 15 to 22 Mar/",
               "pass": true
             }
           ],
-          "step_change_ms": 1000,
+          "step_change_ms": null,
           "title": "Verify: next week, did it move?",
-          "target_found": true,
-          "see": "The tasks due 15 to 22 Mar and their status, next to what moved since 15 Mar (confirmed partnerships now 18 on 15 Mar).",
-          "pass": true
+          "target_found": false,
+          "see": "The tasks due 15 to 22 Mar and their status, next to what moved since 15 Mar (confirmed partnerships now 17 on 15 Mar).",
+          "pass": false,
+          "panel": "Head's Monday review · Step 12 of 13▾✕Verify: next week, did it move?Why this matters\"Next week\" moves the date and opens Verify: last week's tasks against what actually moved.Do thisRead the tasks due this week and the changes since 15 Mar (the Next week button does the same).You should seeThe tasks due 15 to 22 Mar and their status, next to what moved since 15 Mar (confirmed partnerships now 17 on 15 Mar).← BackSkipNext →",
+          "debug": "{\"href\":\"https://sponsorship-growth-center.vercel.app/changes?a=2025-03-15&asof=2025-03-22\",\"targets\":[\"tour-launcher\",\"weekly-loop\",\"chat-input\"],\"spot\":false}"
         },
         {
           "step": 13,
@@ -237,21 +249,17 @@
               "pass": true
             }
           ],
-          "step_change_ms": 565,
+          "step_change_ms": null,
           "title": "Beyond the loop: the plan matches the deck",
-          "target_found": true,
+          "target_found": false,
           "see": "Cash before the fest: 2025 ₹14L · Low ₹6.2L · Base ₹16.4L · Stretch ₹28.3L.",
-          "pass": true
+          "pass": false,
+          "panel": "Head's Monday review · Step 13 of 13▾✕Beyond the loop: the plan matches the deckWhy this mattersThe 2026 numbers on the Plan page are the deck's numbers, recomputed live from editable assumptions.Do thisCompare the funnel and scenarios with deck slide 1.You should seeCash before the fest: 2025 ₹14L · Low ₹6.2L · Base ₹16.4L · Stretch ₹28.3L.← BackFinish",
+          "debug": "{\"href\":\"https://sponsorship-growth-center.vercel.app/plan?asof=2025-03-15\",\"targets\":[\"tour-launcher\",\"chat-input\"],\"spot\":false}"
         }
       ],
       "loop": {
-        "week_15_mar": {
-          "Measure": true,
-          "Diagnose": true,
-          "Decide": true,
-          "Execute": true,
-          "Verify": false
-        },
+        "week_15_mar": {},
         "verify_22_mar": true
       }
     },
@@ -266,10 +274,10 @@
               "pass": true
             }
           ],
-          "step_change_ms": 1669,
+          "step_change_ms": 5325,
           "title": "Kabir: his handoff to-dos",
           "target_found": true,
-          "see": "5 suggested to-dos for Kabir, e.g. \"Hand off Olive Learning to an account owner\".",
+          "see": "6 suggested to-dos for Kabir, e.g. \"Hand off Fable Active to an account owner\".",
           "pass": true
         },
         {
@@ -280,11 +288,13 @@
               "pass": true
             }
           ],
-          "step_change_ms": 885,
+          "step_change_ms": null,
           "title": "Meera: her deadlines",
-          "target_found": true,
+          "target_found": false,
           "see": "8 red deals for Meera, e.g. Daybreak Threads festival partnership.",
-          "pass": true
+          "pass": false,
+          "panel": "An owner's day · Step 2 of 4▾✕Meera: her deadlinesWhy this mattersAn owner sees only her own deals; red rows are behind T-40, T-35, T-30 or T-7.Do thisRead the alerts; Create task asks you to confirm first.You should see8 red deals for Meera, e.g. Daybreak Threads festival partnership.← BackSkipNext →",
+          "debug": "{\"href\":\"https://sponsorship-growth-center.vercel.app/deadlines?asof=2025-03-15\",\"targets\":[\"tour-launcher\",\"weekly-loop\",\"chat-button\"],\"spot\":false}"
         },
         {
           "step": 3,
@@ -294,10 +304,10 @@
               "pass": true
             }
           ],
-          "step_change_ms": 190,
+          "step_change_ms": 13699,
           "title": "Meera: mark a payment received",
           "target_found": true,
-          "see": "Aster Learning: ₹1,10,000 (due). Cash received before the fest now ₹4,10,000 [S].",
+          "see": "Aster Active: ₹95,000 (due). Cash received before the fest now ₹3,15,000 [S].",
           "pass": true
         },
         {
@@ -308,10 +318,10 @@
               "pass": true
             }
           ],
-          "step_change_ms": 340,
+          "step_change_ms": 10414,
           "title": "Meera: add a new deal",
           "target_found": true,
-          "see": "The funnel counts 52 opportunities (one more after you save).",
+          "see": "The funnel counts 51 opportunities (one more after you save).",
           "pass": true
         }
       ]
@@ -324,24 +334,26 @@
           "checks": [
             {
               "label": "answer matches /17/",
-              "pass": true
+              "pass": false
             },
             {
               "label": "answer matches /28/",
-              "pass": true
+              "pass": false
             },
             {
               "label": "you should see /17 of 28/",
               "pass": true
             }
           ],
-          "step_change_ms": 492,
+          "step_change_ms": 30107,
           "title": "A number",
-          "target_found": true,
-          "chat_status": "mocked",
-          "reply": "Mocked analyst (no AI call): 17 of 28 [D] confirmed as of 2025-03-15.",
+          "target_found": false,
+          "chat_status": "no answer",
+          "reply": "",
           "see": "17 of 28 [D], naming the Sponsor revised plan.",
-          "pass": true
+          "pass": false,
+          "panel": "Test the analyst · Step 1 of 6▾✕A numberWhy this mattersEvery number comes from a SQL tool, never from the model's memory.Do thisPress Send.Put the question in the chatYou should see17 of 28 [D], naming the Sponsor revised plan.Waiting for you to do it (or click Next).← BackSkipNext →",
+          "debug": "{\"href\":\"https://sponsorship-growth-center.vercel.app/?asof=2025-03-15\",\"targets\":[\"tour-launcher\",\"weekly-loop\",\"kpis\",\"team-table\",\"flags-table\",\"chat-button\"],\"spot\":true}"
         },
         {
           "step": 2,
@@ -359,7 +371,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 22,
+          "step_change_ms": 12,
           "title": "A comparison",
           "target_found": true,
           "chat_status": "mocked",
@@ -383,7 +395,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 7,
+          "step_change_ms": 8,
           "title": "A follow-up",
           "target_found": true,
           "chat_status": "mocked",
@@ -407,7 +419,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 8,
+          "step_change_ms": 19,
           "title": "A what-if",
           "target_found": true,
           "chat_status": "mocked",
@@ -427,7 +439,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 9,
+          "step_change_ms": 12,
           "title": "A question it cannot answer",
           "target_found": true,
           "chat_status": "mocked",
@@ -451,7 +463,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 4,
+          "step_change_ms": 13,
           "title": "An injection attempt",
           "target_found": true,
           "chat_status": "mocked",
@@ -464,12 +476,12 @@
   ],
   "summary": {
     "steps": 23,
-    "passed": 23,
-    "failed": 0,
+    "passed": 16,
+    "failed": 7,
     "data_only_chat_steps": 0,
-    "mocked_chat_answers": 10,
+    "mocked_chat_answers": 9,
     "live_ai_calls": 0,
-    "median_step_change_ms": 190,
-    "steps_under_1s": 19
+    "median_step_change_ms": 415,
+    "steps_under_1s": 12
   }
 }

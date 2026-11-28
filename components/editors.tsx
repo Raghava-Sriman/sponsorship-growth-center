@@ -1,4 +1,5 @@
 'use client';
+import { parseAsOf } from '@/lib/format';
 import { Sim } from '@/components/ui';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -41,6 +42,31 @@ export function PaymentRow({ p }: { p: Payment }) {
       router.refresh();
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   };
+  // Quick updates (simulated payments): each one changes the north star and the forecast at once.
+  const quick = async (kind: string) => {
+    if (!kind) return;
+    const asOf = parseAsOf(new URLSearchParams(window.location.search).get('asof') ?? undefined);
+    const noon = (d: string) => `${d}T12:00:00+05:30`;
+    let patch: Record<string, unknown> | null = null;
+    if (kind === 'early') patch = { received_amount_inr: p.invoice_amount_inr, received_at: noon(asOf), note: 'Paid early' };
+    if (kind === 'partial') {
+      const v = window.prompt(`Amount received from ${p.brand_name} (₹, less than ${p.invoice_amount_inr})`, String(Math.round(p.invoice_amount_inr / 2)));
+      if (v === null) return;
+      const n = Number(v.replace(/[^\d]/g, ''));
+      if (!(n > 0 && n < p.invoice_amount_inr)) { setErr(`Enter an amount between ₹1 and ₹${p.invoice_amount_inr - 1}`); return; }
+      patch = { received_amount_inr: n, received_at: noon(asOf), note: `Part paid: balance ₹${p.invoice_amount_inr - n} still open` };
+    }
+    if (kind === 'delay') {
+      const v = window.prompt('New expected payment date (YYYY-MM-DD)', p.due_date);
+      if (v === null) return;
+      if (!/^2025-0[1-4]-\d{2}$/.test(v)) { setErr('Use a date between Jan and Apr 2025, as YYYY-MM-DD'); return; }
+      patch = { due_date: v, received_amount_inr: p.invoice_amount_inr, received_at: noon(v), note: `Delayed to ${v}` };
+    }
+    if (kind === 'after') patch = { due_date: '2025-04-14', received_amount_inr: p.invoice_amount_inr, received_at: noon('2025-04-14'), note: 'Paid after the fest: not in the north star' };
+    if (!patch) return;
+    setErr(null);
+    try { await act('update_payment', { id: p.id, patch }); router.refresh(); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+  };
   return (
     <tr>
       <td><div className="font-medium">{p.brand_name}</div><div className="text-xs text-muted">{p.opportunity_id} · {p.owner_name}</div></td>
@@ -57,7 +83,18 @@ export function PaymentRow({ p }: { p: Payment }) {
             <button className="mr-2 text-xs font-semibold text-accent" onClick={save}>Save</button>
             <button className="text-xs text-muted" onClick={() => setEdit(false)}>Cancel</button>
           </>
-        ) : <button className="text-xs font-semibold text-accent" onClick={() => setEdit(true)}>Edit</button>}
+        ) : (
+          <span className="flex flex-wrap gap-x-2">
+            <button className="text-xs font-semibold text-accent" onClick={() => setEdit(true)}>Edit</button>
+            <select aria-label={`Quick update for ${p.brand_name}`} className="text-xs" value="" onChange={(e) => { void quick(e.target.value); }}>
+              <option value="">Quick update…</option>
+              <option value="early">Paid early (on the as-of date)</option>
+              <option value="partial">Partial payment…</option>
+              <option value="delay">Delay to a new date…</option>
+              <option value="after">Paid after the fest</option>
+            </select>
+          </span>
+        )}
         {err && <div className="text-xs text-bad">{err}</div>}
       </td>
     </tr>

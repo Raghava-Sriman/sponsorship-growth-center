@@ -14,7 +14,7 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
   const asOf = parseAsOf((await searchParams).asof);
   let d;
   try {
-    const [camps, touches, lost, acts, sla, coldUnq, overlap, ...channels] = await Promise.all([
+    const [camps, touches, lost, acts, sla, coldUnq, overlap, findings, ...channels] = await Promise.all([
       rpc<R>('compare_campaigns', { as_of: asOf }),
       rpc<R>('get_reply_rates_by_touch', { as_of: asOf }),
       rpc<R>('get_lost_deal_pricing', { as_of: asOf }),
@@ -22,17 +22,19 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
       rpc<R>('get_proposal_sla', { as_of: asOf }),
       rpc<R>('get_cold_unqualified', { as_of: asOf }),
       rpc<R>('get_kind_overlap', { as_of: asOf }),
+      rpc<R>('get_findings', { as_of: asOf }),
       ...CHANNELS.map((c) => rpc<R>('get_funnel', { as_of: asOf, p_channel: c })),
     ]);
     const [segments, cutoffSnap, budgets, campaignList, owners] = await Promise.all([
       rpc<R>('get_segments', { as_of: asOf }), asOf >= '2025-04-12' ? rpc<R>('get_cutoff_snapshot') : Promise.resolve([] as R[]),
       rpc<R>('get_budget_summary', { as_of: asOf }), rpc<R>('list_campaigns'), rpc<R>('list_owners'),
     ]);
-    d = { camps, touches, lost, acts, sla, coldUnq: coldUnq[0], overlap: overlap[0], channels: channels.map((x) => x[0]), segments, cutoffSnap: cutoffSnap[0], budgets, campaignList, owners };
+    d = { findings, camps, touches, lost, acts, sla, coldUnq: coldUnq[0], overlap: overlap[0], channels: channels.map((x) => x[0]), segments, cutoffSnap: cutoffSnap[0], budgets, campaignList, owners };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
-  const { camps, touches, lost, acts, channels, coldUnq, overlap, segments, cutoffSnap, budgets, campaignList, owners } = d;
+  const { camps, touches, lost, acts, channels, coldUnq, overlap, segments, cutoffSnap, budgets, campaignList, owners, findings } = d;
+  const finding = (k: string) => findings.find((f) => f.key === k)?.text as string | undefined;
   
 
   return (
@@ -45,8 +47,7 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
         <div className="grid gap-3 md:grid-cols-2">
           <div className="rounded-xl border border-bad/40 bg-bad-bg p-4 text-sm text-bad">
             <div className="text-xs font-semibold uppercase tracking-wide">Finding</div>
-            <div className="mt-1"><b className="text-lg">{coldUnq.never_qualified} of {coldUnq.cold_opportunities}</b> cold opportunities were opened for brands that were never qualified.
-              Cold campaigns confirmed 0 deals; opening opportunities before qualification spent effort on brands that had not shown fit.</div>
+            <div className="mt-1" data-testid="finding-cold"><b>{finding('cold_unqualified')}</b> {finding('cold_confirmed')} Opening opportunities before qualification spent effort on brands that had not shown fit.</div>
           </div>
           {overlap && (
             <div className="rounded-xl border border-line bg-surface p-4 text-sm">

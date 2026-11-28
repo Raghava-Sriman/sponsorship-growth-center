@@ -420,6 +420,57 @@ create or replace function get_team_roles()
 returns table (role text, people int, owns text, initiative_ids text, source text)
 language sql stable as $$ select role, people, owns, initiative_ids, source from team_roles order by sort_order $$;
 
+-- ---------- decision rules: deck slide 3, word for word ----------
+create or replace function seed_decision_rules() returns void language plpgsql as $$
+begin
+  perform skip_edit_log();
+  delete from decision_rules where true;
+  insert into decision_rules (key, bet, metric, need, scale_rule, scale_action, change_rule, change_action, stop_rule, stop_action, hold_action, min_evidence, sort_order) values
+  ('whole_target', 'Whole target', 'Deals and cash received vs pace (2025 curve x 28/25)', '100% of pace',
+     'ahead 2 weeks running', 're-check the target against slots, hours and the cash forecast',
+     '80% to under 100% of pace', 'move add-on time to closing', 'under 80% at T-30', 'protect the base',
+     'ahead this week: keep the plan and check again next week', 'none (counts from the dataset)', 1),
+  ('payment_terms', 'Bet 1 Payment terms', 'At T-30: value scheduled before T-7; during collection: invoices paid on time', '85%',
+     '85%+', 'keep the terms in every proposal', '70% to under 85%', 'escalate to sponsor finance',
+     'under 70% scheduled at T-30', 'ask 50% upfront', 'keep the terms in every proposal', '10 matured invoices', 2),
+  ('seven_day', 'Bet 2 7-day rule', 'Proposal within 7 days of qualifying (SLA 80%); coverage 90%', '80% (coverage 90%)',
+     '80%+ and 0 idle', 'hold', '50% to under 80%', 'rebalance owners', 'under 50% for 2 weeks', 'head takes the backlog',
+     'hold', '15 qualified brands', 3),
+  ('warm_intros', 'Bet 3 Warm-intro engine', 'New warm brands per week', '2 a week',
+     '2+ for 2 weeks', 'add 2 people', '1 to under 2', 'switch source', 'under 1 by week 4', 'move people to closing',
+     'hold', '2 weeks and 10 asks', 4),
+  ('addons', 'Bet 4 Outcome add-ons', 'Add-on attach rate; guardrail average deal ₹1.0L+', '25%',
+     '25%+ with the average holding', 'offer to all', '10% to under 25%', 'change the add-on', 'under 10% or the average falls', 'drop',
+     'hold', '15 offers', 5),
+  ('inbound_page', 'Bet 5 Inbound sponsor page', 'Inbound brands per week', '1 a week',
+     '2+', 'promote via partner colleges', '1 to under 2', 'promote via sponsors', 'under 1 for 3 weeks', 'stop',
+     'hold', '3 weeks', 6);
+  perform set_config('sgc.skip_log', 'off', true);
+end $$;
+
+create or replace function get_decision_rules()
+returns table (key text, bet text, metric text, need text, scale_rule text, scale_action text, change_rule text, change_action text,
+               stop_rule text, stop_action text, hold_action text, min_evidence text)
+language sql stable as $$
+  select key, bet, metric, need, scale_rule, scale_action, change_rule, change_action, stop_rule, stop_action, hold_action, min_evidence
+  from decision_rules order by sort_order
+$$;
+
+-- Wording helpers: the action for a flag, the full band text and the evidence note, all from decision_rules.
+create or replace function rule_action(p_key text, p_flag text) returns text language sql stable as $$
+  select case p_flag when 'scale' then initcap(left(r.scale_action, 1)) || substr(r.scale_action, 2)
+                     when 'change' then initcap(left(r.change_action, 1)) || substr(r.change_action, 2)
+                     when 'stop' then initcap(left(r.stop_action, 1)) || substr(r.stop_action, 2)
+                     when 'insufficient data' then 'Not enough evidence yet: needs ' || r.min_evidence
+                     else initcap(left(r.hold_action, 1)) || substr(r.hold_action, 2) end
+  from decision_rules r where r.key = p_key
+$$;
+create or replace function rule_bands(p_key text) returns text language sql stable as $$
+  select 'Scale: ' || r.scale_rule || ' -> ' || r.scale_action || '; Change: ' || r.change_rule || ' -> ' || r.change_action
+         || '; Stop: ' || r.stop_rule || ' -> ' || r.stop_action || '; minimum evidence: ' || r.min_evidence
+  from decision_rules r where r.key = p_key
+$$;
+
 -- ---------- payments (SIMULATED) ----------
 -- Rule: one invoice per confirmed cash opportunity (latest stage partner_confirmed at the data end date).
 -- invoice_amount = confirmed_value_inr; invoice_date = first confirmation date (IST);
@@ -658,6 +709,9 @@ begin
     note = case when p_patch ? 'note' then p_patch->>'note' else note end
   where id = p_id returning * into r;
   if r.id is null then raise exception 'Unknown payment %', p_id; end if;
+  if r.received_amount_inr is not null and (r.received_amount_inr < 0 or r.received_amount_inr > r.invoice_amount_inr) then
+    raise exception 'The amount received must be between ₹0 and the invoice amount (₹%)', r.invoice_amount_inr;
+  end if;
   return r;
 end $$;
 
@@ -689,14 +743,11 @@ begin
   perform skip_edit_log();
   delete from flag_thresholds where true;
   insert into flag_thresholds (key, bet, label, value, unit, note, sort_order) values
-  ('min_sample', 'All bets', 'Insufficient data below this many cases (proposals, deals)', 10, 'count', 'A rate on fewer cases shows "insufficient data"', 1),
-  ('min_weeks', 'All bets', 'Insufficient data before this season week', 3, 'week', 'Weekly KPIs need 3 weeks of data', 2),
-  ('forecast_smoothing', 'Forecast', 'Smoothing added to stage close rates: (confirmed + a) / (closed + 2a)', 0.1, 'count', 'Light: keeps any rate off exactly 1.0 or 0', 3),
-  ('forecast_min_closed', 'Forecast', 'Closed deals needed before a channel gets its own stage rate', 5, 'count', 'Fewer: all channels together', 4),
+  ('forecast_k', 'Forecast', 'Shrinkage weight k: p(close) = (wins + k x prior) / (closed + k)', 5, 'count', 'Small samples shrink toward the prior', 3),
+  ('forecast_prior', 'Forecast', 'Prior close rate (the deck''s Base 60%)', 0.60, 'ratio', 'Used with weight k', 4),
   ('pace_target_total', 'Whole target', '2026 target: confirmed partnerships', 28, 'count', 'Pace = 2025 confirmation curve x target / 2025 total', 10),
   ('pace_base_total', 'Whole target', '2025 deals signed (curve total)', 25, 'count', '25 deals were ever confirmed in 2025', 11),
   ('pace_change_below', 'Whole target', 'Change if below this share of pace (deals and cash plan)', 0.80, 'ratio', '>= 100% scale; 80% to < 100% on target', 12),
-  ('pace_stop_below', 'Whole target', 'Stop the stretch if below this share at T-30', 0.60, 'ratio', null, 13),
   ('pace_stop_days_before', 'Whole target', 'Stop check applies from this many days before the event', 30, 'days', 'T-30', 14),
   ('upfront_need', 'Bet 1 Payment terms', 'Need: share of cash signed by T-35 received by T-7', 0.85, 'ratio', '>= 85% scale', 20),
   ('upfront_stop_below', 'Bet 1 Payment terms', 'Stop if below this share at T-30', 0.70, 'ratio', '70% to < 85% change', 21),
@@ -704,13 +755,14 @@ begin
   ('upfront_stop_days_before', 'Bet 1 Payment terms', 'Stop check applies from this many days before the event', 30, 'days', 'T-30', 23),
   ('sla_days', 'Bet 2 7-day rule', 'Window: days from qualified to proposal sent', 7, 'days', 'Also the escalation day for idle brands', 30),
   ('sla_need', 'Bet 2 7-day rule', 'Primary SLA: share of qualified brands with a proposal within 7 days', 0.80, 'ratio', '>= 80% scale', 31),
-  ('sla_escalate_below', 'Bet 2 7-day rule', 'Escalate if below this share two weeks running', 0.50, 'ratio', '50% to < 80% change', 32),
+  ('sla_escalate_below', 'Bet 2 7-day rule', 'Escalate if below this share two weeks running', 0.50, 'ratio', '50% to under 80% change', 32),
   ('sla_coverage_need', 'Bet 2 7-day rule', 'Coverage: share of qualified brands that get a proposal', 0.90, 'ratio', '>= 90% on target; 70% to < 90% change; < 70% escalate', 33),
   ('sla_min_cohort', 'Bet 2 7-day rule', 'Minimum evidence: qualified brands old enough to judge', 15, 'count', 'Fewer: insufficient data', 34),
   ('terms_min_matured', 'Bet 1 Payment terms', 'Minimum evidence: matured invoices (due date passed)', 10, 'count', 'Fewer: insufficient data', 21),
   ('warm_min_weeks', 'Bet 3 Warm-intro engine', 'Minimum evidence: weeks of data', 2, 'week', 'and 10 asks', 41),
   ('warm_min_asks', 'Bet 3 Warm-intro engine', 'Minimum evidence: intro asks (warm brands approached)', 10, 'count', 'Fewer: insufficient data', 42),
   ('addon_min_offers', 'Bet 4 Outcome add-ons', 'Minimum evidence: proposals that offered the add-on', 15, 'count', 'Fewer: insufficient data', 51),
+  ('inbound_stop_weeks', 'Bet 5 Inbound sponsor page', 'Stop if under 1 a week for this many weeks running', 3, 'week', 'deck slide 3', 63),
   ('inbound_min_weeks', 'Bet 5 Inbound sponsor page', 'Minimum evidence: weeks of data', 3, 'week', 'Fewer: insufficient data', 61),
   ('pace_scale_weeks', 'Target pace', 'Scale only when ahead of pace this many weeks running', 2, 'week', 'Then re-check the target; never raised automatically', 15),
   ('warm_need_per_week', 'Bet 3 Warm-intro engine', 'Need: new warm brands per week', 2, 'count', '>= 2 for 2 weeks = scale', 40),
@@ -721,8 +773,6 @@ begin
   ('addon_avg_deal_floor', 'Bet 4 Outcome add-ons', 'Guardrail: average cash deal at least (INR)', 100000, 'inr', 'Below it = change', 52),
   ('inbound_need_per_week', 'Bet 5 Inbound sponsor page', 'Need: new inbound brands per week', 1, 'count', 'average of the last 2 weeks; 1 to < 2 on target', 60),
   ('inbound_scale_per_week', 'Bet 5 Inbound sponsor page', 'Scale at this many inbound brands per week', 2, 'count', '>= 2 scale', 61),
-  ('inbound_stop_below', 'Bet 5 Inbound sponsor page', 'Stop if fewer inbound brands than this in total by the stop week', 3, 'count', null, 62),
-  ('inbound_stop_by_week', 'Bet 5 Inbound sponsor page', 'Stop check applies from season week', 6, 'week', null, 63),
   ('deadline_last_proposal_days', 'Deadlines', 'Last proposal date: days before the event (T-40)', 40, 'days', 'Red if still prospecting or contacted', 70),
   ('deadline_sign_by_days', 'Deadlines', 'Sign-by date for payment terms: days before the event (T-35)', 35, 'days', 'Red if not confirmed (net-14 must fall due before T-7)', 71),
   ('deadline_mou_lock_days', 'Deadlines', 'MoU lock: days before the event (T-30)', 30, 'days', 'Red if not confirmed', 72),
@@ -754,27 +804,27 @@ begin
                            flag_key2, kpi2, need2, stop_rule, owner_role, mechanism) values
   ('B1', 1, 'Payment terms', 'Net-14 terms with a sign-by date of T-35; bonus deliverable for 100% paid within 7 days of the MoU; invoice the day the MoU is signed', 0, 'medium (0.7)', 0, 'T03',
      (select owner_name from list_owners() where owner_id = 'T03'), 'payment_terms', 'At T-30: value of signed cash scheduled (due) before T-7', '85%',
-     'payment_on_time', 'During collection: matured invoices paid on time', '97% [A]', 'Under 70% at T-30: drop the bonus, chase 50% advances', 'Contracts',
+     'payment_on_time', 'During collection: matured invoices paid on time', '97% [A]', 'Under 70% scheduled at T-30: ask 50% upfront', 'Contracts',
      '9 of 25 deals in 2025 came in the last 30 days. Net-14 on 2025 signing dates would have landed 87% of cash before the fest (21 days: 71%)'),
   ('B2', 2, '7-day rule', 'Every qualified brand gets a proposal within 7 days of qualifying', 0, 'high (1.0)', 0, 'T05',
      (select owner_name from list_owners() where owner_id = 'T05'), 'seven_day', 'Primary SLA: proposal within 7 days of qualifying (2025: 1 of 60)', '80%',
-     'seven_day_coverage', 'Coverage: qualified brands that get a proposal', '90%', 'Under 50% two weeks running: the head clears the backlog', 'Account owners',
+     'seven_day_coverage', 'Coverage: qualified brands that get a proposal', '90%', 'Under 50% for 2 weeks: the head takes the backlog', 'Account owners',
      'Auto-assign each newly qualified brand to the account owner with the lowest load (open opportunities + open tasks); escalate to the head on day 7'),
   ('B3', 3, 'Warm-intro engine', 'Renewals of the 24 2025 sponsors first, then alumni and faculty intros', 0, 'high (1.0)', 0, 'T01',
      (select owner_name from list_owners() where owner_id = 'T01'), 'warm_intros', 'Warm brands per week -> decision-maker meetings', '2 per week',
-     null, null, null, 'Under 1 a week from week 4: people back to in-kind', 'Intro lead',
+     null, null, null, 'Under 1 a week by week 4: move people to closing', 'Intro lead',
      'Sourcing: 24 sponsors x 2 intro asks x 30% = about 15 new warm brands (14.4)'),
   ('B4', 4, 'Outcome add-ons', '+₹50,000 add-on tied to a sponsor goal (trial, stall sales, app installs, student leads)', 0, 'low (0.4)', 0, 'T02',
      (select owner_name from list_owners() where owner_id = 'T02'), 'addons', 'Attach rate (proposals with an add-on)', '25%',
-     null, 'Guardrail: average cash deal', '>= ₹1.0L', 'Under 10%: drop the add-on', 'Offer lead',
+     null, 'Guardrail: average cash deal', '>= ₹1.0L', 'Under 10% or the average falls: drop the add-on', 'Offer lead',
      'Delivery ~₹10,000 per add-on [A], charged against add-on revenue. Untested: 2025''s one upsell (Beardo''s add-on) was lost'),
   ('B5', 5, 'Inbound sponsor page', 'Public sponsor page with "from" prices and an interest form (2025 form: 13 of 17 brands qualified)', 0, 'low-medium (0.5)', 0, 'T02',
      (select owner_name from list_owners() where owner_id = 'T02'), 'inbound_page', 'Inbound brands per week -> meeting rate', '1 per week',
-     null, null, null, 'Under 3 inbound brands by week 6: stop promoting it', 'Offer lead',
+     null, null, null, 'Under 1 a week for 3 weeks: stop promoting it', 'Offer lead',
      'Leads qualified within 7 days, as bet 2'),
   ('TARGET', 0, 'Whole target', 'Cash received before the fest vs the weekly plan; deal pace 8 by T-45 and 18 by T-30 (2025 curve scaled)', 0, null, 0, 'T01',
      (select owner_name from list_owners() where owner_id = 'T01'), 'cash_plan', 'Cash received vs weekly plan (simulated)', '100% of plan',
-     'pace', 'Deals vs pace', '8 by T-45, 18 by T-30', 'Under 60% of pace at T-30: protect the base, drop the stretch', 'Head',
+     'pace', 'Deals vs pace', '8 by T-45, 18 by T-30', 'Under 80% of pace at T-30: protect the base', 'Head',
      'Monday review of every flag; stale deals (14+ days) become owner tasks');
   update initiatives i set score_lakh = p.score, hours_budget = round(p.hours)
   from plan_bets() p where p.id = i.id;
@@ -1142,6 +1192,7 @@ begin
   perform seed_settings();
   perform seed_assumptions();
   perform seed_flag_thresholds();
+  perform seed_decision_rules();
   perform seed_tiers();
   perform seed_team_roles();
   perform seed_initiatives();

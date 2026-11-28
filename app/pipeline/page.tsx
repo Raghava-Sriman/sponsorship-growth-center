@@ -19,12 +19,12 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
   const { ownerId } = await getRole();
   let d;
   try {
-    const [opps, idle, stale, workload, projection, plan, tiers, brands, campaigns, owners, tierList, details] = await Promise.all([
+    const [opps, idle, stale, workload, projection, plan, tiers, brands, campaigns, owners, tierList, details, fdeals] = await Promise.all([
       rpc<R>('opportunities_asof', { as_of: asOf }),
       rpc<R>('list_idle_qualified', { as_of: asOf }),
       rpc<R>('list_stale_opportunities', { as_of: asOf, days: 14 }),
       rpc<R>('get_owner_workload', { as_of: asOf }),
-      rpc<R>('get_projection', { as_of: asOf }),
+      rpc<R>('get_forecast_stages', { as_of: asOf }),
       rpc<R>('get_rebalance_plan', { as_of: asOf, p_kind: 'all' }),
       rpc<R>('list_opportunity_tiers'),
       rpc<R>('list_brands', {}),
@@ -32,8 +32,9 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
       rpc<R>('list_owners'),
       rpc<R>('get_tier_inventory', {}),
       rpc<R>('list_deal_details'),
+      rpc<R>('get_forecast_deals', { as_of: asOf }),
     ]);
-    d = { opps, idle, stale, workload, projection, plan, tiers, brands, campaigns, owners, tierList, details };
+    d = { opps, idle, stale, workload, projection, plan, tiers, brands, campaigns, owners, tierList, details, fdeals };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
@@ -43,6 +44,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
   const suggest = new Map(d.plan.map((p) => [p.brand_id, p]));
   const tierOf = new Map(d.tiers.map((t) => [t.opportunity_id, t]));
   const detailOf = new Map(d.details.map((x) => [x.opportunity_id, x]));
+  const chanceOf = new Map((d.fdeals as R[]).map((x) => [x.opportunity_id, x.p_close_by_event]));
   const opps = mine(d.opps), idle = mine(d.idle), stale = mine(d.stale), workload = mine(d.workload);
   const rows = opps
     .filter((o) => show === 'all' || o.is_open)
@@ -81,6 +83,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
           <TableWrap maxH="38rem">
             <table className="data">
               <thead><tr><th>Opportunity</th><th>Source</th><th>Support</th><th className="r">Proposed</th><th className="r">Confirmed</th>
+                <th className="r" title="Chance this open deal signs before the event, from the one forecast engine (same number in the chat and the forecast)">Chance by event</th>
                 <th>Owner</th><th className="r">Days since change</th><th>Stage</th><th>2026 tier</th></tr></thead>
               <tbody>
                 {rows.map((o) => (
@@ -91,6 +94,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
                     <td><div className="flex items-center gap-1"><KindPill kind={o.kind} /><span className="text-xs">{o.sponsor_campaign_id}</span></div></td>
                     <td>{o.support_type === 'cash' ? 'cash' : <Pill>in-kind</Pill>}</td>
                     <td className="r">{inr(o.proposed_value_inr)}</td><td className="r">{o.confirmed_value_inr ? inr(o.confirmed_value_inr) : '–'}</td>
+                    <td className="r">{o.is_open && chanceOf.has(o.opportunity_id) ? pct(chanceOf.get(o.opportunity_id)) : '–'}</td>
                     <td className="whitespace-nowrap">{o.owner_name}</td>
                     <td className={`r ${o.is_open && o.days_since_change >= 14 ? 'font-semibold text-bad' : ''}`}>{o.days_since_change}</td>
                     <td><StageChanger opportunityId={o.opportunity_id} stage={o.stage} asOf={asOf} /></td>
@@ -116,21 +120,24 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
               </tbody>
             </table>
           </Card>
-          <Card title="Projection" subtitle="Open value × historical close rate for that stage and source (closed deals only).">
+          <Card title="Forecast (one engine)" subtitle="p(close by the event) = (wins + 5 x 0.60) / (closed + 5) per channel and stage, x a time factor; new in-app deals use 0.50 [A]. Same numbers as the command center and the analyst.">
             <table className="data">
-              <thead><tr><th>Stage</th><th className="r">Open</th><th className="r">Rate used</th><th className="r">Expected</th></tr></thead>
+              <thead><tr><th>Stage</th><th className="r">Open</th><th className="r">Modelled p</th><th className="r">Expected deals</th><th className="r">Expected value</th></tr></thead>
               <tbody>
                 {projection.filter((p) => p.open_opportunities > 0).map((p) => (
                   <tr key={p.kind + p.stage}>
-                    <td><KindPill kind={p.kind} /> {label(p.stage)}</td>
+                    <td>{p.kind === 'new' ? 'new' : <KindPill kind={p.kind} />} {label(p.stage)}</td>
                     <td className="r">{p.open_opportunities} · {lakh(p.open_value_inr)}</td>
-                    <td className="r" title={`${p.confirmed_basis} of ${p.closed_basis} ${p.rate_basis}`}>{pct(p.close_rate)}<div className="text-[10px] text-muted">{p.confirmed_basis}/{p.closed_basis}</div></td>
+                    <td className="r" title={p.rate_basis}>{pct(p.close_rate)}</td>
+                    <td className="r">{Number(p.expected_deals).toFixed(1)}</td>
                     <td className="r font-semibold">{lakh(p.expected_value_inr)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <p className="mt-2 text-[11px] text-muted">Warm rates for reference: {projection.filter((p) => p.kind === 'warm').map((p) => `${label(p.stage)} ${pct(p.close_rate)}`).join(', ')}. Rate = confirmed ÷ closed deals from the same source (warm or cold) that reached the stage; the basis is shown under each rate.</p>
+            <details className="mt-2 text-[11px] text-muted"><summary className="cursor-pointer">Raw history (not the forecast)</summary>
+              {projection.filter((p) => p.kind !== 'new').map((p) => <div key={'r' + p.kind + p.stage}>{p.kind} {label(p.stage)}: raw {p.raw_rate === null ? 'no closed deals' : pct(p.raw_rate)} · modelled {pct(p.close_rate)} ({p.rate_basis})</div>)}
+            </details>
           </Card>
         </div>
       </div>

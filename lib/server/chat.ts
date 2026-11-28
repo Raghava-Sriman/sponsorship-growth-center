@@ -1,4 +1,5 @@
 import 'server-only';
+import { mockEnabled, mockSession } from '@/lib/server/mock-llm';
 import { rpc } from './db';
 import { addDays } from '../dates';
 import { DEFAULT_AS_OF, isReviewMode } from '../format';
@@ -220,8 +221,11 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
     }
     case 'list_stale_opportunities': return { evidence: '[D]', ...compact(await q('list_stale_opportunities', { as_of: asOf, days: Number(args.days) || 14 })) };
     case 'list_opportunities': {
-      const rows = await q('opportunities_asof', { as_of: asOf });
-      return { evidence: '[D]', ...compact(rows.filter((r) => (!args.stage || r.stage === args.stage) && (!args.owner_id || r.owner_id === args.owner_id) && (!args.open_only || r.is_open))) };
+      // p_close_by_event comes from the one forecast engine (get_forecast_deals), so a deal shows the same chance here, on the Pipeline page and in get_forecast.
+      const [rows0, fd] = await Promise.all([q('opportunities_asof', { as_of: asOf }), q('get_forecast_deals', { as_of: asOf })]);
+      const pc = new Map(fd.map((d) => [d.opportunity_id, d.p_close_by_event]));
+      const rows = rows0.map((r) => (r.is_open ? { ...r, p_close_by_event: pc.get(r.opportunity_id) ?? null } : r));
+      return { evidence: '[D]; p_close_by_event is the forecast engine estimate [D rates]', ...compact(rows.filter((r) => (!args.stage || r.stage === args.stage) && (!args.owner_id || r.owner_id === args.owner_id) && (!args.open_only || r.is_open))) };
     }
     case 'get_deal_stats': return { evidence: '[D]', ...compact(await q('get_deal_stats', { as_of: asOf, group_by: s(args.group_by) })) };
     case 'get_cash_position': return {
@@ -229,8 +233,10 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
       ...compact(await q('get_cash_position', { as_of: asOf })),
     };
     case 'get_forecast': {
-      const [f, st] = await Promise.all([q('get_forecast', { as_of: asOf }), q('get_forecast_stages', { as_of: asOf })]);
-      return { evidence: 'projection: [D] rates x [D] open deals; cash [S]; plan figures [A]', forecast: f[0], stage_close_rates_2025: st };
+      const [f, st, fd] = await Promise.all([q('get_forecast', { as_of: asOf }), q('get_forecast_stages', { as_of: asOf }), q('get_forecast_deals', { as_of: asOf })]);
+      const deals = fd.map((d) => ({ opportunity_id: d.opportunity_id, brand_name: d.brand_name, stage: d.stage, owner_name: d.owner_name, value_inr: d.value_inr,
+        p_close_by_event: d.p_close_by_event, expected_cash_before_event_inr: d.expected_cash_before_event_inr }));
+      return { evidence: 'projection: [D] rates x [D] open deals; cash [S]; plan figures [A]', forecast: f[0], stage_close_rates_2025: st, ...compact(deals) };
     }
     case 'explain_change': {
       const a = isDate(args.date_a) ? String(args.date_a) : null;
@@ -549,7 +555,7 @@ async function attempt(provider: Provider, base: Content[], message: string, day
   const turnStart = history.length - 1;
   const ctx: Ctx = { asOf: day, drafts: [], cache: new Map(), userText: message };
   const toolCalls: ToolCallLog[] = [];
-  const session = provider === 'gemini' ? await geminiSession(day, () => toolCalls.length, () => turnStart) : await openAISession(provider, day);
+  const session = mockEnabled() ? (mockSession(day) as unknown as Session) : provider === 'gemini' ? await geminiSession(day, () => toolCalls.length, () => turnStart) : await openAISession(provider, day);
   let model = session.model();
   // At most 2 LLM calls per question: round 0 requests all the tools at once, round 1 writes the answer.
   for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -602,7 +608,8 @@ export async function chat({ contents, message, asOf, provider, sid }: { content
 
   // Answer cache: same normalised question, same earlier questions in the conversation, same as-of date and same data version
   // -> the stored answer, with no LLM call. Any write bumps the data version, so a cached answer never outlives its data.
-  const version = await dataVersion();
+  const mock = mockEnabled(); // tests only: the scripted analyst, no cache and no visitor limit
+  const version = mock ? null : await dataVersion();
   if (version === 0) await loadStoredAnswers(); // the clean seeded state: stored answers fill the cache, no AI call
   const key = cacheKey(message, base, day, version, forced);
   const hit = version === null ? null : await cacheGet(key);
@@ -612,7 +619,7 @@ export async function chat({ contents, message, asOf, provider, sid }: { content
   }
 
   // Per-visitor soft limit: only questions that would reach a provider count (cache hits are free).
-  if (sid && !forced) {
+  if (sid && !forced && !mock) {
     let n = 0;
     try { const r = await rpc('visitor_take', { p_sid: sid }); const x = r[0] as unknown; n = Number(typeof x === 'object' && x ? Object.values(x as object)[0] : x); } catch { /* no limit if the counter fails */ }
     const note = visitorLimitNote(n);

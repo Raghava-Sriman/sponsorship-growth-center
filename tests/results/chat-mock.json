@@ -1,0 +1,340 @@
+{
+  "at": "2026-11-28T19:07:58.092Z",
+  "as_of": "2025-03-15",
+  "live_ai_calls": 0,
+  "results": [
+    {
+      "name": "cold confirmed on 15 Mar = 1 (₹80,000)",
+      "ok": true,
+      "detail": [
+        {
+          "sponsor_campaign_id": "SC01",
+          "campaign_name": "Brand Discovery Email",
+          "channel": "email",
+          "kind": "cold",
+          "owner_id": "T02",
+          "owner_name": "Kabir Shah",
+          "prospects": 74,
+          "replied_brands": 29,
+          "positive_reply_brands": 11,
+          "meeting_held_brands": 7,
+          "qualified_brands": 7,
+          "opportunities": 11,
+          "proposals": 5,
+          "confirmed": 0,
+          "lost": 2,
+          "open_opportunities": 9,
+          "confirmed_value_inr": 0,
+          "confirmed_value_inr_text": "₹0 (₹0.0L)",
+          "confirmed_cash_inr": 0,
+          "confirmed_cash_inr_text": "₹0 (₹0.0L)",
+          "confirmed_in_kind_inr": 0,
+          "confirmed_in_kind_inr_text": "₹0 (₹0.0L)",
+          "open_pipeline_inr": 480000,
+          "open_pipeline_inr_text": "₹4,80,000 (₹4.8L)",
+          "idle_qualified_brands": 1,
+          "rate_prospect_to_positive": 0.1486,
+          "rate_qualified_to_opportunity": 0.8571,
+          "rate_opportunity_to_confirmed": 0,
+          "rate_prospect_to_confirmed": 0,
+          "touch1_sends": 80,
+          "touch1_reply_rate": 0.3875,
+          "touch2_sends": 47,
+          "touch2_reply_rate": 0.0213,
+          "touch3_sends": 41,
+          "touch3_reply_rate": 0.0244,
+          "follow_up_sends": 88,
+          "follow_up_positive": 0,
+          "proposal_sla_rate": 0,
+          "flag": "stop",
+          "flag_reason": "Stop follow-ups after touch 2: 88 follow-up sends, 0 positive replies; 0 confirmed from 11 opportunities"
+        },
+        {
+          "sponsor_campaign_id": "SC03",
+          "campaign_name": "Brand Leader LinkedIn",
+          "channel": "linkedin",
+          "kind": "cold",
+          "owner_id": "T01",
+          "owner_name": "Riya Kapoor",
+          "prospects": 28,
+          "replied_brands": 22,
+          "positive_reply_brands": 12,
+          "meeting_held_brands": 8,
+          "qualified_brands": 9,
+          "opportunities": 9,
+          "proposals": 5,
+          "confirmed": 1,
+          "lost": 0,
+          "open_opportunities": 8,
+          "confirmed_value_inr": 80000,
+          "confirmed_value_inr_text": "₹80,000 (₹0.8L)",
+          "confirmed_cash_inr": 80000,
+          "confirmed_cash_inr_text": "₹80,000 (₹0.8L)",
+          "confirmed_in_kind_inr": 0,
+          "confirmed_in_kind_inr_text": "₹0 (₹0.0L)",
+          "open_pipeline_inr": 520000,
+          "open_pipeline_inr_text": "₹5,20,000 (₹5.2L)",
+          "idle_qualified_brands": 4,
+          "rate_prospect_to_positive": 0.4286,
+          "rate_qualified_to_opportunity": 0.5556,
+          "rate_opportunity_to_confirmed": 0.1111,
+          "rate_prospect_to_confirmed": 0.0357,
+          "touch1_sends": 28,
+          "touch1_reply_rate": 0.7857,
+          "touch2_sends": 7,
+          "touch2_reply_rate": 0.2857,
+          "touch3_sends": 5,
+          "touch3_reply_rate": 0.2,
+          "follow_up_sends": 12,
+          "follow_up_positive": 0,
+          "proposal_sla_rate": 0,
+          "flag": "change",
+          "flag_reason": "Converts (1 of 9 opportunities confirmed) but 4 qualified brands have no opportunity: send proposals before adding volume"
+        },
+        {
+          "sponsor_campaign_id": "SC06",
+          "campaign_name": "Past Conversation Revival",
+          "channel": "email",
+          "kind": "cold",
+          "owner_id": "T02",
+          "owner_name": "Kabir Shah",
+          "prospects": 18,
+          "replied_brands": 10,
+          "positive_reply_brands": 8,
+          "meeting_held_brands": 7,
+          "qualified_brands": 7,
+          "opportunities": 10,
+          "proposals": 6,
+          "confirmed": 0,
+          "lost": 2,
+          "open_opportunities": 8,
+          "confirmed_value_inr": 0,
+          "confirmed_value_inr_text": "₹0 (₹0.0L)",
+          "confirmed_cash_inr": 0,
+          "confirmed_cash_inr_text": "₹0 (₹0.0L)",
+          "confirmed_in_kind_inr": 0,
+          "confirmed_in_kind_inr_text": "₹0 (₹0.0L)",
+          "open_pipeline_inr": 420000,
+          "open_pipeline_inr_text": "₹4,20,000 (₹4.2L)",
+          "idle_qualified_brands": 2,
+          "rate_prospect_to_positive": 0.4444,
+          "rate_qualified_to_opportunity": 0.7143,
+          "rate_opportunity_to_confirmed": 0,
+          "rate_prospect_to_confirmed": 0,
+          "touch1_sends": 20,
+          "touch1_reply_rate": 0.6,
+          "touch2_sends": 8,
+          "touch2_reply_rate": 0,
+          "touch3_sends": 7,
+          "touch3_reply_rate": 0,
+          "follow_up_sends": 15,
+          "follow_up_positive": 0,
+          "proposal_sla_rate": 0,
+          "flag": "change",
+          "flag_reason": "0 confirmed from 10 opportunities; 15 follow-up sends (below the 30-send stop rule), 0 positive"
+        }
+      ]
+    },
+    {
+      "name": "idle qualified 18, warm 11",
+      "ok": true,
+      "detail": [
+        {
+          "level": "total",
+          "kind": null,
+          "sponsor_campaign_id": null,
+          "campaign_name": null,
+          "owner_id": null,
+          "owner_name": null,
+          "idle_brands": 18
+        },
+        {
+          "level": "kind",
+          "kind": "warm",
+          "sponsor_campaign_id": null,
+          "campaign_name": null,
+          "owner_id": null,
+          "owner_name": null,
+          "idle_brands": 11
+        },
+        {
+          "level": "kind",
+          "kind": "cold",
+          "sponsor_campaign_id": null,
+          "campaign_name": null,
+          "owner_id": null,
+          "owner_name": null,
+          "idle_brands": 7
+        },
+        {
+          "level": "campaign_owner",
+          "kind": "warm",
+          "sponsor_campaign_id": "SC02",
+          "campaign_name": "Warm Partner Introductions",
+          "owner_id": "T01",
+          "owner_name": "Riya Kapoor",
+          "idle_brands": 1
+        },
+        {
+          "level": "campaign_owner",
+          "kind": "warm",
+          "sponsor_campaign_id": "SC04",
+          "campaign_name": "Partner Interest Form",
+          "owner_id": "T02",
+          "owner_name": "Kabir Shah",
+          "idle_brands": 5
+        },
+        {
+          "level": "campaign_owner",
+          "kind": "warm",
+          "sponsor_campaign_id": "SC05",
+          "campaign_name": "Creator Network Referrals",
+          "owner_id": "T05",
+          "owner_name": "Nisha Rao",
+          "idle_brands": 5
+        },
+        {
+          "level": "campaign_owner",
+          "kind": "cold",
+          "sponsor_campaign_id": "SC01",
+          "campaign_name": "Brand Discovery Email",
+          "owner_id": "T02",
+          "owner_name": "Kabir Shah",
+          "idle_brands": 1
+        },
+        {
+          "level": "campaign_owner",
+          "kind": "cold",
+          "sponsor_campaign_id": "SC03",
+          "campaign_name": "Brand Leader LinkedIn",
+          "owner_id": "T01",
+          "owner_name": "Riya Kapoor",
+          "idle_brands": 4
+        },
+        {
+          "level": "campaign_owner",
+          "kind": "cold",
+          "sponsor_campaign_id": "SC06",
+          "campaign_name": "Past Conversation Revival",
+          "owner_id": "T02",
+          "owner_name": "Kabir Shah",
+          "idle_brands": 2
+        }
+      ]
+    },
+    {
+      "name": "Warm Partner Introductions ₹6.0L",
+      "ok": true,
+      "detail": {
+        "sponsor_campaign_id": "SC02",
+        "campaign_name": "Warm Partner Introductions",
+        "channel": "introduction",
+        "kind": "warm",
+        "owner_id": "T01",
+        "owner_name": "Riya Kapoor",
+        "prospects": 8,
+        "replied_brands": 8,
+        "positive_reply_brands": 8,
+        "meeting_held_brands": 8,
+        "qualified_brands": 8,
+        "opportunities": 7,
+        "proposals": 7,
+        "confirmed": 6,
+        "lost": 0,
+        "open_opportunities": 1,
+        "confirmed_value_inr": 600000,
+        "confirmed_value_inr_text": "₹6,00,000 (₹6.0L)",
+        "confirmed_cash_inr": 455000,
+        "confirmed_cash_inr_text": "₹4,55,000 (₹4.5L)",
+        "confirmed_in_kind_inr": 145000,
+        "confirmed_in_kind_inr_text": "₹1,45,000 (₹1.4L)",
+        "open_pipeline_inr": 95000,
+        "open_pipeline_inr_text": "₹95,000 (₹0.9L)",
+        "idle_qualified_brands": 1,
+        "rate_prospect_to_positive": 1,
+        "rate_qualified_to_opportunity": 0.875,
+        "rate_opportunity_to_confirmed": 0.8571,
+        "rate_prospect_to_confirmed": 0.75,
+        "follow_up_sends": 0,
+        "follow_up_positive": 0,
+        "proposal_sla_rate": 0.1429,
+        "flag": "change",
+        "flag_reason": "Converts (6 of 7 opportunities confirmed) but 1 qualified brands have no opportunity: send proposals before adding volume"
+      }
+    },
+    {
+      "name": "1 -> 15 Mar: 10 -> 17 confirmed with 7 records",
+      "ok": true,
+      "detail": {
+        "totals": {
+          "2025-03-01": {
+            "confirmed_partnerships": 10,
+            "confirmed_value_inr": 915000,
+            "confirmed_value_inr_text": "₹9,15,000 (₹9.2L)"
+          },
+          "2025-03-15": {
+            "confirmed_partnerships": 17,
+            "confirmed_value_inr": 1505000,
+            "confirmed_value_inr_text": "₹15,05,000 (₹15.1L)"
+          }
+        },
+        "moved": 7
+      }
+    },
+    {
+      "name": "2025 actual cash: simulated, flagged",
+      "ok": true,
+      "detail": "Payments are SIMULATED (invoice on confirmation, due after the payment terms, received on the due date), not source data. confirmed_value_inr is a reported value, not cash received."
+    },
+    {
+      "name": "collection 60% scenario lowers Base cash",
+      "ok": true,
+      "detail": {
+        "2025": {
+          "cash_before_fest_lakh": 12,
+          "cash_before_fest_lakh_text": "₹12.0L",
+          "signed_cash_lakh": 20,
+          "signed_cash_lakh_text": "₹20.0L",
+          "rule": "repeat-type 96%, 60% collected"
+        },
+        "Low": {
+          "cash_before_fest_lakh": 6.2,
+          "cash_before_fest_lakh_text": "₹6.2L",
+          "signed_cash_lakh": 10.4,
+          "signed_cash_lakh_text": "₹10.4L",
+          "rule": "40% close, 60% collected"
+        },
+        "Base": {
+          "cash_before_fest_lakh": 14.1,
+          "cash_before_fest_lakh_text": "₹14.1L",
+          "signed_cash_lakh": 23.5,
+          "signed_cash_lakh_text": "₹23.5L",
+          "rule": "60% close, 60% collected"
+        },
+        "Stretch": {
+          "cash_before_fest_lakh": 28.3,
+          "cash_before_fest_lakh_text": "₹28.3L",
+          "signed_cash_lakh": 33.3,
+          "signed_cash_lakh_text": "₹33.3L",
+          "rule": "2025 rates repeat (96% repeat-type / 50% new), 85% collected, add-ons"
+        }
+      }
+    },
+    {
+      "name": "draft then \"cancel that\": drafts shown, no task written",
+      "ok": true,
+      "detail": {
+        "drafted": 2,
+        "reply": "[mock analyst, as of 2025-03-15] Cancelled: no tasks were created. list_tasks: {\"result\":{\"evidence\":\"app data\",\"note\":\""
+      }
+    },
+    {
+      "name": "same deal, same chance (forecast vs opportunity list)",
+      "ok": true,
+      "detail": {
+        "forecast": 30,
+        "list": 30
+      }
+    }
+  ]
+}

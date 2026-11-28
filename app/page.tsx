@@ -46,7 +46,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       rpc<R>('get_team', { as_of: asOf }),
       ownerId ? rpc<R>('get_deadlines', { as_of: asOf }) : Promise.resolve([] as R[]),
       ownerId ? rpc<R>('list_tasks', { p_owner_id: ownerId, p_open_only: true, as_of: asOf }) : Promise.resolve([] as R[]),
-      rpc<R>('get_monday_brief', { as_of: asOf }),
+      rpc<R>('get_top_actions', { as_of: asOf, p_owner_id: ownerId }),
       ownerId ? rpc<R>('get_todo_suggestions', { as_of: asOf, p_owner_id: ownerId }) : Promise.resolve([] as R[]),
       ownerId ? rpc<R>('get_todo_progress', { as_of: asOf, p_owner_id: ownerId }) : Promise.resolve([] as R[]),
       ownerId ? Promise.resolve([] as R[]) : rpc<R>('get_team_completion', { as_of: asOf }),
@@ -84,17 +84,19 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           <div className="mt-1 text-xs text-muted">
             Received by {istDate(asOf)} [S] · due before the event {lakh(c.due_before_event_inr)} [S] · plan for signed deals {lakh(c.planned_prefest_collection_inr)} (×{c.prefest_collection_rate}) [A]
           </div>
-          <div className="mt-2 text-xs">2026 plan [A]: low {lakh(Number(fc.plan_low_lakh) * 1e5)} · base <b>{lakh(Number(fc.plan_base_lakh) * 1e5)}</b> · stretch <b>{lakh(Number(fc.plan_stretch_lakh) * 1e5)}</b> (2025 modelled {lakh(Number(fc.plan_2025_lakh) * 1e5)}, no payment data)</div>
+          <div className="mt-2 text-xs">2026 plan comparison [A] (not a 2025 target): low {lakh(Number(fc.plan_low_lakh) * 1e5)} · base <b>{lakh(Number(fc.plan_base_lakh) * 1e5)}</b> · stretch <b>{lakh(Number(fc.plan_stretch_lakh) * 1e5)}</b> (2025 modelled {lakh(Number(fc.plan_2025_lakh) * 1e5)}, no payment data)</div>
         </section>
         <div data-tour="kpis" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Cash received before fest [S]" value={<>{lakh(c.received_before_event_inr)}<Sim /></>}
-            sub={<span className="flex flex-wrap items-center gap-1">{pct(c.collected_vs_plan)} of plan <SimulatedBadge /></span>} />
-          <Stat label="Forecast to event day" value={<>{Number(fc.projected_confirmed).toFixed(1)} <span className="text-base font-normal text-muted">/ {fc.target}</span></>}
-            sub={<>deals · coverage {pct(fc.coverage)} · {lakh(fc.projected_cash_before_event_inr)} cash [S]</>} />
-          <Stat label="Open pipeline" value={lakh(f.open_pipeline_inr)} sub={`${f.open_opportunities} open deals (proposed value)`} />
-          <Stat label="Days left" value={p.days_to_event > 0 ? p.days_to_event : 0}
-            tone={p.days_to_event > 0 && p.days_to_event <= 30 ? 'warn' : undefined}
-            sub={p.days_to_event > 0 ? 'to the event (12 Apr 2025, 10:00)' : 'event held 12–13 Apr 2025'} />
+          <Stat label="Cash received before the fest [S]" value={<span title="get_cash_position: simulated receipts before 12 Apr 2025 10:00">{lakh(c.received_before_event_inr)}<Sim /></span>}
+            sub={<>{pct(c.collected_vs_plan)} of the plan for signed deals · {p.days_to_event > 0 ? `${p.days_to_event} days left` : 'event held'}</>} />
+          <Stat label="Forecast cash before the fest" value={<span title="get_forecast: scheduled cash + Σ p(close by the event) × cash value × P(payment before the event)">{lakh(fc.projected_cash_before_event_inr)}</span>}
+            sub={<>scheduled {lakh(fc.cash_due_before_event_inr)} [S] + open deals {lakh(fc.expected_new_cash_inr)} [A]</>} />
+          <Stat label="Gap vs Base ₹16.4L (2026 plan comparison)" tone={Number(fc.gap_vs_base_inr) > 0 ? 'warn' : 'good'}
+            value={<span title="Plan page Base (2026 model) minus the forecast cash before the fest">{Number(fc.gap_vs_base_inr) > 0 ? lakh(fc.gap_vs_base_inr) + ' short' : lakh(-Number(fc.gap_vs_base_inr)) + ' ahead'}</span>}
+            sub={<>Base {lakh(Number(fc.plan_base_lakh) * 1e5)} [A] vs forecast</>} />
+          <Stat label="Gap vs Stretch ₹28.3L (2026 plan comparison)" tone={Number(fc.gap_vs_stretch_inr) > 0 ? 'warn' : 'good'}
+            value={<span title="Plan page Stretch (2026 model) minus the forecast cash before the fest">{Number(fc.gap_vs_stretch_inr) > 0 ? lakh(fc.gap_vs_stretch_inr) + ' short' : lakh(-Number(fc.gap_vs_stretch_inr)) + ' ahead'}</span>}
+            sub={<>Stretch {lakh(Number(fc.plan_stretch_lakh) * 1e5)} [A] vs forecast</>} />
         </div>
       </div>
 
@@ -142,17 +144,17 @@ export default async function Overview({ searchParams }: { searchParams: Promise
             <div><div className="num text-2xl font-semibold">{pct(p.pace_ratio)}</div><div className="text-xs text-muted">of pace</div></div>
           </div>
           <div className="mt-3 text-xs text-muted">Milestones: <b className="text-ink">{Math.round(p.pace_t45)} by T-45</b> (26 Feb) and <b className="text-ink">{Math.round(p.pace_t30)} by T-30</b> (13 Mar).
-            Under 80% of pace = change; under 60% at T-30 = stop the stretch. {review ? '' : p.action}</div>
+            2 weeks ahead of pace = scale; under 100% = change; under 80% at T-30 = stop the stretch (rules table, deck slide 3). {review ? '' : p.action}</div>
         </Card>
 
-        <Card title="Forecast to event day" subtitle="Open deals × close rate for their stage and channel. Rate = (confirmed + 0.1) ÷ (closed + 0.2), from deals closed before this date only (light smoothing: no rate is exactly 100%). Opportunities opened in the app (kind “new”) use the Plan page new-opportunity close rate, 0.50 [A].">
+        <Card title="Forecast to event day" subtitle="One engine (also used by Pipeline, Replay, top actions and the analyst): p(close) = (wins + 5 × 0.60) ÷ (closed + 5) per channel and stage, × a time factor (share of past wins at that stage confirmed within the days left). New in-app deals use 0.50 [A]. Cash × P(payment lands before the event); in-kind never counts as cash.">
           <div className="grid grid-cols-3 gap-3 text-center">
             <div><div className="num text-2xl font-semibold">{Number(fc.projected_confirmed).toFixed(1)}</div><div className="text-xs text-muted">projected deals vs {fc.target} target (coverage {pct(fc.coverage)})</div></div>
             <div><div className="num text-2xl font-semibold">{lakh(fc.projected_value_inr)}</div><div className="text-xs text-muted">projected value (reported)</div></div>
             <div><div className="num text-2xl font-semibold">{lakh(fc.projected_cash_before_event_inr)}<Sim /></div><div className="text-xs text-muted">projected cash before event</div></div>
           </div>
           <table className="data mt-3">
-            <thead><tr><th>Stage</th><th>Channel</th><th className="r">Open</th><th className="r">Close rate used</th><th className="r">Expected deals</th><th className="r">Expected value</th></tr></thead>
+            <thead><tr><th>Stage</th><th>Channel</th><th className="r">Open</th><th className="r">Modelled p</th><th className="r">Expected deals</th><th className="r">Expected value</th></tr></thead>
             <tbody>
               {stages.map((s) => (
                 <tr key={s.stage + s.kind} title={s.rate_basis}><td>{label(s.stage)}</td><td>{s.kind}</td><td className="r">{s.open_opportunities}</td><td className="r">{pct(s.close_rate)}</td>
@@ -160,11 +162,14 @@ export default async function Overview({ searchParams }: { searchParams: Promise
               ))}
             </tbody>
           </table>
+          <details className="mt-2 text-[11px] text-muted"><summary className="cursor-pointer">Raw history (not the forecast)</summary>
+            {stages.filter((x) => x.kind !== 'new').map((x) => <div key={'raw' + x.stage + x.kind}>{x.kind} {label(x.stage)}: raw {x.raw_rate === null ? 'no closed deals' : pct(x.raw_rate)} · modelled {pct(x.close_rate)} ({x.rate_basis})</div>)}
+          </details>
           <p className="mt-2 text-[11px] text-muted">
             Coverage = (signed {fc.confirmed} + weighted pipeline {Number(fc.weighted_pipeline_deals).toFixed(1)}) / target {fc.target}.
             Plan page (2026 model, cash before fest): low {lakh(Number(fc.plan_low_lakh) * 1e5)} · base {lakh(Number(fc.plan_base_lakh) * 1e5)} · stretch {lakh(Number(fc.plan_stretch_lakh) * 1e5)}.
             {fc.new_deals_can_pay_before_event ? ' New deals confirmed now still fall due before the event.' : ' Deals confirmed from now on fall due after the event under the current payment terms.'}
-            {' '}Rates come only from deals closed before this date (hover a row for the basis). Only opportunity creation and stage changes move this forecast; tasks never do.
+            {' '}Only deals closed before this date feed the rates (hover a row for the formula). Only new deals and stage changes move this forecast; tasks never do.
           </p>
         </Card>
       </div>
@@ -215,7 +220,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         </Card>
       </div>
 
-      <Card tour="flags-table" title="Decision flags" subtitle={review ? 'Review mode: results only, no recommendations.' : 'Slide 3 of the plan, evaluated on this snapshot. Every threshold is editable.'}
+      <Card tour="flags-table" title="Decision flags" subtitle={review ? 'Review mode: results only, no recommendations.' : '2025 backtest: the 2026 rules (deck slide 3, one rules table) evaluated on this 2025 snapshot. Every threshold is editable.'}
         right={<Link href={withAsOf('/initiatives#thresholds', asOf)} className="text-xs font-semibold text-accent">Edit thresholds →</Link>}>
         <TableWrap>
           <table className="data">
@@ -281,21 +286,28 @@ export default async function Overview({ searchParams }: { searchParams: Promise
 // Top 3 actions for the selected date and role (from get_monday_brief). One click opens the place to act; Create task shows a draft first.
 function TopActions({ rows, asOf, review, ownerId, myDeals }: { rows: R[]; asOf: string; review: boolean; ownerId: string | null; myDeals: R[] }) {
   if (review) return <Note tone="warn">Review mode: results only, so no actions are suggested for this date.</Note>;
-  const actions = rows.filter((r) => r.section === 'action' && (!ownerId || r.owner_id === ownerId)).slice(0, 3);
-  const where = (a: R) => a.initiative_id === 'B2' ? '/pipeline#idle' : a.initiative_id === 'B1' ? '/payments' : /stale/i.test(a.title) ? '/pipeline' : '/initiatives';
-  // An owner with no brief action still sees their most urgent deals (red first, then at risk).
+  const actions = rows.slice(0, 3);
   const own = ownerId && actions.length === 0 ? [...myDeals].sort((a, b) => Number(b.is_red) - Number(a.is_red) || Number(b.at_risk_t30) - Number(a.at_risk_t30)).slice(0, 3) : [];
   return (
-    <Card title={ownerId ? 'Your top 3 actions' : 'Top 3 actions this week'}
-      subtitle={ownerId ? 'Demo role: only your work.' : 'Where we are behind and what to do about it. Each opens the page where you act; Create task shows a draft first.'}>
-      {actions.length === 0 && own.length === 0 ? <p className="text-sm text-muted">No open actions on this date.</p> : (
+    <Card tour="top-actions" title={ownerId ? 'Your top 3 actions' : 'Top 3 actions this week'}
+      subtitle="Ranked by the cash each could unlock per hour (forecast engine; hours from the GHC effort model [G]); ties go to the nearer deadline. Create task shows a draft first.">
+      {actions.length === 0 && own.length === 0 ? <p className="text-sm text-muted">No open actions on this date. Check the deadlines page or move to next week.</p> : (
         <ol className="divide-y divide-line">
-          {actions.map((a, i) => (
-            <li key={i} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-              <div><b>{i + 1}. {a.title}</b><div className="text-xs text-muted">{a.detail} · owner {a.owner_name ?? 'unassigned'}</div></div>
+          {actions.map((a) => (
+            <li key={a.rank} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+              <div>
+                <b>{a.rank}. {a.title}</b> <span className="text-xs text-muted">· owner {a.owner_name ?? 'unassigned'}</span>
+                <div className="text-xs text-muted">{a.detail}</div>
+                <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs">
+                  <span title="forecast engine: p(close by the event) × cash value × P(payment before the event)">Could unlock: <b>{a.expected_cash_inr === null ? 'unknown' : inr(a.expected_cash_inr)}</b> {a.expected_cash_inr !== null && '[A]'}</span>
+                  <span title="GHC effort model: new deal p × 15.5 h + (1 − p) × 7.5 h; stale deal one 2.5 h meeting; payment chase 1 h">Hours: <b>{a.hours}</b> [G]</span>
+                  <span>Urgency: <b>{a.days_to_deadline} days</b> to {a.next_deadline}</span>
+                  {Array.isArray(a.linked) && a.linked.length > 0 && <span className="text-muted" title={a.linked.join(', ')}>Linked: {a.linked.slice(0, 4).join(', ')}{a.linked.length > 4 ? ` +${a.linked.length - 4}` : ''}</span>}
+                </div>
+              </div>
               <div className="flex items-center gap-2">
-                <Link href={withAsOf(where(a), asOf)} className="text-xs font-semibold text-accent underline">Open →</Link>
-                <TaskDraftButton small label="Create task" tasks={[{ title: a.title, description: a.detail, owner_id: a.owner_id, owner_name: a.owner_name, related_campaign_id: a.related_campaign_id, initiative_id: a.initiative_id, due_date: a.due_date }]} />
+                <Link href={withAsOf(a.link ?? '/pipeline', asOf)} className="text-xs font-semibold text-accent underline">Open →</Link>
+                <TaskDraftButton small label="Create task" tasks={[{ title: a.title, description: a.detail, owner_id: a.owner_id, owner_name: a.owner_name, initiative_id: a.initiative_id, due_date: a.due_date }]} />
               </div>
             </li>
           ))}

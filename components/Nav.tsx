@@ -287,6 +287,12 @@ export default function Nav({ owners = [] }: { owners?: { owner_id: string; owne
             <span className="grid h-7 w-7 place-items-center rounded-md bg-accent-strong text-sm font-bold text-white">S</span>
             <span className="text-sm font-semibold leading-tight">Sponsorship Growth Center</span>
           </Link>
+          <div role="group" aria-label="Workspace" className="flex rounded-md border border-line text-xs" data-tour="workspace">
+            <Link href={withAsOf('/', asOf)} title="All date-based views of CampusFest 2025 (2025 targets: 28 partnerships)"
+              className={`rounded-l-md px-2 py-1 ${!isPlan ? 'bg-accent-strong font-semibold text-white' : 'hover:bg-surface-2'}`}>2025 replay</Link>
+            <Link href="/plan" title="The 2026 plan: model, initiative definitions, budget, team and 2026 cash targets"
+              className={`rounded-r-md px-2 py-1 ${isPlan ? 'bg-accent-strong font-semibold text-white' : 'hover:bg-surface-2'}`}>2026 plan</Link>
+          </div>
           <nav className="flex flex-wrap items-center gap-1" aria-label="Main">
             {GROUPS.map((g) => {
               const groupActive = g.items.some((i) => active(i.href));

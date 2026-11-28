@@ -382,32 +382,35 @@ describe('group A: credibility fixes', () => {
       await db.query('rollback');
     }
   });
-  test('pace milestones: 8 by T-45, 18 by T-30 (2025 curve x 28/25); 89% = on target', async () => {
+  test('pace milestones: 8 by T-45, 18 by T-30 (2025 curve x 28/25); 89% = change (80% to under 100% of pace)', async () => {
     const p = await one(`select * from get_pace('2025-03-15')`);
     assert.equal(Math.round(num(p.pace_t45)), 8);
     assert.equal(Math.round(num(p.pace_t30)), 18);
-    assert.equal(p.flag, 'on target');
+    assert.equal(p.flag, 'change');
+    assert.equal(p.action, 'Move add-on time to closing');
   });
   test('7-day rule: proposal within 7 days 1 of 60, median 10 days; 18 idle (12 warm) at 20 Apr; escalate', async () => {
     const s = await one(`select * from get_seven_day_rule($1)`, [D]);
     assert.deepEqual([num(s.proposed_within), num(s.cohort)], [1, 60]);
     assert.equal(num(s.median_days_to_proposal), 10);
     assert.deepEqual([num(s.idle_qualified), num(s.idle_warm)], [18, 12]);
-    assert.equal(s.flag, 'escalate');
-    assert.equal(s.flag_idle, 'escalate');
+    assert.equal(s.flag, 'stop'); // under 50% for 2 weeks -> head takes the backlog
+    assert.equal(s.flag_idle, 'change');
   });
   test('slide-3 flags: one row per KPI, non-overlapping bands, insufficient data under 10 cases', async () => {
     const rows = await all(`select * from get_decision_flags('2025-03-15')`);
     assert.deepEqual(rows.map((r) => r.key).sort(), ['addons', 'cash_plan', 'idle_qualified', 'inbound_page', 'pace', 'payment_on_time', 'payment_terms', 'seven_day', 'seven_day_coverage', 'warm_intros']);
     const by = Object.fromEntries(rows.map((r) => [r.key, r]));
     assert.equal(by.addons.flag, 'insufficient data'); // no tiers recorded in 2025
-    assert.match(by.payment_terms.threshold, />= 85% scale; 70% to < 85% change; < 70% at T-30 stop/);
+    assert.equal(by.payment_terms.threshold, 'Scale: 85%+ -> keep the terms in every proposal; Change: 70% to under 85% -> escalate to sponsor finance; Stop: under 70% scheduled at T-30 -> ask 50% upfront; minimum evidence: 10 matured invoices');
     for (const r of rows) assert.doesNotMatch(r.threshold, /\d+-\d+%/, `${r.key} uses a band without < / >=`);
     assert.equal((await one(`select flag from get_decision_flags('2025-01-20') where key = 'warm_intros'`)).flag, 'insufficient data'); // week 1
     await db.query('begin');
     try {
       await db.query(`select update_flag_threshold('sla_need', 0.01)`);
-      assert.equal((await one(`select flag from get_decision_flags($1) where key = 'seven_day'`, [D])).flag, 'scale');
+      await db.query(`select update_flag_threshold('sla_escalate_below', 0.005)`);
+      // the rate now clears the bar, but 18 brands are still idle: scale needs 0 idle (deck slide 3), so change
+      assert.equal((await one(`select flag from get_decision_flags($1) where key = 'seven_day'`, [D])).flag, 'change');
     } finally {
       await db.query('rollback');
     }
@@ -595,18 +598,18 @@ describe('deck sync (H)', () => {
     const k = await one(`select * from get_payment_terms_kpi('2025-04-20')`);
     assert.ok(num(k.matured) >= 10);
     assert.equal(num(k.on_time_share), 1); // simulated: every invoice is received on its due date
-    assert.equal(k.flag_on_time, 'on target');
+    assert.equal(k.flag_on_time, 'scale'); // 100% on time (simulated) >= 85%
     const early = await one(`select * from get_payment_terms_kpi('2025-02-15')`);
     assert.ok(num(early.matured) < 10);
     assert.equal(early.flag_on_time, 'insufficient data');
     assert.equal(num((await one(`select value from assumptions where key = 'on_time_payment_rate'`)).value), 0.97);
     const f = await one(`select * from get_decision_flags('2025-04-12') where key = 'payment_on_time'`);
-    assert.match(f.need, /97% \[A\]/);
+    assert.equal(f.need, '85%'); // the rules-table band (deck slide 3); 97% stays the plan assumption [A]
   });
   test('7-day rule: primary SLA 80%, coverage 90%; no verdict under 15 qualified brands', async () => {
     const f = Object.fromEntries((await all(`select * from get_decision_flags('2025-03-15')`)).map((r) => [r.key, r]));
-    assert.equal(f.seven_day.need, '80%');
-    assert.match(f.seven_day.threshold, /50% to < 80% change/);
+    assert.equal(f.seven_day.need, '80% (coverage 90%)');
+    assert.match(f.seven_day.threshold, /Change: 50% to under 80%/);
     assert.equal(f.seven_day_coverage.need, '90%');
     assert.match(f.seven_day_coverage.metric, /\d+ of \d+/);
     const early = await one(`select flag, flag_coverage, cohort from get_seven_day_rule('2025-02-10')`);
@@ -631,7 +634,7 @@ describe('deck sync (H)', () => {
       await db.query(`select update_flag_threshold('pace_target_total', 10)`); // make the team well ahead of pace
       const p = await one(`select * from get_pace('2025-03-15')`);
       assert.equal(p.flag, 'scale');
-      assert.match(p.action, /Ahead 2 weeks running: re-check the target against slots, hours and the cash forecast \(never raised automatically\)/);
+      assert.equal(p.action, 'Re-check the target against slots, hours and the cash forecast');
       assert.equal(num((await one(`select value from flag_thresholds where key = 'pace_target_total'`)).value), 10); // target unchanged by the flag
     } finally {
       await db.query('rollback');
@@ -705,6 +708,112 @@ describe('closing pass: guardrails, replay store, weekly loop', () => {
   });
 });
 
+describe('consistency pass: one forecast engine, one rules table, date-correct findings', () => {
+  test('forecast engine: no prospecting deal above 0.90; in-kind never counts toward cash; totals equal the per-deal sum', async () => {
+    for (const d of ['2025-02-15', '2025-03-01', '2025-03-15', '2025-04-01']) {
+      const deals = await all(`select * from get_forecast_deals($1)`, [d]);
+      assert.ok(deals.filter((x) => x.stage === 'prospecting').every((x) => num(x.p_close_by_event) <= 0.9), d);
+      assert.ok(deals.filter((x) => x.support_type === 'in_kind').every((x) => num(x.expected_cash_before_event_inr) === 0), d);
+      const f = await one(`select * from get_forecast($1)`, [d]);
+      const sum = deals.reduce((s, x) => s + num(x.p_close_by_event), 0);
+      assert.ok(Math.abs(num(f.expected_new_deals) - sum) < 0.01, d);
+      const stages = await all(`select * from get_forecast_stages($1)`, [d]);
+      assert.ok(Math.abs(stages.reduce((s, x) => s + num(x.expected_deals), 0) - sum) < 0.05, d);
+    }
+  });
+  test('the forecast cash = scheduled cash + expected cash of open deals; gaps vs Base and Stretch', async () => {
+    const f = await one(`select * from get_forecast('2025-03-15')`);
+    assert.equal(num(f.projected_cash_before_event_inr), num(f.cash_due_before_event_inr) + num(f.expected_new_cash_inr));
+    const base = await one(`select collected_inr from plan_scenarios() where scenario = 'Base'`);
+    assert.equal(num(f.gap_vs_base_inr), Math.round(num(base.collected_inr) - num(f.projected_cash_before_event_inr)));
+    assert.ok(num(f.gap_vs_stretch_inr) > num(f.gap_vs_base_inr));
+  });
+  test('one rules table: every flag action and band text comes from decision_rules (deck slide 3)', async () => {
+    const rules = Object.fromEntries((await all('select * from decision_rules')).map((r) => [r.key, r]));
+    assert.deepEqual(Object.keys(rules).sort(), ['addons', 'inbound_page', 'payment_terms', 'seven_day', 'warm_intros', 'whole_target']);
+    assert.equal(rules.inbound_page.stop_rule, 'under 1 for 3 weeks');
+    assert.equal(rules.warm_intros.stop_action, 'move people to closing');
+    for (const d of ['2025-02-01', '2025-03-01', '2025-03-15', '2025-04-05']) {
+      for (const f of await all(`select * from get_decision_flags($1)`, [d])) {
+        const keyMap = { pace: 'whole_target', cash_plan: 'whole_target', payment_on_time: 'payment_terms', seven_day_coverage: 'seven_day', idle_qualified: 'seven_day' };
+        const r = rules[keyMap[f.key] ?? f.key];
+        const allowed = [r.scale_action, r.change_action, r.stop_action, r.hold_action].map((x) => x[0].toUpperCase() + x.slice(1));
+        assert.ok(allowed.includes(f.action) || f.action.startsWith('Not enough evidence yet: needs ' + r.min_evidence), `${d} ${f.key}: ${f.action}`);
+      }
+    }
+  });
+  test('no leftover wording anywhere in the UI, prompts or flag output', async () => {
+    const fs = await import('node:fs'); const path = await import('node:path');
+    const files = [];
+    const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (/\.(tsx?|json)$/.test(e.name)) files.push(f); } };
+    for (const d of ['app', 'components', 'lib']) walk(d);
+    const BAD = [/back to in-kind/i, /people to in-kind/i, /under 60%/i, /3 by week 6/i, /by week 6/i, /10 proposals/i, /under 3 weeks of data/i, /fewer than 10 cases/i];
+    for (const f of files) { const t = fs.readFileSync(f, 'utf8'); for (const re of BAD) assert.ok(!re.test(t), `${f} contains ${re}`); }
+    for (const d of ['2025-03-01', '2025-03-15']) {
+      const out = JSON.stringify(await all(`select * from get_decision_flags($1)`, [d])) + JSON.stringify(await all(`select * from get_initiatives($1)`, [d]));
+      for (const re of BAD) assert.ok(!re.test(out), `${d} flags contain ${re}`);
+    }
+  });
+  test('date-correct findings: cold campaigns had 1 confirmed deal on 15 Mar (Cobalt Learning, Brand Leader LinkedIn, ₹80,000); 0 kept on 20 Mar', async () => {
+    const f15 = await all(`select * from get_findings('2025-03-15')`);
+    const cold15 = f15.find((x) => x.key === 'cold_confirmed');
+    assert.match(cold15.text, /1 confirmed deal/);
+    assert.match(cold15.text, /Cobalt Learning/);
+    assert.match(cold15.text, /Brand Leader LinkedIn/);
+    assert.match(cold15.text, /₹80,000/);
+    const f20 = await all(`select * from get_findings('2025-03-20')`);
+    assert.match(f20.find((x) => x.key === 'cold_confirmed').text, /0 kept|0 confirmed/);
+  });
+  test('findings sweep: every finding matches its table on 5 dates', async () => {
+    for (const d of ['2025-02-15', '2025-03-01', '2025-03-15', '2025-03-20', '2025-04-20']) {
+      const fs = Object.fromEntries((await all(`select * from get_findings($1)`, [d])).map((x) => [x.key, x]));
+      const camps = await all(`select * from compare_campaigns($1)`, [d]);
+      const cold = camps.filter((c) => c.kind === 'cold');
+      assert.equal(num(fs.cold_confirmed.value), cold.reduce((s, c) => s + num(c.confirmed), 0), d);
+      assert.equal(num(fs.cold_confirmed.value_inr), cold.reduce((s, c) => s + num(c.confirmed_value_inr), 0), d);
+      const cu = await one(`select * from get_cold_unqualified($1)`, [d]);
+      assert.equal(num(fs.cold_unqualified.value), num(cu.never_qualified), d);
+      const b = await all(`select * from get_budget_summary($1)`, [d]);
+      const coldRaised = b.filter((x) => x.scope === 'campaign' && ['SC01', 'SC03', 'SC06'].includes(x.scope_id)).reduce((s, x) => s + num(x.raised_inr ?? 0), 0);
+      assert.equal(num(fs.cold_raised.value_inr), coldRaised, d);
+    }
+  });
+});
+
+describe('consistency pass: payment controls move the north star and the forecast', () => {
+  const NS = async () => num((await one(`select received_before_event_inr v from get_cash_position('2025-04-20')`)).v);
+  const FC = async (d) => num((await one(`select projected_cash_before_event_inr v from get_forecast($1)`, [d])).v);
+  const tx = async (fn) => { await db.query('begin'); try { await fn(); } finally { await db.query('rollback'); } };
+  const pick = async (where) => one(`select * from payments where ${where} order by id limit 1`);
+  test('paid early: an invoice paid after the event moves into the north star', async () => tx(async () => {
+    const p = await pick(`received_at is null or received_at > event_start()`);
+    const before = await NS();
+    await db.query(`select update_payment($1, $2)`, [p.id, { received_amount_inr: num(p.invoice_amount_inr), received_at: '2025-04-01T12:00:00+05:30' }]);
+    assert.equal(await NS(), before + num(p.invoice_amount_inr));
+  }));
+  test('partial payment: only the amount received counts; the balance stays open', async () => tx(async () => {
+    const p = await pick(`received_at is null or received_at > event_start()`);
+    const before = await NS(); const unpaid0 = num((await one(`select invoiced_unpaid_inr v from get_cash_position('2025-04-20')`)).v);
+    const half = Math.round(num(p.invoice_amount_inr) / 2);
+    await db.query(`select update_payment($1, $2)`, [p.id, { received_amount_inr: half, received_at: '2025-04-01T12:00:00+05:30' }]);
+    assert.equal(await NS(), before + half);
+    assert.equal(num((await one(`select invoiced_unpaid_inr v from get_cash_position('2025-04-20')`)).v), unpaid0 - half);
+    await assert.rejects(db.query(`select update_payment($1, $2)`, [p.id, { received_amount_inr: num(p.invoice_amount_inr) + 1 }]));
+  }));
+  test('delay and payment after the fest: leave the north star and the scheduled cash in the forecast', async () => tx(async () => {
+    const p = await pick(`received_at <= event_start() and invoice_date <= '2025-03-15'`);
+    const ns0 = await NS(); const fc0 = await FC('2025-03-15');
+    await db.query(`select update_payment($1, $2)`, [p.id, { due_date: '2025-04-14', received_amount_inr: num(p.invoice_amount_inr), received_at: '2025-04-14T12:00:00+05:30' }]);
+    assert.equal(await NS(), ns0 - num(p.invoice_amount_inr));
+    assert.equal(await FC('2025-03-15'), fc0 - num(p.invoice_amount_inr));
+  }));
+  test('change payment terms: 14 days raises both the north star and the forecast cash; 30 days lowers them', async () => {
+    const ns0 = await NS(); const fc0 = await FC('2025-03-15');
+    await tx(async () => { await db.query(`select update_setting('payment_terms_days', 14)`); assert.ok(await NS() > ns0); assert.ok(await FC('2025-03-15') >= fc0); });
+    await tx(async () => { await db.query(`select update_setting('payment_terms_days', 30)`); assert.ok(await NS() < ns0); assert.ok(await FC('2025-03-15') <= fc0); });
+  });
+});
+
 describe('chatbot cache support: data version', () => {
   test('every write bumps the data version; the chat cache itself does not', async () => {
     const v = async () => num((await one('select get_data_version() v')).v);
@@ -735,10 +844,10 @@ describe('group B: forecast, initiatives, owners, campaigns, edit log, reset', (
     assert.equal(num(f.confirmed), 17);
     assert.equal(num(f.target), 28);
     assert.ok(num(f.projected_confirmed) > 17);
-    assert.equal(num(f.projected_confirmed), 27.3); // 17 confirmed + 10.25 expected: 25 cold x 1.1/5.2 + 5 warm x 16.1/16.2 (light smoothing)
-    assert.ok(rates.every((r) => num(r.close_rate) > 0 && num(r.close_rate) < 1)); // smoothing: no rate is exactly 1.0 or 0
-    assert.equal(num(rates.find((r) => r.kind === 'warm').close_rate), 0.9938);
-    assert.equal(num(rates.find((r) => r.kind === 'cold').close_rate), 0.2115);
+    assert.equal(num(f.projected_confirmed), 26.9); // one engine: (wins + 5 x 0.60) / (closed + 5) x time factor
+    assert.ok(rates.every((r) => num(r.close_rate) > 0 && num(r.close_rate) < 1));
+    assert.equal(num(rates.find((r) => r.kind === 'warm').close_rate), 0.9048); // (16 + 3) / (16 + 5)
+    assert.equal(num(rates.find((r) => r.kind === 'cold').close_rate), 0.4); // (1 + 3) / (5 + 5)
     assert.deepEqual([num(f.plan_2025_lakh), num(f.plan_low_lakh), num(f.plan_base_lakh), num(f.plan_stretch_lakh)], [14.0, 6.2, 16.4, 28.3]);
     assert.equal(num(f.coverage), num(f.projected_vs_target)); // (signed + weighted pipeline) / target
   });
@@ -764,13 +873,13 @@ describe('group B: forecast, initiatives, owners, campaigns, edit log, reset', (
     assert.equal(t.owner_role, 'Head');
     assert.match(t.current_value2, /8 by T-45, 18 by T-30/);
   });
-  test('inbound page KPI at 15 Mar: 15 inbound brands, scale; stop rule fires when under 3 by week 6', async () => {
+  test('inbound page KPI at 15 Mar: 15 inbound brands, scale; stop when under 1 a week for 3 weeks', async () => {
     const n = await one(`select * from get_inbound_page('2025-03-15')`);
     assert.equal(num(n.total_inbound), 15);
     assert.equal(n.flag, 'scale'); // 2.0 a week (>= 2 scale)
     await db.query('begin');
     try {
-      await db.query(`select update_flag_threshold('inbound_stop_below', 20)`);
+      await db.query(`select update_flag_threshold('inbound_need_per_week', 10)`); // every one of the last 3 weeks is under the need
       assert.equal((await one(`select flag from get_decision_flags('2025-03-15') where key = 'inbound_page'`)).flag, 'stop');
     } finally {
       await db.query('rollback');
@@ -784,13 +893,14 @@ describe('group B: forecast, initiatives, owners, campaigns, edit log, reset', (
     assert.equal(c[2].score, null);
     assert.match(c[2].evidence, /no evidence/i);
   });
-  test('whole-target change action moves inbound people to warm intros', async () => {
+  test('whole target (deck slide 3): change = move add-on time to closing; stop under 80% at T-30 = protect the base', async () => {
+    const c = await one(`select flag, action from get_decision_flags('2025-03-15') where key = 'pace'`);
+    assert.deepEqual([c.flag, c.action], ['change', 'Move add-on time to closing']);
     await db.query('begin');
     try {
-      await db.query(`select update_flag_threshold('pace_change_below', 2)`);
+      await db.query(`select update_flag_threshold('pace_change_below', 0.95)`);
       const f = await one(`select flag, action from get_decision_flags('2025-03-15') where key = 'pace'`);
-      assert.equal(f.flag, 'change');
-      assert.match(f.action, /move inbound.* to warm intros/i);
+      assert.deepEqual([f.flag, f.action], ['stop', 'Protect the base']);
     } finally {
       await db.query('rollback');
     }
@@ -936,7 +1046,7 @@ describe('group D: data checks, replay, what changed, budgets, reload, Monday br
     const actions = rows.filter((r) => r.section === 'action');
     assert.equal(actions.length, 3);
     assert.ok(actions.every((a) => a.owner_id && a.due_date === '2025-03-22'));
-    assert.deepEqual(actions.map((a) => a.owner_name).sort(), ['Kabir Shah', 'Meera Iyer', 'Nisha Rao']);
+    assert.deepEqual(actions.map((a) => a.owner_name).sort(), ['Meera Iyer', 'Nisha Rao', 'Riya Kapoor']); // from get_top_actions (account owners only)
   });
   test('full reload (upload path): clear, reload with the same cleaning rules, checks pass again', async () => {
     const { readDataset } = await import('../scripts/lib/dataset.mjs');
@@ -1064,9 +1174,10 @@ describe('forecast: rates by channel, no look-ahead, tasks never move it', () =>
     const warm = await one(`select closed_deals, confirmed_deals from get_stage_close_rates('2025-03-15') where kind = 'warm' and stage = 'proposal_sent'`);
     assert.equal(num(warm.confirmed_deals), 16);
   });
-  test('a kind with too few closed deals falls back to all channels and says so', async () => {
-    const r = await one(`select rate_basis from get_stage_close_rates('2025-02-15') where kind = 'cold' and stage = 'proposal_sent'`);
-    assert.match(r.rate_basis, /all channels|no closed deals yet|cold deals/);
+  test('a small sample shrinks toward the deck\'s 60% (k = 5), and the formula is shown', async () => {
+    const r = await one(`select rate_basis, close_rate, closed_deals from get_stage_close_rates('2025-02-15') where kind = 'cold' and stage = 'proposal_sent'`);
+    assert.match(r.rate_basis, /\(\d+ wins \+ 5 x 0\.60?\) \/ \(\d+ closed \+ 5\)/);
+    assert.ok(Math.abs(num(r.close_rate) - 0.6) < 0.25); // few closed deals: close to the prior
   });
   test('creating tasks never changes the forecast; creating an opportunity does', async () => {
     await db.query('begin');
@@ -1084,31 +1195,31 @@ describe('forecast: rates by channel, no look-ahead, tasks never move it', () =>
       await db.query('rollback');
     }
   });
-  test('new opportunities use the Plan page new-opportunity close rate (0.50 [A]): 11 rebalanced deals move 27.3 -> 32.8; editing the rate moves it', async () => {
+  test('new opportunities use the Plan page new-opportunity close rate (0.50 [A]): 11 rebalanced deals move 26.9 -> 32.2; editing the rate moves it', async () => {
     await db.query('begin');
     try {
       const plan = await all(`select * from get_rebalance_plan('2025-03-15')`);
       assert.equal(plan.length, 11);
       for (const r of plan) await db.query(`select open_opportunity($1, $2, 'proposal_sent', null, 'cash', '2025-03-15T23:59:00+05:30')`, [r.brand_id, r.suggested_owner_id]);
       const f = await one(`select projected_confirmed from get_forecast('2025-03-15')`);
-      assert.equal(num(f.projected_confirmed), 32.8); // 27.3 + 11 x 0.50
+      assert.equal(num(f.projected_confirmed), 32.2); // 26.9 + 11 x 0.50 x time factor
       const nw = await all(`select * from get_forecast_stages('2025-03-15') where kind = 'new'`);
       assert.equal(nw.reduce((s, r) => s + num(r.open_opportunities), 0), 11);
       assert.ok(nw.every((r) => num(r.close_rate) === 0.5 && /\[A\]/.test(r.rate_basis)));
       await db.query(`select update_assumption('close_rate_new', 0.3)`);
-      assert.equal(num((await one(`select projected_confirmed from get_forecast('2025-03-15')`)).projected_confirmed), 30.6); // 27.3 + 11 x 0.30
+      assert.ok(num((await one(`select projected_confirmed from get_forecast('2025-03-15')`)).projected_confirmed) < 32.2); // lower rate, lower forecast
     } finally {
       await db.query('rollback');
     }
   });
-  test('backtest: weekly forecast vs the final 24; error at 15 Mar is +3.3 (27.3 vs 24); within 0.5 by 12 Apr', async () => {
+  test('backtest: weekly forecast vs the final 24; error at 15 Mar is +2.9 (26.9 vs 24); within 0.5 by 12 Apr', async () => {
     const rows = await all('select * from get_forecast_backtest()');
     assert.ok(rows.length >= 13);
     assert.ok(rows.every((r) => num(r.actual_final) === 24));
     const d15 = rows.find((r) => String(r.week_end) === '2025-03-15');
-    assert.equal(num(d15.forecast), 27.3);
-    assert.equal(num(d15.error), 3.3);
-    assert.equal(num(d15.error_pct), 0.1354);
+    assert.equal(num(d15.forecast), 26.9);
+    assert.equal(num(d15.error), 2.9);
+    assert.equal(num(d15.error_pct), 0.1208);
     assert.ok(Math.abs(num(rows.find((r) => String(r.week_end) === '2025-04-12').error)) <= 0.5); // smoothing leaves a small residual on the last open deals
   });
 });

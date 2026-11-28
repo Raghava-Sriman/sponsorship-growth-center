@@ -383,38 +383,7 @@ language sql stable as $$
   from list_owners() w
 $$;
 
--- ---------- projection ----------
--- Expected value of the open pipeline = open proposed value x historical close rate for that stage and campaign kind.
--- Close rate for (kind, stage) = of opportunities of that kind that are closed (confirmed/lost/withdrawn) as of the date
--- and ever reached the stage, the share now partner_confirmed. Falls back to the all-kinds rate if the kind has no closed deals.
-create or replace function get_projection(as_of date)
-returns table (kind text, stage text, open_opportunities int, open_value_inr numeric,
-               closed_basis int, confirmed_basis int, close_rate numeric, rate_basis text, expected_value_inr numeric)
-language sql stable as $$
-  with o as (select * from opportunities_asof(as_of)),
-  reached as (
-    select distinct h.opportunity_id, h.stage from opportunity_history h where h.effective_at < cutoff(as_of)
-  ),
-  closed as (select * from o where stage in ('partner_confirmed','lost','withdrawn')),
-  rates as (
-    select k.kind, s.stage,
-      (select count(*) from closed c join reached r on r.opportunity_id = c.opportunity_id and r.stage = s.stage where c.kind = k.kind)::int nb,
-      (select count(*) from closed c join reached r on r.opportunity_id = c.opportunity_id and r.stage = s.stage where c.kind = k.kind and c.stage = 'partner_confirmed')::int cb,
-      (select count(*) from closed c join reached r on r.opportunity_id = c.opportunity_id and r.stage = s.stage)::int nall,
-      (select count(*) from closed c join reached r on r.opportunity_id = c.opportunity_id and r.stage = s.stage where c.stage = 'partner_confirmed')::int call
-    from (values ('warm'),('cold')) k(kind),
-         (values ('prospecting'),('contacted'),('proposal_sent'),('negotiating')) s(stage)
-  ),
-  openg as (select o.kind, o.stage, count(*)::int n, sum(proposed_value_inr) v from o where is_open group by o.kind, o.stage)
-  select r.kind, r.stage, coalesce(g.n,0), coalesce(g.v,0),
-         case when r.nb > 0 then r.nb else r.nall end,
-         case when r.nb > 0 then r.cb else r.call end,
-         round(case when r.nb > 0 then r.cb::numeric / r.nb else r.call::numeric / nullif(r.nall,0) end, 4),
-         case when r.nb > 0 then r.kind || ' closed deals' else 'all closed deals (no closed ' || r.kind || ' deals)' end,
-         round(coalesce(g.v,0) * coalesce(case when r.nb > 0 then r.cb::numeric / r.nb else r.call::numeric / nullif(r.nall,0) end, 0), 2)
-  from rates r left join openg g on g.kind = r.kind and g.stage = r.stage
-  order by r.kind desc, array_position(array['prospecting','contacted','proposal_sent','negotiating'], r.stage)
-$$;
+
 
 -- ---------- decision thresholds (Slide 3) ----------
 -- Qualified -> proposal within 7 days. Cohort: brands whose first 'qualified' version is at least 7 days before the as-of

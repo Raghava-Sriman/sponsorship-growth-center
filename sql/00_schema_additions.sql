@@ -43,3 +43,9 @@ update tasks set source = 'chatbot' where created_by = 'chatbot' and source = 'u
 
 create table if not exists chat_cache (key text primary key, value jsonb not null, created_at timestamptz not null default now(), permanent boolean not null default false);
 alter table chat_cache add column if not exists permanent boolean not null default false;
+
+create table if not exists decision_rules (
+  key text primary key, bet text not null, metric text not null, need text not null,
+  scale_rule text, scale_action text, change_rule text, change_action text, stop_rule text, stop_action text,
+  hold_action text, min_evidence text, sort_order int
+);

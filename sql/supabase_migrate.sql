@@ -59,6 +59,12 @@ update tasks set source = 'chatbot' where created_by = 'chatbot' and source = 'u
 create table if not exists chat_cache (key text primary key, value jsonb not null, created_at timestamptz not null default now(), permanent boolean not null default false);
 alter table chat_cache add column if not exists permanent boolean not null default false;
 
+create table if not exists decision_rules (
+  key text primary key, bet text not null, metric text not null, need text not null,
+  scale_rule text, scale_action text, change_rule text, change_action text, stop_rule text, stop_action text,
+  hold_action text, min_evidence text, sort_order int
+);
+
 
 -- ===== 02_metrics.sql =====
 -- Sponsorship Growth Center: metric functions.
@@ -446,38 +452,7 @@ language sql stable as $$
   from list_owners() w
 $$;
 
--- ---------- projection ----------
--- Expected value of the open pipeline = open proposed value x historical close rate for that stage and campaign kind.
--- Close rate for (kind, stage) = of opportunities of that kind that are closed (confirmed/lost/withdrawn) as of the date
--- and ever reached the stage, the share now partner_confirmed. Falls back to the all-kinds rate if the kind has no closed deals.
-create or replace function get_projection(as_of date)
-returns table (kind text, stage text, open_opportunities int, open_value_inr numeric,
-               closed_basis int, confirmed_basis int, close_rate numeric, rate_basis text, expected_value_inr numeric)
-language sql stable as $$
-  with o as (select * from opportunities_asof(as_of)),
-  reached as (
-    select distinct h.opportunity_id, h.stage from opportunity_history h where h.effective_at < cutoff(as_of)
-  ),
-  closed as (select * from o where stage in ('partner_confirmed','lost','withdrawn')),
-  rates as (
-    select k.kind, s.stage,
-      (select count(*) from closed c join reached r on r.opportunity_id = c.opportunity_id and r.stage = s.stage where c.kind = k.kind)::int nb,
-      (select count(*) from closed c join reached r on r.opportunity_id = c.opportunity_id and r.stage = s.stage where c.kind = k.kind and c.stage = 'partner_confirmed')::int cb,
-      (select count(*) from closed c join reached r on r.opportunity_id = c.opportunity_id and r.stage = s.stage)::int nall,
-      (select count(*) from closed c join reached r on r.opportunity_id = c.opportunity_id and r.stage = s.stage where c.stage = 'partner_confirmed')::int call
-    from (values ('warm'),('cold')) k(kind),
-         (values ('prospecting'),('contacted'),('proposal_sent'),('negotiating')) s(stage)
-  ),
-  openg as (select o.kind, o.stage, count(*)::int n, sum(proposed_value_inr) v from o where is_open group by o.kind, o.stage)
-  select r.kind, r.stage, coalesce(g.n,0), coalesce(g.v,0),
-         case when r.nb > 0 then r.nb else r.nall end,
-         case when r.nb > 0 then r.cb else r.call end,
-         round(case when r.nb > 0 then r.cb::numeric / r.nb else r.call::numeric / nullif(r.nall,0) end, 4),
-         case when r.nb > 0 then r.kind || ' closed deals' else 'all closed deals (no closed ' || r.kind || ' deals)' end,
-         round(coalesce(g.v,0) * coalesce(case when r.nb > 0 then r.cb::numeric / r.nb else r.call::numeric / nullif(r.nall,0) end, 0), 2)
-  from rates r left join openg g on g.kind = r.kind and g.stage = r.stage
-  order by r.kind desc, array_position(array['prospecting','contacted','proposal_sent','negotiating'], r.stage)
-$$;
+
 
 -- ---------- decision thresholds (Slide 3) ----------
 -- Qualified -> proposal within 7 days. Cohort: brands whose first 'qualified' version is at least 7 days before the as-of
@@ -1024,6 +999,57 @@ create or replace function get_team_roles()
 returns table (role text, people int, owns text, initiative_ids text, source text)
 language sql stable as $$ select role, people, owns, initiative_ids, source from team_roles order by sort_order $$;
 
+-- ---------- decision rules: deck slide 3, word for word ----------
+create or replace function seed_decision_rules() returns void language plpgsql as $$
+begin
+  perform skip_edit_log();
+  delete from decision_rules where true;
+  insert into decision_rules (key, bet, metric, need, scale_rule, scale_action, change_rule, change_action, stop_rule, stop_action, hold_action, min_evidence, sort_order) values
+  ('whole_target', 'Whole target', 'Deals and cash received vs pace (2025 curve x 28/25)', '100% of pace',
+     'ahead 2 weeks running', 're-check the target against slots, hours and the cash forecast',
+     '80% to under 100% of pace', 'move add-on time to closing', 'under 80% at T-30', 'protect the base',
+     'ahead this week: keep the plan and check again next week', 'none (counts from the dataset)', 1),
+  ('payment_terms', 'Bet 1 Payment terms', 'At T-30: value scheduled before T-7; during collection: invoices paid on time', '85%',
+     '85%+', 'keep the terms in every proposal', '70% to under 85%', 'escalate to sponsor finance',
+     'under 70% scheduled at T-30', 'ask 50% upfront', 'keep the terms in every proposal', '10 matured invoices', 2),
+  ('seven_day', 'Bet 2 7-day rule', 'Proposal within 7 days of qualifying (SLA 80%); coverage 90%', '80% (coverage 90%)',
+     '80%+ and 0 idle', 'hold', '50% to under 80%', 'rebalance owners', 'under 50% for 2 weeks', 'head takes the backlog',
+     'hold', '15 qualified brands', 3),
+  ('warm_intros', 'Bet 3 Warm-intro engine', 'New warm brands per week', '2 a week',
+     '2+ for 2 weeks', 'add 2 people', '1 to under 2', 'switch source', 'under 1 by week 4', 'move people to closing',
+     'hold', '2 weeks and 10 asks', 4),
+  ('addons', 'Bet 4 Outcome add-ons', 'Add-on attach rate; guardrail average deal ₹1.0L+', '25%',
+     '25%+ with the average holding', 'offer to all', '10% to under 25%', 'change the add-on', 'under 10% or the average falls', 'drop',
+     'hold', '15 offers', 5),
+  ('inbound_page', 'Bet 5 Inbound sponsor page', 'Inbound brands per week', '1 a week',
+     '2+', 'promote via partner colleges', '1 to under 2', 'promote via sponsors', 'under 1 for 3 weeks', 'stop',
+     'hold', '3 weeks', 6);
+  perform set_config('sgc.skip_log', 'off', true);
+end $$;
+
+create or replace function get_decision_rules()
+returns table (key text, bet text, metric text, need text, scale_rule text, scale_action text, change_rule text, change_action text,
+               stop_rule text, stop_action text, hold_action text, min_evidence text)
+language sql stable as $$
+  select key, bet, metric, need, scale_rule, scale_action, change_rule, change_action, stop_rule, stop_action, hold_action, min_evidence
+  from decision_rules order by sort_order
+$$;
+
+-- Wording helpers: the action for a flag, the full band text and the evidence note, all from decision_rules.
+create or replace function rule_action(p_key text, p_flag text) returns text language sql stable as $$
+  select case p_flag when 'scale' then initcap(left(r.scale_action, 1)) || substr(r.scale_action, 2)
+                     when 'change' then initcap(left(r.change_action, 1)) || substr(r.change_action, 2)
+                     when 'stop' then initcap(left(r.stop_action, 1)) || substr(r.stop_action, 2)
+                     when 'insufficient data' then 'Not enough evidence yet: needs ' || r.min_evidence
+                     else initcap(left(r.hold_action, 1)) || substr(r.hold_action, 2) end
+  from decision_rules r where r.key = p_key
+$$;
+create or replace function rule_bands(p_key text) returns text language sql stable as $$
+  select 'Scale: ' || r.scale_rule || ' -> ' || r.scale_action || '; Change: ' || r.change_rule || ' -> ' || r.change_action
+         || '; Stop: ' || r.stop_rule || ' -> ' || r.stop_action || '; minimum evidence: ' || r.min_evidence
+  from decision_rules r where r.key = p_key
+$$;
+
 -- ---------- payments (SIMULATED) ----------
 -- Rule: one invoice per confirmed cash opportunity (latest stage partner_confirmed at the data end date).
 -- invoice_amount = confirmed_value_inr; invoice_date = first confirmation date (IST);
@@ -1262,6 +1288,9 @@ begin
     note = case when p_patch ? 'note' then p_patch->>'note' else note end
   where id = p_id returning * into r;
   if r.id is null then raise exception 'Unknown payment %', p_id; end if;
+  if r.received_amount_inr is not null and (r.received_amount_inr < 0 or r.received_amount_inr > r.invoice_amount_inr) then
+    raise exception 'The amount received must be between ₹0 and the invoice amount (₹%)', r.invoice_amount_inr;
+  end if;
   return r;
 end $$;
 
@@ -1293,14 +1322,11 @@ begin
   perform skip_edit_log();
   delete from flag_thresholds where true;
   insert into flag_thresholds (key, bet, label, value, unit, note, sort_order) values
-  ('min_sample', 'All bets', 'Insufficient data below this many cases (proposals, deals)', 10, 'count', 'A rate on fewer cases shows "insufficient data"', 1),
-  ('min_weeks', 'All bets', 'Insufficient data before this season week', 3, 'week', 'Weekly KPIs need 3 weeks of data', 2),
-  ('forecast_smoothing', 'Forecast', 'Smoothing added to stage close rates: (confirmed + a) / (closed + 2a)', 0.1, 'count', 'Light: keeps any rate off exactly 1.0 or 0', 3),
-  ('forecast_min_closed', 'Forecast', 'Closed deals needed before a channel gets its own stage rate', 5, 'count', 'Fewer: all channels together', 4),
+  ('forecast_k', 'Forecast', 'Shrinkage weight k: p(close) = (wins + k x prior) / (closed + k)', 5, 'count', 'Small samples shrink toward the prior', 3),
+  ('forecast_prior', 'Forecast', 'Prior close rate (the deck''s Base 60%)', 0.60, 'ratio', 'Used with weight k', 4),
   ('pace_target_total', 'Whole target', '2026 target: confirmed partnerships', 28, 'count', 'Pace = 2025 confirmation curve x target / 2025 total', 10),
   ('pace_base_total', 'Whole target', '2025 deals signed (curve total)', 25, 'count', '25 deals were ever confirmed in 2025', 11),
   ('pace_change_below', 'Whole target', 'Change if below this share of pace (deals and cash plan)', 0.80, 'ratio', '>= 100% scale; 80% to < 100% on target', 12),
-  ('pace_stop_below', 'Whole target', 'Stop the stretch if below this share at T-30', 0.60, 'ratio', null, 13),
   ('pace_stop_days_before', 'Whole target', 'Stop check applies from this many days before the event', 30, 'days', 'T-30', 14),
   ('upfront_need', 'Bet 1 Payment terms', 'Need: share of cash signed by T-35 received by T-7', 0.85, 'ratio', '>= 85% scale', 20),
   ('upfront_stop_below', 'Bet 1 Payment terms', 'Stop if below this share at T-30', 0.70, 'ratio', '70% to < 85% change', 21),
@@ -1308,13 +1334,14 @@ begin
   ('upfront_stop_days_before', 'Bet 1 Payment terms', 'Stop check applies from this many days before the event', 30, 'days', 'T-30', 23),
   ('sla_days', 'Bet 2 7-day rule', 'Window: days from qualified to proposal sent', 7, 'days', 'Also the escalation day for idle brands', 30),
   ('sla_need', 'Bet 2 7-day rule', 'Primary SLA: share of qualified brands with a proposal within 7 days', 0.80, 'ratio', '>= 80% scale', 31),
-  ('sla_escalate_below', 'Bet 2 7-day rule', 'Escalate if below this share two weeks running', 0.50, 'ratio', '50% to < 80% change', 32),
+  ('sla_escalate_below', 'Bet 2 7-day rule', 'Escalate if below this share two weeks running', 0.50, 'ratio', '50% to under 80% change', 32),
   ('sla_coverage_need', 'Bet 2 7-day rule', 'Coverage: share of qualified brands that get a proposal', 0.90, 'ratio', '>= 90% on target; 70% to < 90% change; < 70% escalate', 33),
   ('sla_min_cohort', 'Bet 2 7-day rule', 'Minimum evidence: qualified brands old enough to judge', 15, 'count', 'Fewer: insufficient data', 34),
   ('terms_min_matured', 'Bet 1 Payment terms', 'Minimum evidence: matured invoices (due date passed)', 10, 'count', 'Fewer: insufficient data', 21),
   ('warm_min_weeks', 'Bet 3 Warm-intro engine', 'Minimum evidence: weeks of data', 2, 'week', 'and 10 asks', 41),
   ('warm_min_asks', 'Bet 3 Warm-intro engine', 'Minimum evidence: intro asks (warm brands approached)', 10, 'count', 'Fewer: insufficient data', 42),
   ('addon_min_offers', 'Bet 4 Outcome add-ons', 'Minimum evidence: proposals that offered the add-on', 15, 'count', 'Fewer: insufficient data', 51),
+  ('inbound_stop_weeks', 'Bet 5 Inbound sponsor page', 'Stop if under 1 a week for this many weeks running', 3, 'week', 'deck slide 3', 63),
   ('inbound_min_weeks', 'Bet 5 Inbound sponsor page', 'Minimum evidence: weeks of data', 3, 'week', 'Fewer: insufficient data', 61),
   ('pace_scale_weeks', 'Target pace', 'Scale only when ahead of pace this many weeks running', 2, 'week', 'Then re-check the target; never raised automatically', 15),
   ('warm_need_per_week', 'Bet 3 Warm-intro engine', 'Need: new warm brands per week', 2, 'count', '>= 2 for 2 weeks = scale', 40),
@@ -1325,8 +1352,6 @@ begin
   ('addon_avg_deal_floor', 'Bet 4 Outcome add-ons', 'Guardrail: average cash deal at least (INR)', 100000, 'inr', 'Below it = change', 52),
   ('inbound_need_per_week', 'Bet 5 Inbound sponsor page', 'Need: new inbound brands per week', 1, 'count', 'average of the last 2 weeks; 1 to < 2 on target', 60),
   ('inbound_scale_per_week', 'Bet 5 Inbound sponsor page', 'Scale at this many inbound brands per week', 2, 'count', '>= 2 scale', 61),
-  ('inbound_stop_below', 'Bet 5 Inbound sponsor page', 'Stop if fewer inbound brands than this in total by the stop week', 3, 'count', null, 62),
-  ('inbound_stop_by_week', 'Bet 5 Inbound sponsor page', 'Stop check applies from season week', 6, 'week', null, 63),
   ('deadline_last_proposal_days', 'Deadlines', 'Last proposal date: days before the event (T-40)', 40, 'days', 'Red if still prospecting or contacted', 70),
   ('deadline_sign_by_days', 'Deadlines', 'Sign-by date for payment terms: days before the event (T-35)', 35, 'days', 'Red if not confirmed (net-14 must fall due before T-7)', 71),
   ('deadline_mou_lock_days', 'Deadlines', 'MoU lock: days before the event (T-30)', 30, 'days', 'Red if not confirmed', 72),
@@ -1358,27 +1383,27 @@ begin
                            flag_key2, kpi2, need2, stop_rule, owner_role, mechanism) values
   ('B1', 1, 'Payment terms', 'Net-14 terms with a sign-by date of T-35; bonus deliverable for 100% paid within 7 days of the MoU; invoice the day the MoU is signed', 0, 'medium (0.7)', 0, 'T03',
      (select owner_name from list_owners() where owner_id = 'T03'), 'payment_terms', 'At T-30: value of signed cash scheduled (due) before T-7', '85%',
-     'payment_on_time', 'During collection: matured invoices paid on time', '97% [A]', 'Under 70% at T-30: drop the bonus, chase 50% advances', 'Contracts',
+     'payment_on_time', 'During collection: matured invoices paid on time', '97% [A]', 'Under 70% scheduled at T-30: ask 50% upfront', 'Contracts',
      '9 of 25 deals in 2025 came in the last 30 days. Net-14 on 2025 signing dates would have landed 87% of cash before the fest (21 days: 71%)'),
   ('B2', 2, '7-day rule', 'Every qualified brand gets a proposal within 7 days of qualifying', 0, 'high (1.0)', 0, 'T05',
      (select owner_name from list_owners() where owner_id = 'T05'), 'seven_day', 'Primary SLA: proposal within 7 days of qualifying (2025: 1 of 60)', '80%',
-     'seven_day_coverage', 'Coverage: qualified brands that get a proposal', '90%', 'Under 50% two weeks running: the head clears the backlog', 'Account owners',
+     'seven_day_coverage', 'Coverage: qualified brands that get a proposal', '90%', 'Under 50% for 2 weeks: the head takes the backlog', 'Account owners',
      'Auto-assign each newly qualified brand to the account owner with the lowest load (open opportunities + open tasks); escalate to the head on day 7'),
   ('B3', 3, 'Warm-intro engine', 'Renewals of the 24 2025 sponsors first, then alumni and faculty intros', 0, 'high (1.0)', 0, 'T01',
      (select owner_name from list_owners() where owner_id = 'T01'), 'warm_intros', 'Warm brands per week -> decision-maker meetings', '2 per week',
-     null, null, null, 'Under 1 a week from week 4: people back to in-kind', 'Intro lead',
+     null, null, null, 'Under 1 a week by week 4: move people to closing', 'Intro lead',
      'Sourcing: 24 sponsors x 2 intro asks x 30% = about 15 new warm brands (14.4)'),
   ('B4', 4, 'Outcome add-ons', '+₹50,000 add-on tied to a sponsor goal (trial, stall sales, app installs, student leads)', 0, 'low (0.4)', 0, 'T02',
      (select owner_name from list_owners() where owner_id = 'T02'), 'addons', 'Attach rate (proposals with an add-on)', '25%',
-     null, 'Guardrail: average cash deal', '>= ₹1.0L', 'Under 10%: drop the add-on', 'Offer lead',
+     null, 'Guardrail: average cash deal', '>= ₹1.0L', 'Under 10% or the average falls: drop the add-on', 'Offer lead',
      'Delivery ~₹10,000 per add-on [A], charged against add-on revenue. Untested: 2025''s one upsell (Beardo''s add-on) was lost'),
   ('B5', 5, 'Inbound sponsor page', 'Public sponsor page with "from" prices and an interest form (2025 form: 13 of 17 brands qualified)', 0, 'low-medium (0.5)', 0, 'T02',
      (select owner_name from list_owners() where owner_id = 'T02'), 'inbound_page', 'Inbound brands per week -> meeting rate', '1 per week',
-     null, null, null, 'Under 3 inbound brands by week 6: stop promoting it', 'Offer lead',
+     null, null, null, 'Under 1 a week for 3 weeks: stop promoting it', 'Offer lead',
      'Leads qualified within 7 days, as bet 2'),
   ('TARGET', 0, 'Whole target', 'Cash received before the fest vs the weekly plan; deal pace 8 by T-45 and 18 by T-30 (2025 curve scaled)', 0, null, 0, 'T01',
      (select owner_name from list_owners() where owner_id = 'T01'), 'cash_plan', 'Cash received vs weekly plan (simulated)', '100% of plan',
-     'pace', 'Deals vs pace', '8 by T-45, 18 by T-30', 'Under 60% of pace at T-30: protect the base, drop the stretch', 'Head',
+     'pace', 'Deals vs pace', '8 by T-45, 18 by T-30', 'Under 80% of pace at T-30: protect the base', 'Head',
      'Monday review of every flag; stale deals (14+ days) become owner tasks');
   update initiatives i set score_lakh = p.score, hours_budget = round(p.hours)
   from plan_bets() p where p.id = i.id;
@@ -1746,6 +1771,7 @@ begin
   perform seed_settings();
   perform seed_assumptions();
   perform seed_flag_thresholds();
+  perform seed_decision_rules();
   perform seed_tiers();
   perform seed_team_roles();
   perform seed_initiatives();
@@ -1826,17 +1852,15 @@ language sql stable as $$
   select as_of, v.d, v.c, round(v.p, 2), round(v.c / nullif(v.p, 0), 4), round(pace_needed(45), 2), round(pace_needed(30), 2),
          th('pace_target_total', 28),
          case when v.p = 0 then 'no data'
-              when v.d <= th('pace_stop_days_before', 30) and v.c / v.p < th('pace_stop_below', 0.6) then 'stop'
-              when v.c / v.p < th('pace_change_below', 0.8) then 'change'
+              when v.d <= th('pace_stop_days_before', 30) and v.c / v.p < th('pace_change_below', 0.8) then 'stop'
+              when v.c / v.p < 1 then 'change'
               when v.c / v.p >= 1 and (th('pace_scale_weeks', 2) < 2 or coalesce(v.c1 / nullif(v.p1, 0), 0) >= 1) then 'scale'
               else 'on target' end,
          case when v.p = 0 then 'No 2025 confirmations yet at this point in the season'
-              when v.d <= th('pace_stop_days_before', 30) and v.c / v.p < th('pace_stop_below', 0.6) then 'Under 60% of pace at T-30: stop the stretch, protect the base'
-              when v.c / v.p < th('pace_change_below', 0.8) then 'Under 80% of pace: change the plan: move inbound-page people to warm intros, send proposals faster'
-              when v.c / v.p >= 1 and (th('pace_scale_weeks', 2) < 2 or coalesce(v.c1 / nullif(v.p1, 0), 0) >= 1)
-                then 'Ahead 2 weeks running: re-check the target against slots, hours and the cash forecast (never raised automatically)'
-              when v.c / v.p >= 1 then 'Ahead of pace this week; scale only if it holds next week'
-              else 'On pace (80% to under 100%)' end
+              when v.d <= th('pace_stop_days_before', 30) and v.c / v.p < th('pace_change_below', 0.8) then rule_action('whole_target', 'stop')
+              when v.c / v.p < 1 then rule_action('whole_target', 'change')
+              when v.c / v.p >= 1 and (th('pace_scale_weeks', 2) < 2 or coalesce(v.c1 / nullif(v.p1, 0), 0) >= 1) then rule_action('whole_target', 'scale')
+              else rule_action('whole_target', 'hold') end
   from v
 $$;
 
@@ -1875,16 +1899,15 @@ language sql stable as $$
                count(*) filter (where days_since_qualified >= th('sla_days', 7))::int late from list_idle_qualified(as_of))
   select a.cohort, a.proposed_within, a.never_proposed, a.rate, b.rate, a.median_days, i.n, i.w, i.late,
          case when a.cohort < th('sla_min_cohort', 15) then 'insufficient data'
-              when a.rate >= th('sla_need', 0.8) then 'scale'
+              when a.rate >= th('sla_need', 0.8) and i.n = 0 then 'scale'
               when a.rate >= th('sla_escalate_below', 0.5) then 'change'
-              when coalesce(b.rate, 1) < th('sla_escalate_below', 0.5) then 'escalate'
+              when coalesce(b.rate, 1) < th('sla_escalate_below', 0.5) then 'stop'
               else 'change' end,
-         case when i.n = 0 then 'ok' when i.late > 0 then 'escalate' else 'change' end,
+         case when i.n = 0 then 'ok' else 'change' end,
          round((a.cohort - a.never_proposed)::numeric / nullif(a.cohort, 0), 4),
          case when a.cohort < th('sla_min_cohort', 15) then 'insufficient data'
               when (a.cohort - a.never_proposed)::numeric / a.cohort >= th('sla_coverage_need', 0.9) then 'on target'
-              when (a.cohort - a.never_proposed)::numeric / a.cohort >= 0.7 then 'change'
-              else 'escalate' end
+              else 'change' end
   from a, b, i
 $$;
 
@@ -1898,7 +1921,7 @@ returns table (brand_id text, brand_name text, industry text, kind text, campaig
                current_owner_id text, current_owner_name text, suggested_owner_id text, suggested_owner_name text,
                owner_open_before int, owner_load_after int, escalate boolean, reason text)
 language plpgsql stable as $$
-declare r record; o record; best text; load jsonb := '{}'::jsonb; owned jsonb := '{}'::jsonb; names jsonb := '{}'::jsonb; before jsonb := '{}'::jsonb;
+declare r record; o record; best text; prev text; load jsonb := '{}'::jsonb; owned jsonb := '{}'::jsonb; names jsonb := '{}'::jsonb; before jsonb := '{}'::jsonb;
 begin
   for o in select w.owner_id, w.owner_name, w.open_opportunities + w.open_tasks as total_load, w.brands_owned from get_owner_workload(as_of) w
            where w.owner_id in (select x.owner_id from opportunities_asof(as_of) x where x.owner_id is not null) loop
@@ -1910,8 +1933,14 @@ begin
   for r in select * from list_idle_qualified(as_of) i
            where coalesce(p_kind, 'warm') = 'all' or i.kind = coalesce(p_kind, 'warm')
            order by i.qualified_at, i.brand_id loop
-    select k into best from jsonb_object_keys(load) k
-      order by (load->>k)::int, (owned->>k)::int, k limit 1;
+    -- Continuity first: a brand that had an opportunity before (e.g. a renewal) stays with that opportunity's owner if they are an account owner.
+    select x.owner_id into prev from opportunities_asof(as_of) x where x.brand_id = r.brand_id and x.owner_id is not null
+      order by x.created_at desc limit 1;
+    if prev is not null and load ? prev then best := prev;
+    else
+      select k into best from jsonb_object_keys(load) k
+        order by (load->>k)::int, (owned->>k)::int, k limit 1;
+    end if;
     load := jsonb_set(load, array[best], to_jsonb((load->>best)::int + 1));
     brand_id := r.brand_id; brand_name := r.brand_name; industry := r.industry; kind := r.kind; campaign_name := r.campaign_name;
     qualified_at := r.qualified_at; days_waiting := r.days_since_qualified;
@@ -1919,7 +1948,8 @@ begin
     suggested_owner_id := best; suggested_owner_name := names->>best;
     owner_open_before := (before->>best)::int; owner_load_after := (load->>best)::int;
     escalate := r.days_since_qualified >= th('sla_days', 7);
-    reason := 'Lowest load (open opportunities + open tasks): ' || (names->>best) || ' had ' || (before->>best) || ' open (' || (load->>best) || ' after this batch)'
+    reason := case when prev is not null and prev = best then 'Continuity: ' || (names->>best) || ' owned this brand''s previous opportunity'
+                   else 'Lowest load (open opportunities + open tasks): ' || (names->>best) || ' had ' || (before->>best) || ' open (' || (load->>best) || ' after this batch)' end
               || case when r.owner_id = best then '; stays with the current owner' else '; moved from ' || coalesce(r.owner_name, 'no owner') end
               || case when r.days_since_qualified >= th('sla_days', 7) then '. Waiting ' || r.days_since_qualified || ' days: escalate to the head' else '' end;
     return next;
@@ -1928,9 +1958,9 @@ end $$;
 
 -- ---------- bet 5: inbound sponsor page ----------
 -- KPI: new inbound brands per week (first web_inbound touch, Partner Interest Form in 2025), average of the last 2 weeks.
--- Bands: 2+ a week = scale; 1 to under 2 = on target; under 1 = change; under 3 in total by week 6 = stop.
+-- Bands (deck slide 3): 2+ a week = scale; 1 to under 2 = change; under 1 a week for 3 weeks = stop.
 create or replace function get_inbound_page(as_of date)
-returns table (total_inbound int, last_week int, prev_week int, per_week numeric, need numeric, season_week int, flag text)
+returns table (total_inbound int, last_week int, prev_week int, per_week numeric, need numeric, season_week int, flag text, third_week int)
 language sql stable as $$
   with f as (
     select brand_id, min(occurred_at) first_at from interactions_asof(as_of) where event_type = 'web_inbound' group by brand_id
@@ -1938,15 +1968,16 @@ language sql stable as $$
   w as (
     select count(*)::int total,
            count(*) filter (where first_at >= cutoff(as_of - 7))::int lw,
-           count(*) filter (where first_at >= cutoff(as_of - 14) and first_at < cutoff(as_of - 7))::int pw
+           count(*) filter (where first_at >= cutoff(as_of - 14) and first_at < cutoff(as_of - 7))::int pw,
+           count(*) filter (where first_at >= cutoff(as_of - 21) and first_at < cutoff(as_of - 14))::int tw
     from f
   )
   select w.total, w.lw, w.pw, round((w.lw + w.pw) / 2.0, 1), th('inbound_need_per_week', 1), season_week(as_of),
-         case when season_week(as_of) >= th('inbound_stop_by_week', 6) and w.total < th('inbound_stop_below', 3) then 'stop'
-              when season_week(as_of) < th('inbound_min_weeks', 3) then 'insufficient data'
+         case when season_week(as_of) < th('inbound_min_weeks', 3) then 'insufficient data'
+              when greatest(w.lw, w.pw, w.tw) < th('inbound_need_per_week', 1) then 'stop'
               when (w.lw + w.pw) / 2.0 >= th('inbound_scale_per_week', 2) then 'scale'
-              when (w.lw + w.pw) / 2.0 >= th('inbound_need_per_week', 1) then 'on target'
-              else 'change' end
+              else 'change' end,
+         w.tw
   from w
 $$;
 
@@ -1980,15 +2011,16 @@ language sql stable as $$
   )
   select ist_date(d.sb), ist_date(d.t7), coalesce(y.n, 0), coalesce(y.s, 0), coalesce(y.due7, 0), coalesce(y.rec7, 0),
          coalesce(y.measured, cutoff(as_of) > d.t7), round(y.sh, 4),
-         case when coalesce(y.n, 0) < th('min_sample', 10) then 'insufficient data'
+         case when m.n < th('terms_min_matured', 10) then 'insufficient data'
               when y.sh >= th('upfront_need', 0.85) then 'scale'
               when y.sh >= th('upfront_stop_below', 0.7) then 'change'
               when ist_date(event_start()) - as_of <= th('upfront_stop_days_before', 30) then 'stop'
               else 'change' end,
          m.n, m.ok, round(m.ok::numeric / nullif(m.n, 0), 4),
          case when m.n < th('terms_min_matured', 10) then 'insufficient data'
-              when m.ok::numeric / m.n >= assumption_num('on_time_payment_rate', 0.97) then 'on target'
-              else 'change' end
+              when m.ok::numeric / m.n >= th('upfront_need', 0.85) then 'scale'
+              when m.ok::numeric / m.n >= th('upfront_stop_below', 0.7) then 'change'
+              else 'stop' end
   from d left join y on true cross join m
 $$;
 
@@ -2010,16 +2042,15 @@ language sql stable as $$
   select as_of, k.kd, round(s.share, 4), round(p.b, 0), round(p.st, 0), round(p.b * s.share, 0), r.rec,
          round(r.rec / nullif(p.b * s.share, 0), 4),
          case when coalesce(p.b * s.share, 0) = 0 then 'no data'
-              when k.kd <= th('pace_stop_days_before', 30) and r.rec / (p.b * s.share) < th('pace_stop_below', 0.6) then 'stop'
-              when r.rec / (p.b * s.share) < th('pace_change_below', 0.8) then 'change'
-              when r.rec / (p.b * s.share) >= 1 then 'scale'
+              when k.kd <= th('pace_stop_days_before', 30) and r.rec / (p.b * s.share) < th('pace_change_below', 0.8) then 'stop'
+              when r.rec / (p.b * s.share) < 1 then 'change'
               else 'on target' end
   from k, s, p, r
 $$;
 
 -- ---------- decision flags (slide 3) ----------
--- Bands never overlap: e.g. >= 85% scale / 70% to < 85% change / < 70% stop.
--- "insufficient data" when a rate rests on fewer than 10 cases (min_sample) or a weekly KPI has under 3 weeks (min_weeks).
+-- Bands and wording come from decision_rules (deck slide 3, word for word). Bands never overlap.
+-- "insufficient data" until each bet's minimum evidence is met (decision_rules.min_evidence; the numbers are editable thresholds).
 -- priority: lower = more urgent; used for the top recommended action.
 create or replace function get_decision_flags(as_of date)
 returns table (key text, bet text, rule text, metric text, need text, threshold text, flag text, action text, priority int, review_mode boolean)
@@ -2042,121 +2073,86 @@ language sql stable as $$
     where o.ever_proposal
   ),
   rows as (
-    select 'pace' key, 'Whole target' bet, 'Deals confirmed vs pace (2025 curve x 28/25)' rule,
+    select 'pace' key, (select bet from decision_rules where key = 'whole_target') bet, 'Deals confirmed vs pace (2025 curve x 28/25)' rule,
            p.confirmed || ' confirmed vs ' || round(p.pace_needed, 1) || ' needed by now (' || round(coalesce(p.pace_ratio, 0) * 100) || '% of pace); milestones: '
              || round(p.pace_t45) || ' by T-45, ' || round(p.pace_t30) || ' by T-30' metric,
-           '100% of pace' need, '>= 100% two weeks running scale (re-check the target, never auto-raise); 80% to < 100% on target; < 80% change; < 60% at T-30 stop' threshold, p.flag, p.action,
-           case p.flag when 'stop' then 1 when 'change' then 5 else 50 end priority
+           (select need from decision_rules where key = 'whole_target') need, rule_bands('whole_target') threshold, p.flag,
+           rule_action('whole_target', case when p.flag in ('scale', 'change', 'stop') then p.flag else 'hold' end) action,
+           case p.flag when 'stop' then 1 when 'change' then 5 else 50 end priority, 'whole_target' rkey
     from pace p
     union all
     select 'cash_plan', 'Whole target', 'Cash received before the fest vs the weekly plan (simulated payments)',
            '₹' || to_char(c.received_inr / 100000.0, 'FM990.0') || 'L received vs ₹' || to_char(c.plan_to_date_inr / 100000.0, 'FM990.0')
              || 'L planned by now (' || round(coalesce(c.ratio, 0) * 100) || '%); plan by the fest ₹' || to_char(c.plan_base_inr / 100000.0, 'FM990.0')
              || 'L base, ₹' || to_char(c.plan_stretch_inr / 100000.0, 'FM990.0') || 'L stretch',
-           '100% of the weekly plan', '>= 100% scale; 80% to < 100% on target; < 80% change; < 60% at T-30 stop', c.flag,
-           case c.flag when 'stop' then 'Under 60% of the cash plan at T-30: chase every unpaid invoice, offer the bonus for upfront payment'
-                       when 'change' then 'Under 80% of the cash plan: invoice the day the MoU is signed, push the advance-payment offer'
-                       when 'scale' then 'Ahead of the cash plan: keep the terms, open Title-tier talks'
-                       when 'on target' then 'On the cash plan' else 'No cash plan yet' end,
-           case c.flag when 'stop' then 2 when 'change' then 6 else 51 end
+           '100% of the weekly cash plan', rule_bands('whole_target'), c.flag,
+           rule_action('whole_target', case when c.flag in ('change', 'stop') then c.flag else 'hold' end),
+           case c.flag when 'stop' then 2 when 'change' then 6 else 51 end, 'whole_target'
     from cp c
     union all
     select 'payment_terms', 'Bet 1 Payment terms', 'At T-30: value of signed cash scheduled (due) before T-7 (simulated payments)',
            pt.deals || ' cash deals signed by T-35 (' || to_char(pt.sign_by_date, 'DD Mon') || '), ₹' || to_char(pt.signed_cash_inr / 100000.0, 'FM990.0') || 'L; '
              || case when pt.measured then round(coalesce(pt.share, 0) * 100) || '% received by T-7 (' || to_char(pt.t7_date, 'DD Mon') || ')'
-                     else round(coalesce(pt.share, 0) * 100) || '% scheduled (due) by T-7 (' || to_char(pt.t7_date, 'DD Mon') || '), leading read until T-7' end,
-           round(th('upfront_need', 0.85) * 100) || '%',
-           '>= 85% scale; 70% to < 85% change; < 70% at T-30 stop', pt.flag,
-           case pt.flag when 'insufficient data' then 'Fewer than 10 cash deals signed by T-35 yet: keep pushing the sign-by date'
-                        when 'scale' then 'Offer the terms to every sponsor'
-                        when 'change' then 'Richer bonus for late signers'
-                        when 'stop' then 'Drop the bonus; chase 50% advances'
-                        else '-' end,
-           case pt.flag when 'stop' then 2 when 'change' then 7 else 45 end
+                     else round(coalesce(pt.share, 0) * 100) || '% scheduled (due) by T-7 (' || to_char(pt.t7_date, 'DD Mon') || ')' end
+             || '; ' || pt.matured || ' invoices matured so far',
+           (select need from decision_rules where key = 'payment_terms'), rule_bands('payment_terms'), pt.flag,
+           rule_action('payment_terms', pt.flag),
+           case pt.flag when 'stop' then 2 when 'change' then 7 else 45 end, 'payment_terms'
     from pt
     union all
-    select 'payment_on_time', 'Bet 1 Payment terms', 'During collection: matured invoices paid on time (simulated payments)',
+    select 'payment_on_time', 'Bet 1 Payment terms', 'During collection: invoices paid on time (simulated payments)',
            pt.paid_on_time || ' of ' || pt.matured || ' matured invoices paid by their due date'
              || case when pt.matured > 0 then ' (' || round(coalesce(pt.on_time_share, 0) * 100) || '%)' else '' end,
-           round(assumption_num('on_time_payment_rate', 0.97) * 100) || '% [A]',
-           '>= 97% on target; < 97% change; insufficient data under ' || th('terms_min_matured', 10) || ' matured invoices', pt.flag_on_time,
-           case pt.flag_on_time when 'insufficient data' then 'Fewer than ' || th('terms_min_matured', 10) || ' invoices have matured: no verdict yet'
-                                when 'on target' then 'Collection on time: keep invoicing the day the MoU is signed'
-                                else 'Chase every invoice past its due date; call the sponsor finance contact' end,
-           case pt.flag_on_time when 'change' then 7 else 47 end
+           (select need from decision_rules where key = 'payment_terms'), rule_bands('payment_terms'), pt.flag_on_time,
+           rule_action('payment_terms', pt.flag_on_time),
+           case pt.flag_on_time when 'stop' then 3 when 'change' then 7 else 47 end, 'payment_terms'
     from pt
     union all
     select 'seven_day', 'Bet 2 7-day rule', 'Proposal sent within 7 days of qualifying',
            s.proposed_within || ' of ' || s.cohort || ' (' || round(coalesce(s.rate, 0) * 100) || '%); median ' || coalesce(s.median_days_to_proposal::text, '-')
-             || ' days to proposal; ' || s.never_proposed || ' never got one',
-           round(th('sla_need', 0.8) * 100) || '%', '>= 80% scale; 50% to < 80% change; < 50% two weeks running escalate; insufficient data under ' || th('sla_min_cohort', 15) || ' qualified brands', s.flag,
-           case s.flag when 'scale' then 'Give owners more brands' when 'change' then 'Proposal templates; draft within 2 days of qualifying'
-                       when 'escalate' then 'Head clears the backlog: every qualified brand gets a proposal this week'
-                       else 'Fewer than ' || th('sla_min_cohort', 15) || ' qualified brands old enough to judge' end,
-           case s.flag when 'escalate' then 3 when 'change' then 6 else 42 end
+             || ' days to proposal; ' || s.idle_qualified || ' idle qualified brands',
+           (select need from decision_rules where key = 'seven_day'), rule_bands('seven_day'), s.flag, rule_action('seven_day', s.flag),
+           case s.flag when 'stop' then 3 when 'change' then 6 else 42 end, 'seven_day'
     from sd s
     union all
     select 'seven_day_coverage', 'Bet 2 7-day rule', 'Coverage: qualified brands that get a proposal (any time)',
            (s.cohort - s.never_proposed) || ' of ' || s.cohort || ' (' || round(coalesce(s.coverage, 0) * 100) || '%)',
-           round(th('sla_coverage_need', 0.9) * 100) || '%', '>= 90% on target; 70% to < 90% change; < 70% escalate', s.flag_coverage,
-           case s.flag_coverage when 'on target' then 'Coverage on target' when 'change' then 'Every idle qualified brand gets an owner and a proposal date'
-                                when 'escalate' then 'Head reviews every qualified brand without a proposal this week' else 'Not enough qualified brands yet' end,
-           case s.flag_coverage when 'escalate' then 4 when 'change' then 7 else 44 end
+           '90%', rule_bands('seven_day'), s.flag_coverage,
+           rule_action('seven_day', case when s.flag_coverage = 'on target' then 'hold' else s.flag_coverage end),
+           case s.flag_coverage when 'change' then 7 else 44 end, 'seven_day'
     from sd s
     union all
     select 'idle_qualified', 'Bet 2 7-day rule', 'Idle qualified brands (qualified, no opportunity); target 0',
            s.idle_qualified || ' idle (' || s.idle_warm || ' warm); ' || s.idle_over_7_days || ' waiting 7+ days',
-           '0', '0 ok; any idle = change; any waiting 7+ days = escalate', s.flag_idle,
-           case s.flag_idle when 'ok' then 'No idle qualified brands'
-                            when 'change' then 'Assign each to the account owner with the lowest load (open opportunities + open tasks)'
-                            else 'Escalate: assign each to the account owner with the lowest load (open opportunities + open tasks) and send the proposal this week' end,
-           case s.flag_idle when 'escalate' then 3 when 'change' then 4 else 43 end
+           '0', rule_bands('seven_day'), s.flag_idle,
+           rule_action('seven_day', case when s.flag_idle = 'ok' then 'hold' else s.flag_idle end),
+           case s.flag_idle when 'change' then 4 else 43 end, 'seven_day'
     from sd s
     union all
     select 'warm_intros', 'Bet 3 Warm-intro engine', 'New warm brands per week -> decision-maker meetings',
            w.txt || '; ' || mt.m || ' of ' || mt.p || ' warm brands had a meeting',
-           th('warm_need_per_week', 2) || ' per week',
-           '>= 2 a week for 2 weeks scale; 1 to < 2 change; < 1 from week ' || th('warm_stop_by_week', 4) || ' stop',
-           case when season_week(as_of) < th('warm_min_weeks', 2) or mt.p < th('warm_min_asks', 10) then 'insufficient data'
-                when w.mn >= th('warm_need_per_week', 2) then 'scale'
-                when w.latest < th('warm_stop_below', 1) and season_week(as_of) >= th('warm_stop_by_week', 4) then 'stop'
-                else 'change' end,
-           case when season_week(as_of) < th('warm_min_weeks', 2) or mt.p < th('warm_min_asks', 10) then 'Under 2 weeks of data or fewer than 10 intro asks: no verdict yet'
-                when w.mn >= th('warm_need_per_week', 2) then 'Move 2 more people into warm intros'
-                when w.latest < th('warm_stop_below', 1) and season_week(as_of) >= th('warm_stop_by_week', 4) then 'Under 1 new warm brand a week: move people back to in-kind'
-                else 'Switch source: renewals of 2025 sponsors, alumni, faculty' end,
-           case when w.mn >= th('warm_need_per_week', 2) then 40 when w.latest < th('warm_stop_below', 1) then 3 else 8 end
-    from wagg w, mt
+           (select need from decision_rules where key = 'warm_intros'), rule_bands('warm_intros'), wf.f, rule_action('warm_intros', wf.f),
+           case wf.f when 'stop' then 3 when 'change' then 8 else 40 end, 'warm_intros'
+    from wagg w, mt, lateral (select case when season_week(as_of) < th('warm_min_weeks', 2) or mt.p < th('warm_min_asks', 10) then 'insufficient data'
+                                          when w.mn >= th('warm_need_per_week', 2) then 'scale'
+                                          when w.latest < th('warm_stop_below', 1) and season_week(as_of) >= th('warm_stop_by_week', 4) then 'stop'
+                                          else 'change' end f) wf
     union all
     select 'addons', 'Bet 4 Outcome add-ons', 'Share of proposals with a +₹50,000 outcome add-on; guardrail: average cash deal >= ₹1.0L',
            a.addons || ' of ' || a.tiered || ' proposals with a 2026 tier have an add-on; average cash deal ₹' || to_char(coalesce(a.avg_deal, 0), 'FM99,99,999')
              || case when a.tiered = 0 then ' (2025 data records no tiers or add-ons)' else '' end,
-           round(th('addon_need', 0.25) * 100) || '%', '>= 25% scale; 10% to < 25% change; < 10% stop; average deal < ₹1.0L = change; insufficient data under 15 offers',
-           case when a.tiered < th('addon_min_offers', 15) then 'insufficient data'
-                when coalesce(a.avg_deal, 0) < th('addon_avg_deal_floor', 100000) then 'change'
-                when a.addons::numeric / a.tiered >= th('addon_need', 0.25) then 'scale'
-                when a.addons::numeric / a.tiered >= th('addon_stop_below', 0.1) then 'change'
-                else 'stop' end,
-           case when a.tiered < th('addon_min_offers', 15) then 'Fewer than 15 offers: record the tier and add-on on every 2026 proposal'
-                when coalesce(a.avg_deal, 0) < th('addon_avg_deal_floor', 100000) then 'Average deal under ₹1.0L: stop discounting the base package'
-                when a.addons::numeric / a.tiered >= th('addon_need', 0.25) then 'Keep the add-on in every proposal'
-                when a.addons::numeric / a.tiered >= th('addon_stop_below', 0.1) then 'Tie the add-on to one sponsor goal, price it upfront'
-                else 'Drop the add-on' end,
-           case when a.tiered < th('addon_min_offers', 15) then 70 else 20 end
-    from ad a
+           (select need from decision_rules where key = 'addons'), rule_bands('addons'), af.f, rule_action('addons', af.f),
+           case af.f when 'insufficient data' then 70 when 'stop' then 9 else 20 end, 'addons'
+    from ad a, lateral (select case when a.tiered < th('addon_min_offers', 15) then 'insufficient data'
+                                    when a.addons::numeric / a.tiered < th('addon_stop_below', 0.1) or coalesce(a.avg_deal, 0) < th('addon_avg_deal_floor', 100000) then 'stop'
+                                    when a.addons::numeric / a.tiered >= th('addon_need', 0.25) then 'scale'
+                                    else 'change' end f) af
     union all
     select 'inbound_page', 'Bet 5 Inbound sponsor page', 'New inbound brands per week -> meeting rate',
-           n.last_week || ' last week, ' || n.prev_week || ' the week before (' || n.per_week || ' a week); ' || n.total_inbound
-             || ' inbound brands so far; season week ' || n.season_week,
-           th('inbound_need_per_week', 1) || ' per week',
-           '>= 2 a week scale; 1 to < 2 on target; < 1 change; < ' || th('inbound_stop_below', 3) || ' in total by week ' || th('inbound_stop_by_week', 6) || ' stop',
-           n.flag,
-           case n.flag when 'scale' then 'Link the page from every fest channel'
-                       when 'on target' then 'Keep the page live; route every form lead to an owner within 2 days'
-                       when 'stop' then 'Stop promoting the page; move its people to warm intros'
-                       when 'insufficient data' then 'Under 3 weeks of data: no verdict yet'
-                       else 'Add the rate card to every outreach mail' end,
-           case n.flag when 'stop' then 9 when 'change' then 10 else 46 end
+           n.last_week || ' last week, ' || n.prev_week || ' the week before, ' || n.third_week || ' the week before that (' || n.per_week || ' a week); '
+             || n.total_inbound || ' inbound brands so far; season week ' || n.season_week,
+           (select need from decision_rules where key = 'inbound_page'), rule_bands('inbound_page'), n.flag, rule_action('inbound_page', n.flag),
+           case n.flag when 'stop' then 9 when 'change' then 10 else 46 end, 'inbound_page'
     from inb n
   )
   select r.key, r.bet, r.rule, r.metric, r.need, r.threshold, r.flag,
@@ -2172,94 +2168,150 @@ language sql stable as $$
   where not review_mode and flag in ('stop', 'escalate', 'change') order by priority limit 1
 $$;
 
--- ---------- forecast to event day ----------
--- Stage close rates, split by channel kind (warm = warm intros and inbound, cold = outreach), computed ONLY from history before the as-of date:
--- of the deals closed (confirmed, lost or withdrawn) by the date that had reached the stage by the date, the share that were confirmed.
--- A kind with fewer than forecast_min_closed (5) closed deals for a stage falls back to all channels together; the basis column says which.
--- Light additive smoothing: rate = (confirmed + a) / (closed + 2a), a = forecast_smoothing (0.1, editable), so no rate is exactly 1.0 or 0
--- (16 of 16 warm -> 16.1 / 16.2 = 0.994; 1 of 5 cold -> 1.1 / 5.2 = 0.212).
--- raw_rate keeps the unsmoothed share. Opportunities created in the app (created_in_app: rebalancing, Open opportunity, New deal)
--- have no history of their own, so get_forecast_stages gives them the Plan page's new-opportunity close rate (close_rate_new, 0.50 [A]).
--- Nothing here reads tasks or any later history, so only opportunity creation and stage changes move the forecast.
+-- ---------- forecast to event day: ONE engine ----------
+-- Every forecast number in the app (command center, Pipeline, Replay backtest, Plan comparison, top actions, Monday brief, the analyst)
+-- comes from get_forecast_deals, one row per open deal:
+--   p(close)            = (wins + k x prior) / (closed + k) per channel kind and stage, k = forecast_k (5), prior = forecast_prior (0.60, the deck's
+--                         Base close rate). Basis: deals closed (confirmed, lost, withdrawn) by the as-of date that had reached the stage;
+--                         deals opened in the app are not part of the basis.
+--   time factor         = of the historical deals at that stage that were confirmed (before the as-of date) and took longer than this deal has
+--                         already spent in the stage, the share confirmed within the days left to the event; smoothed with one pseudo-deal at 0.5
+--                         (a deal stalled longer than every past win drops toward 0.5).
+--   p(close by event)   = p(close) x time factor. New in-app opportunities use close_rate_new (the Plan page's 0.50 [A]) as p(close).
+--   expected cash       = p(close by event) x cash value x P(payment lands before the event | expected sign date + payment terms).
+--                         In-kind deals never count toward cash.
+-- Raw history (wins / closed) is returned only as raw_rate / raw_basis, for the "raw history" details.
 drop function if exists get_stage_close_rates();
 drop function if exists get_stage_close_rates(date);
-create or replace function get_stage_close_rates(as_of date)
-returns table (kind text, stage text, closed_deals int, confirmed_deals int, close_rate numeric, rate_basis text, raw_rate numeric)
+drop function if exists get_forecast_stages(date);
+
+create or replace function forecast_basis(as_of date)
+returns table (kind text, stage text, closed_deals int, confirmed_deals int, raw_rate numeric, p_close numeric, win_days numeric[])
 language sql stable as $$
   with st as (select unnest(array['prospecting','contacted','proposal_sent','negotiating']) stage),
   k as (select unnest(array['warm','cold']) kind),
-  o as (select x.opportunity_id, coalesce(x.kind, 'warm') kind, x.stage from opportunities_asof(as_of) x
-        join partner_opportunities po on po.opportunity_id = x.opportunity_id
+  o as (select x.opportunity_id, coalesce(x.kind, 'warm') kind, x.stage, x.first_confirmed_at
+        from opportunities_asof(as_of) x join partner_opportunities po on po.opportunity_id = x.opportunity_id
         where x.stage in ('partner_confirmed', 'lost', 'withdrawn') and not po.created_in_app),
-  r as (select distinct h.opportunity_id, h.stage from opportunity_history h where h.effective_at < cutoff(as_of)),
-  b as (select o.kind, r.stage, (o.stage = 'partner_confirmed') won from o join r on r.opportunity_id = o.opportunity_id),
-  per as (select st.stage, k.kind, count(b.stage)::int n, count(*) filter (where b.won)::int w
-          from st cross join k left join b on b.stage = st.stage and b.kind = k.kind group by st.stage, k.kind),
-  allk as (select stage, sum(n)::int n, sum(w)::int w from per group by stage)
-  select per.kind, per.stage,
-         case when per.n >= th('forecast_min_closed', 5) then per.n else a.n end,
-         case when per.n >= th('forecast_min_closed', 5) then per.w else a.w end,
-         round(case when per.n >= th('forecast_min_closed', 5) then (per.w + th('forecast_smoothing', 0.1)) / (per.n + 2 * th('forecast_smoothing', 0.1))
-                    else (a.w + th('forecast_smoothing', 0.1)) / (a.n + 2 * th('forecast_smoothing', 0.1)) end, 4),
-         case when per.n >= th('forecast_min_closed', 5) then per.kind || ' deals: (' || per.w || ' confirmed + ' || th('forecast_smoothing', 0.1) || ') / (' || per.n || ' closed + ' || 2 * th('forecast_smoothing', 0.1) || ')'
-              when a.n > 0 then 'all channels (only ' || per.n || ' closed ' || per.kind || ' deals so far): (' || a.w || ' + ' || th('forecast_smoothing', 0.1) || ') / (' || a.n || ' + ' || 2 * th('forecast_smoothing', 0.1) || ')'
-              else 'no closed deals yet: 0.5' end,
-         round(case when per.n >= th('forecast_min_closed', 5) then per.w::numeric / per.n when a.n > 0 then a.w::numeric / a.n else 0 end, 4)
-  from per join allk a on a.stage = per.stage
-  order by array_position(array['prospecting','contacted','proposal_sent','negotiating'], per.stage), per.kind
+  r as (select h.opportunity_id, h.stage, min(h.effective_at) reached_at from opportunity_history h where h.effective_at < cutoff(as_of) group by 1, 2),
+  b as (select o.kind, r.stage, (o.stage = 'partner_confirmed') won,
+               case when o.stage = 'partner_confirmed' then extract(epoch from (o.first_confirmed_at - r.reached_at)) / 86400 end days
+        from o join r on r.opportunity_id = o.opportunity_id),
+  per as (select st.stage, k.kind, count(b.stage)::int n, count(*) filter (where b.won)::int w,
+                 array_remove(array_agg(round(b.days::numeric, 2) order by b.days), null) d
+          from st cross join k left join b on b.stage = st.stage and b.kind = k.kind group by st.stage, k.kind)
+  select kind, stage, n, w, round(w::numeric / nullif(n, 0), 4),
+         round((w + th('forecast_k', 5) * th('forecast_prior', 0.60)) / (n + th('forecast_k', 5)), 4), d
+  from per
 $$;
 
-drop function if exists get_forecast_stages(date);
+create or replace function get_forecast_deals(as_of date)
+returns table (opportunity_id text, opportunity_name text, brand_id text, brand_name text, owner_id text, owner_name text, kind text, stage text,
+               support_type text, value_inr numeric, cash_value_inr numeric, is_new boolean, p_close numeric, time_factor numeric,
+               p_close_by_event numeric, raw_rate numeric, raw_basis text, expected_sign_date date, p_pay_before_event numeric,
+               expected_value_inr numeric, expected_cash_before_event_inr numeric, method text)
+language sql stable as $$
+  with ev as (select ist_date(event_start()) e, setting_num('payment_terms_days', 21)::int terms),
+  o as (select x.*, po.created_in_app is_new, dd.expected_sign_date esd
+        from opportunities_asof(as_of) x join partner_opportunities po on po.opportunity_id = x.opportunity_id
+        left join deal_details dd on dd.opportunity_id = x.opportunity_id where x.is_open),
+  fb as (select * from forecast_basis(as_of)),
+  j as (
+    select o.*, ev.e, ev.terms, greatest(ev.e - as_of, 0) dleft, fb.closed_deals, fb.confirmed_deals, fb.raw_rate hist_raw, fb.p_close hist_p, fb.win_days,
+           coalesce((select value from assumptions where key = 'close_rate_new'), 0.50) cn
+    from o cross join ev left join fb on fb.kind = coalesce(o.kind, 'warm') and fb.stage = o.stage
+  ),
+  m as (
+    -- s = days the deal has already spent in its current stage; only past wins that took longer than s say anything about it.
+    select j.*, greatest(coalesce(j.days_since_change, 0), 0) s,
+      case when j.is_new then j.cn else coalesce(j.hist_p, th('forecast_prior', 0.60)) end pc,
+      case when j.dleft <= 0 then 0
+           else (coalesce((select count(*) filter (where x > greatest(coalesce(j.days_since_change, 0), 0) and x <= greatest(coalesce(j.days_since_change, 0), 0) + j.dleft) from unnest(j.win_days) x), 0) + 0.5)
+                / (coalesce((select count(*) filter (where x > greatest(coalesce(j.days_since_change, 0), 0)) from unnest(j.win_days) x), 0) + 1) end tf,
+      coalesce(j.esd, case when j.dleft > 0 then as_of + ceil(coalesce(
+           (select percentile_cont(0.5) within group (order by x - greatest(coalesce(j.days_since_change, 0), 0)) from unnest(j.win_days) x
+             where x > greatest(coalesce(j.days_since_change, 0), 0) and x <= greatest(coalesce(j.days_since_change, 0), 0) + j.dleft), j.dleft / 2.0))::int end) sign_date
+    from j
+  ),
+  pp as (
+    select m.*,
+      case when m.esd is not null then case when m.esd + m.terms <= m.e - 1 then 1 else 0 end
+           when not exists (select 1 from unnest(m.win_days) x where x > m.s and x <= m.s + m.dleft)
+             then case when as_of + m.terms <= m.e - 1 then 1 else 0 end
+           else (select count(*) filter (where x > m.s and x <= m.s + m.dleft and as_of + ceil(x - m.s)::int + m.terms <= m.e - 1)::numeric
+                        / count(*) filter (where x > m.s and x <= m.s + m.dleft) from unnest(m.win_days) x) end ppay
+    from m
+  )
+  select pp.opportunity_id, pp.opportunity_name, pp.brand_id, pp.brand_name, pp.owner_id, pp.owner_name, coalesce(pp.kind, 'warm'), pp.stage, pp.support_type,
+         pp.proposed_value_inr, case when pp.support_type = 'cash' then pp.proposed_value_inr else 0 end, pp.is_new,
+         round(pp.pc, 4), round(pp.tf, 4), round(pp.pc * pp.tf, 4), pp.hist_raw,
+         case when pp.is_new then 'raw history: none (opened in the app); modelled with the Plan page new-opportunity rate ' || pp.cn || ' [A]'
+              else 'raw history: ' || coalesce(pp.kind, 'warm') || ' ' || pp.stage || ', ' || coalesce(pp.confirmed_deals, 0) || ' of ' || coalesce(pp.closed_deals, 0) || ' closed deals confirmed' end,
+         pp.sign_date, round(pp.ppay, 4), round(pp.pc * pp.tf * pp.proposed_value_inr, 2),
+         round(pp.pc * pp.tf * case when pp.support_type = 'cash' then pp.proposed_value_inr else 0 end * pp.ppay, 2),
+         'p(close) = (wins + ' || th('forecast_k', 5) || ' x ' || th('forecast_prior', 0.60) || ') / (closed + ' || th('forecast_k', 5) || ') per channel and stage; x time factor (share of past wins at that stage confirmed within the days left); cash x P(payment lands before the event)'
+  from pp
+$$;
+
+-- Same engine, per channel kind and stage (rows for every stage, plus "new" for opportunities opened in the app).
 create or replace function get_forecast_stages(as_of date)
 returns table (stage text, kind text, open_opportunities int, open_value_inr numeric, open_cash_value_inr numeric, close_rate numeric, rate_basis text,
-               expected_deals numeric, expected_value_inr numeric, expected_cash_inr numeric)
+               expected_deals numeric, expected_value_inr numeric, expected_cash_inr numeric, raw_rate numeric, time_factor numeric)
 language sql stable as $$
-  with o as (select x.opportunity_id, coalesce(x.kind, 'warm') kind, x.stage, x.proposed_value_inr, x.support_type, po.created_in_app new_opp
-             from opportunities_asof(as_of) x join partner_opportunities po on po.opportunity_id = x.opportunity_id where x.is_open),
-  cn as (select coalesce((select value from assumptions where key = 'close_rate_new'), 0.50) rate),
-  hist as (
-    select r.stage, r.kind, count(o.opportunity_id)::int n, coalesce(sum(o.proposed_value_inr), 0) v,
-           coalesce(sum(o.proposed_value_inr) filter (where o.support_type = 'cash'), 0) cv, r.close_rate rate, r.rate_basis basis, 0 sort
-    from get_stage_close_rates(as_of) r left join o on o.stage = r.stage and o.kind = r.kind and not o.new_opp
-    group by r.stage, r.kind, r.close_rate, r.rate_basis
-  ),
-  nw as (
-    select o.stage, 'new' kind, count(*)::int n, coalesce(sum(o.proposed_value_inr), 0) v,
-           coalesce(sum(o.proposed_value_inr) filter (where o.support_type = 'cash'), 0) cv, cn.rate,
-           'new opportunity (opened in the app): Plan page new-opportunity close rate ' || cn.rate || ' [A]' basis, 1 sort
-    from o, cn where o.new_opp group by o.stage, cn.rate
-  ),
-  u as (select * from hist union all select * from nw)
-  select u.stage, u.kind, u.n, u.v, u.cv, u.rate, u.basis, round(u.n * u.rate, 2), round(u.v * u.rate, 2), round(u.cv * u.rate, 2)
-  from u
-  order by u.sort, array_position(array['prospecting','contacted','proposal_sent','negotiating'], u.stage), u.kind
+  with d as (select *, case when is_new then 'new' else kind end k from get_forecast_deals(as_of)),
+  fb as (select * from forecast_basis(as_of)),
+  g as (select fb.stage, fb.kind k, fb.p_close, fb.raw_rate, fb.closed_deals n, fb.confirmed_deals w from fb
+        union all select distinct d.stage, 'new', null::numeric, null::numeric, 0, 0 from d where d.is_new)
+  select g.stage, g.k, count(d.opportunity_id)::int, coalesce(sum(d.value_inr), 0), coalesce(sum(d.cash_value_inr), 0),
+         coalesce(g.p_close, max(d.p_close)),
+         case when g.k = 'new' then 'new in-app opportunities: Plan page new-opportunity rate ' || coalesce(max(d.p_close), 0.5) || ' [A]'
+              else '(' || g.w || ' wins + ' || th('forecast_k', 5) || ' x ' || th('forecast_prior', 0.60) || ') / (' || g.n || ' closed + ' || th('forecast_k', 5) || ') = ' || g.p_close end,
+         round(coalesce(sum(d.p_close_by_event), 0), 2), round(coalesce(sum(d.expected_value_inr), 0), 2), round(coalesce(sum(d.expected_cash_before_event_inr), 0), 2),
+         g.raw_rate, round(avg(d.time_factor), 4)
+  from g left join d on d.stage = g.stage and d.k = g.k
+  group by g.stage, g.k, g.p_close, g.raw_rate, g.n, g.w
+  order by case when g.k = 'new' then 1 else 0 end, array_position(array['prospecting','contacted','proposal_sent','negotiating'], g.stage), g.k
 $$;
 
--- Projected cash before the event = simulated invoices already due before the event
---   + expected cash from open deals, only if a deal confirmed today would fall due before the event.
+-- The modelled close rate next to the raw history, per channel kind and stage (the "raw history" details panel).
+create or replace function get_stage_close_rates(as_of date)
+returns table (kind text, stage text, closed_deals int, confirmed_deals int, close_rate numeric, rate_basis text, raw_rate numeric)
+language sql stable as $$
+  select kind, stage, closed_deals, confirmed_deals, p_close,
+         '(' || confirmed_deals || ' wins + ' || th('forecast_k', 5) || ' x ' || th('forecast_prior', 0.60) || ') / (' || closed_deals || ' closed + ' || th('forecast_k', 5) || ')',
+         raw_rate
+  from forecast_basis(as_of)
+  order by array_position(array['prospecting','contacted','proposal_sent','negotiating'], stage), kind
+$$;
+
+-- Totals from the same engine. Cash before the fest = cash already scheduled before the event (confirmed deals, simulated payment terms)
+-- + the expected cash of open deals. Gaps are against the Plan page's Base and Stretch.
 create or replace function get_forecast(as_of date)
 returns table (as_of_date date, confirmed int, expected_new_deals numeric, projected_confirmed numeric, target numeric,
                projected_vs_target numeric, confirmed_value_inr numeric, expected_new_value_inr numeric, projected_value_inr numeric,
                cash_due_before_event_inr numeric, expected_new_cash_inr numeric, new_deals_can_pay_before_event boolean,
                projected_cash_before_event_inr numeric, plan_2025_lakh numeric, plan_base_lakh numeric, plan_stretch_lakh numeric, note text,
-               coverage numeric, weighted_pipeline_deals numeric, plan_low_lakh numeric)
+               coverage numeric, weighted_pipeline_deals numeric, plan_low_lakh numeric,
+               received_inr numeric, gap_vs_base_inr numeric, gap_vs_stretch_inr numeric, method text)
 language sql stable as $$
   with t as (select * from get_targets(as_of)),
   f as (select * from get_funnel(as_of)),
-  s as (select sum(expected_deals) d, sum(expected_value_inr) v, sum(expected_cash_inr) c from get_forecast_stages(as_of)),
+  s as (select coalesce(sum(p_close_by_event), 0) d, coalesce(sum(expected_value_inr), 0) v, coalesce(sum(expected_cash_before_event_inr), 0) c,
+               bool_or(p_pay_before_event > 0) can_pay from get_forecast_deals(as_of)),
   c as (select * from get_cash_position(as_of)),
-  pl as (select max(collected_lakh) filter (where scenario = '2025') p25, max(collected_lakh) filter (where scenario = 'Base') pb,
-                max(collected_lakh) filter (where scenario = 'Stretch') ps, max(collected_lakh) filter (where scenario = 'Low') plo from plan_scenarios()),
-  ok as (select as_of + setting_num('payment_terms_days', 21)::int < ist_date(event_start()) can_pay)
+  pl as (select max(collected_inr) filter (where scenario = 'Base') base_inr, max(collected_inr) filter (where scenario = 'Stretch') stretch_inr,
+                max(collected_lakh) filter (where scenario = '2025') p25, max(collected_lakh) filter (where scenario = 'Base') pb,
+                max(collected_lakh) filter (where scenario = 'Stretch') ps, max(collected_lakh) filter (where scenario = 'Low') plo from plan_scenarios())
   select as_of, t.partnerships_actual, round(s.d, 2), round(t.partnerships_actual + s.d, 1), t.partnerships_goal,
          round((t.partnerships_actual + s.d) / nullif(t.partnerships_goal, 0), 4),
          f.confirmed_value_inr, round(s.v, 0), round(f.confirmed_value_inr + s.v, 0),
-         c.due_before_event_inr, round(case when ok.can_pay then s.c else 0 end, 0), ok.can_pay,
-         round(c.due_before_event_inr + case when ok.can_pay then s.c else 0 end, 0),
-         pl.p25, pl.pb, pl.ps,
-         'Open deals x close rate for their stage and channel (warm / cold) = (confirmed + 0.1) / (closed + 0.2) (light smoothing, editable), from deals closed before this date only; opportunities opened in the app use the Plan page new-opportunity close rate (0.50 [A]). Coverage = (signed + weighted pipeline) / target. Cash uses simulated payment terms; the Plan page is the 2026 model.',
-         round((t.partnerships_actual + s.d) / nullif(t.partnerships_goal, 0), 4), round(s.d, 2), pl.plo
-  from t, f, s, c, pl, ok
+         c.due_before_event_inr, round(s.c, 0), coalesce(s.can_pay, false),
+         round(c.due_before_event_inr + s.c, 0), pl.p25, pl.pb, pl.ps,
+         'One engine: p(close) = (wins + 5 x 0.60) / (closed + 5) per channel and stage, x time factor; new in-app opportunities 0.50 [A]; cash x P(payment lands before the event); in-kind never counts as cash.',
+         round((t.partnerships_actual + s.d) / nullif(t.partnerships_goal, 0), 4), round(s.d, 2), pl.plo,
+         c.received_before_event_inr, round(pl.base_inr - (c.due_before_event_inr + s.c), 0), round(pl.stretch_inr - (c.due_before_event_inr + s.c), 0),
+         'p(close) = (wins + k x 0.60) / (closed + k), k = 5; x time factor; x P(payment before the event)'
+  from t, f, s, c, pl
 $$;
 
 -- ---------- review mode summary (after the event) ----------
@@ -2742,6 +2794,59 @@ language sql stable as $$
   from saved s
 $$;
 
+-- ---------- top actions, with reasoning ----------
+-- Each candidate action carries: the expected cash it could unlock (from the forecast engine: p(close by the event) x cash value x
+-- P(payment before the event) for the linked deals; for idle brands the new-opportunity rate 0.50 [A] x the average cash deal; null = unknown),
+-- the estimated hours (GHC effort model [G]: a new deal p x 15.5 h + (1 - p) x 7.5 h; a stale deal one 2.5 h meeting; a payment chase 1 h),
+-- the urgency (days to the next deadline marker: T-40, T-35, T-30, T-7, event) and the linked records.
+-- Ranked by expected cash per hour; ties by urgency.
+create or replace function get_top_actions(as_of date, p_owner_id text default null)
+returns table (rank int, kind text, title text, detail text, owner_id text, owner_name text, expected_cash_inr numeric, hours numeric,
+               cash_per_hour numeric, next_deadline text, days_to_deadline int, linked text[], initiative_id text, due_date date, link text)
+language sql stable as $$
+  with fd as (select * from get_forecast_deals(as_of)),
+  ev as (select ist_date(event_start()) e),
+  nxt as (select m.lbl, (ev.e - m.d) - as_of dd from (values ('T-40 last proposal', 40), ('T-35 sign-by', 35), ('T-30 MoU lock', 30), ('T-7 cash chase', 7), ('the event', 0)) m(lbl, d), ev
+          where ev.e - m.d >= as_of order by ev.e - m.d limit 1),
+  hs as (select assumption_num('hours_per_signed', 15.5) s, assumption_num('hours_per_lost', 7.5) l,
+                coalesce((select value from assumptions where key = 'close_rate_new'), 0.50) cn, assumption_num('avg_cash_deal', 100000) avg,
+                coalesce((select avg(time_factor) from fd where kind = 'warm'), 1) tf,
+                case when as_of + setting_num('payment_terms_days', 21)::int + 7 <= (select e from ev) - 1 then 1 else 0 end ppay),
+  idle as (select r.suggested_owner_id oid, r.suggested_owner_name oname, count(*) n, array_agg(r.brand_id order by r.brand_id) ids
+           from get_rebalance_plan(as_of) r group by 1, 2),
+  stale as (select fd.owner_id oid, fd.owner_name oname, count(*) n, sum(fd.expected_cash_before_event_inr) cash, array_agg(fd.opportunity_id order by fd.opportunity_id) ids
+            from fd join list_stale_opportunities(as_of, 14) s on s.opportunity_id = fd.opportunity_id group by 1, 2),
+  unpaid as (select o.owner_id oid, o.owner_name oname, count(*) n, sum(p.invoice_amount_inr - coalesce(p.received_amount_inr, 0)) cash, array_agg(p.id::text order by p.id) ids
+             from list_payments(as_of) p join opportunities_asof(as_of) o on o.opportunity_id = p.opportunity_id
+             where p.status in ('overdue', 'part paid') and p.due_date < (select e from ev) group by 1, 2),
+  warmflag as (select 1 from get_decision_flags(as_of) where key = 'warm_intros' and flag in ('change', 'stop')),
+  cand as (
+    select 'idle' kind, 'Send proposals to ' || i.n || ' idle warm brands' title,
+           'Qualified but no opportunity; assigned by the 7-day rule (lowest load, account owners only)' detail, i.oid, i.oname,
+           round(i.n * hs.cn * hs.tf * hs.avg * hs.ppay, 0) cash, round(i.n * (hs.cn * hs.s + (1 - hs.cn) * hs.l), 1) hrs, i.ids, 'B2' ini, '/pipeline' link
+    from idle i, hs
+    union all
+    select 'stale', 'Move or close ' || s.n || ' stale deal' || case when s.n > 1 then 's' else '' end, 'No stage change in 14+ days: send the proposal, negotiate or mark lost',
+           s.oid, s.oname, round(s.cash, 0), round(s.n * 2.5, 1), s.ids, null, '/pipeline'
+    from stale s
+    union all
+    select 'payment', 'Chase ' || u.n || ' unpaid invoice' || case when u.n > 1 then 's' else '' end || ' (simulated)', 'Past due or part paid; due before the event',
+           u.oid, u.oname, round(u.cash * assumption_num('on_time_payment_rate', 0.97), 0), round(u.n * 1.0, 1), u.ids, 'B1', '/payments'
+    from unpaid u
+    union all
+    select 'warm', 'Ask each signed sponsor for 2 warm introductions', 'Warm intros are below 2 new brands a week', i.owner_id, i.owner_name,
+           null, round((select count(*) from opportunities_asof(as_of) where stage = 'partner_confirmed') * 0.5, 1), null, 'B3', '/campaigns'
+    from initiatives i where i.id = 'B3' and exists (select 1 from warmflag)
+  )
+  select (row_number() over (order by c.cash / nullif(c.hrs, 0) desc nulls last, nxt.dd, c.title))::int, c.kind, c.title, c.detail, c.oid, c.oname, c.cash, c.hrs,
+         round(c.cash / nullif(c.hrs, 0), 0), nxt.lbl, nxt.dd, c.ids, c.ini, as_of + least(7, greatest(nxt.dd, 1)), c.link
+  from cand c cross join nxt
+  where not is_review_mode(as_of) and (p_owner_id is null or c.oid = p_owner_id)
+  order by 1
+$$;
+
+
+
 -- ---------- Monday brief ----------
 create or replace function get_monday_brief(as_of date)
 returns table (section text, ord int, title text, detail text, flag text, owner_id text, owner_name text,
@@ -2789,9 +2894,9 @@ language sql stable as $$
          string_agg(title, '; '), null, owner_id, owner_name, null, null, null, null, null::date
   from tasks where status <> 'done' and due_date < as_of group by owner_id, owner_name
   union all
-  select 'action', 200 + row_number() over (order by rk, pri)::int, title, detail, null, owner_id, owner_name,
-         null, null, camp, ini, as_of + 7
-  from top3
+  select 'action', 200 + t.rank, t.title, t.detail || case when t.expected_cash_inr is null then ' · cash: unknown' else ' · could unlock ₹' || to_char(t.expected_cash_inr, 'FM99,99,99,999') end || ' · ' || t.hours || ' h [G]', null, t.owner_id, t.owner_name,
+         null, null, null, t.initiative_id, t.due_date
+  from get_top_actions(as_of) t where t.rank <= 3
   order by 2
 $$;
 
@@ -2904,17 +3009,29 @@ $$;
 
 
 -- Team view for the sponsorship head: per owner, brands, open deals, tasks, overdue tasks, deals at risk of missing T-30.
+-- Team view. Estimated weekly hours per person (vs the 10 h/week capacity [A]): qualified brands awaiting handoff x 1 h
+-- + open deals x the meeting hours left at their stage this week [G] (prospecting / contacted 2.5 h, proposal sent 2 h, negotiating 1 h)
+-- + open tasks x 1 h.
 create or replace function get_team(as_of date)
 returns table (owner_id text, owner_name text, brands_owned int, open_deals int, open_pipeline_inr numeric, confirmed_deals int,
-               open_tasks int, overdue_tasks int, at_risk_t30 int, red_deadlines int, t30_passed boolean)
+               open_tasks int, overdue_tasks int, at_risk_t30 int, red_deadlines int, t30_passed boolean,
+               est_hours_week numeric, capacity_hours numeric, overloaded boolean)
 language sql stable as $$
-  with dl as (select * from get_deadlines(as_of))
-  select w.owner_id, w.owner_name, w.brands_owned, w.open_opportunities, w.open_pipeline_inr, w.confirmed_deals, w.open_tasks, w.overdue_tasks,
-         (select count(*) from dl where dl.owner_id = w.owner_id and dl.at_risk_t30)::int,
-         (select count(*) from dl where dl.owner_id = w.owner_id and dl.is_red)::int,
-         as_of >= ist_date(event_start()) - th('deadline_mou_lock_days', 30)::int
-  from get_owner_workload(as_of) w
-  order by w.open_opportunities desc, w.owner_name
+  with dl as (select * from get_deadlines(as_of)),
+  idle as (select owner_id, count(*) n from list_idle_qualified(as_of) group by 1),
+  meet as (select owner_id, sum(case stage when 'prospecting' then 2.5 when 'contacted' then 2.5 when 'proposal_sent' then 2 when 'negotiating' then 1 else 0 end) h
+           from opportunities_asof(as_of) where is_open group by 1),
+  t as (select w.*, coalesce((select n from idle where idle.owner_id = w.owner_id), 0) * 1.0
+                    + coalesce((select h from meet where meet.owner_id = w.owner_id), 0) + w.open_tasks * 1.0 hrs,
+               assumption_num('team_hours_per_week', 10) cap
+        from get_owner_workload(as_of) w)
+  select t.owner_id, t.owner_name, t.brands_owned, t.open_opportunities, t.open_pipeline_inr, t.confirmed_deals, t.open_tasks, t.overdue_tasks,
+         (select count(*) from dl where dl.owner_id = t.owner_id and dl.at_risk_t30)::int,
+         (select count(*) from dl where dl.owner_id = t.owner_id and dl.is_red)::int,
+         as_of >= ist_date(event_start()) - th('deadline_mou_lock_days', 30)::int,
+         round(t.hrs, 1), t.cap, t.hrs > t.cap
+  from t
+  order by t.open_opportunities desc, t.owner_name
 $$;
 
 -- ---------- copilot: context for draft_outreach ----------
@@ -2976,6 +3093,30 @@ language sql stable as $$
   from t
 $$;
 
+-- ---------- written findings (Campaigns, Budgets): generated from the same as-of functions as the tables beside them ----------
+create or replace function get_findings(as_of date)
+returns table (key text, text text, value numeric, value_inr numeric)
+language sql stable as $$
+  with c as (select * from compare_campaigns(as_of) where kind = 'cold'),
+  conf as (select o.brand_name, o.campaign_name, o.confirmed_value_inr from opportunities_asof(as_of) o where o.kind = 'cold' and o.stage = 'partner_confirmed'),
+  wd as (select o.brand_name, o.campaign_name from opportunities_asof(as_of) o where o.kind = 'cold' and o.stage = 'withdrawn'),
+  cu as (select * from get_cold_unqualified(as_of)),
+  b as (select coalesce(sum(raised_inr), 0) r from get_budget_summary(as_of) where scope = 'campaign' and scope_id in (select sponsor_campaign_id from c))
+  select 'cold_confirmed',
+         case when (select count(*) from conf) > 0 then
+           'Cold campaigns had ' || (select count(*) from conf) || ' confirmed deal' || case when (select count(*) from conf) > 1 then 's' else '' end || ' on ' || to_char(as_of, 'DD Mon YYYY') || ': '
+             || (select string_agg(brand_name || ' (' || campaign_name || ', ₹' || to_char(confirmed_value_inr, 'FM99,99,99,999') || ')', '; ') from conf)
+             || ', against ' || (select sum(opportunities) from c) || ' cold opportunities.'
+         else 'Cold campaigns had 0 confirmed deals on ' || to_char(as_of, 'DD Mon YYYY') || ' (0 kept)'
+              || coalesce('; ' || (select string_agg(brand_name || ' (' || campaign_name || ') signed and then withdrew', '; ') from wd), '') || '.' end,
+         (select coalesce(sum(confirmed), 0) from c), (select coalesce(sum(confirmed_value_inr), 0) from c)
+  union all
+  select 'cold_unqualified', cu.never_qualified || ' of ' || cu.cold_opportunities || ' cold opportunities were opened for brands that were never qualified.',
+         cu.never_qualified, null from cu
+  union all
+  select 'cold_raised', case when b.r > 0 then 'Cold campaigns raised ₹' || to_char(b.r, 'FM99,99,99,999') || ' in confirmed value.' else 'Cold campaigns raised nothing.' end,
+         null, b.r from b
+$$;
 
 
 -- ===== 06_deals.sql =====

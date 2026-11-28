@@ -13,12 +13,14 @@ The data is **CampusFest 2025 (history)**: synthetic records from 15 Jan to 20 A
 
 Navigation follows the season. A **weekly loop** runs across the top (Measure → Diagnose → Decide → Execute → Verify, plus **Next week**, which moves the date forward 7 days), next to **Demo: switch role** and **Guided demo**.
 
+A **workspace switch** in the header separates the **2025 replay** (every page that reads the 2025 data; numbers labelled "2025 backtest") from the **2026 plan** (model, bets, budget, team, 2026 cash targets).
+
 | Group | Page | What it shows |
 |---|---|---|
 | Pre-launch | Plan | `sponsor_model_v5.py` live in SQL: 2025 / Low / Base / Stretch, the renewal-rate dependency, stacked contributions, each bet alone with its score, hours vs capacity (weeks input), ceiling = min(inventory, hours), tiers and inventory, budget, team of 10, payment-terms input and test, what-if, editable assumptions |
 | | 2025 Review and Replay | Weekly slider from 20 Jan to 12 Apr 2025: pace, every flag, the top action, what happened next; first week each rule fired; team-hours saved |
 | | Data checks | 27 live pass/fail checks (every data trap and every expected value in the test bank); download the original dataset; upload a changed `.xlsx` to re-seed and see what moved |
-| During | Command center | North star (cash received before the fest [S]); 4 KPI cards (cash received, forecast with coverage, open pipeline, days left); team table or "my work" by role; targets; audience; pace; forecast with the stage rates used; funnel (prospects → qualified → proposals → signed → cash collected); cash contracted / scheduled / collected; slide-3 flags; trends; warm vs cold |
+| During | Command center | Cash first: cash received before the fest [S], forecast cash, gap vs Base and gap vs Stretch; then deals vs pace, the top actions this week (cash at stake, hours, urgency, why, linked records); team table or "my work" by role; targets; audience; pace; forecast with the stage rates used; funnel (prospects → qualified → proposals → signed → cash collected); cash contracted / scheduled / collected; slide-3 flags; trends; warm vs cold |
 | | Monday brief | Pace, red/amber flags, overdue tasks by owner, three actions with owners (draft, then confirm) |
 | | Pipeline | Opportunities with stage, value, owner, days since change, **change stage** (inserts a history row dated to the as-of date) and **2026 tier** (category exclusivity enforced); idle qualified brands with the **rebalance** (account owners only, lowest load = open opportunities + open tasks, escalate after 7 days) and **Proposal sent** (opens an opportunity); stale deals; projection |
 | | Deadlines | One bar per open deal with T-40 (last proposal), T-35 (sign-by), T-30 (MoU) and T-7 (cash) markers; red rows; alerts with **Create task** (confirm first) |
@@ -30,7 +32,7 @@ Navigation follows the season. A **weekly loop** runs across the top (Measure �
 | | Renewal list | The 24 sponsors of 2025 with an editable 2026 status and **Draft outreach** (copilot) |
 | | Sponsor results report | One report per confirmed sponsor (deliverable proof [S], payment [S], activation, renewal) that creates a renewal task due T+14 (27 Apr) |
 | | Edit log | Every write: who, what, old and new value, as-of date; **Reset demo data** behind a confirm dialog |
-| More | Payments · Budgets · What changed · Deliverables | Simulated invoices; the ₹ cost table; any two dates compared; the deliverables proof log [S] |
+| More | Payments · Budgets · What changed · Deliverables | Simulated invoices with quick updates (paid early, partial with the balance open, delay to a new date, paid after the fest, payment terms), each moving the north star and the forecast; the ₹ cost table; any two dates compared; the deliverables proof log [S] |
 | Every page | Chat | Gemini analyst over the SQL functions; drafts tasks that only Confirm writes; tags every number; unread badge |
 
 ---
@@ -243,28 +245,26 @@ Every metric is a SQL function taking `as_of` (end of that day, IST) in `sql/02_
 | Stale opportunities | `list_stale_opportunities` | Open, no stage change for 14+ days |
 | Deal size | `get_deal_stats`, `get_segments` | Count, total, average, median; by industry, average all deals and cash only |
 | Pace | `get_pace` | Confirmed vs 2025 deals confirmed by the same point before the event × 28/25: 8 by T-45, 18 by T-30 |
-| Forecast and coverage | `get_forecast`, `get_forecast_stages`, `get_stage_close_rates` | Projected deals = confirmed + Σ open deals × close rate. Existing deals use their stage-and-channel rate from deals closed before the as-of date, lightly smoothed: rate = (confirmed + 0.1) ÷ (closed + 0.2), so no rate is exactly 1.0 or 0 (15 Mar: warm 16/16 → 0.994, cold 1/5 → 0.212). Opportunities opened in the app (rebalancing, Open opportunity, New deal) have no history and use the Plan page's **new-opportunity close rate**, 0.50 [A], editable. 15 Mar: 27.3 projected; after the 11 rebalanced opportunities open, 27.3 + 11 × 0.50 = 32.8. Coverage = (signed + weighted pipeline) / target |
+| Forecast and coverage (one engine) | `get_forecast_deals`, `get_forecast_stages`, `get_stage_close_rates`, `get_forecast` | Per open deal: **p(close) = (wins + 5 × 0.60) / (closed + 5)** for its channel and stage (k = 5 and the deck's 60% prior are editable); opportunities opened in the app use the new-opportunity rate 0.50 [A]. **× time factor** = (past wins that had spent as long in the stage and closed within the days left + 0.5) / (past wins older than that + 1). **Expected cash before the event** = cash value × p(close by event) × P(payment lands before the event at the current terms); in-kind adds no cash. **Projected cash** = cash already due before the event [S] + Σ expected cash; gaps vs Base ₹16.4L and Stretch ₹28.3L. 15 Mar: 26.9 projected deals; 32.2 after the 11 rebalanced opportunities open. The same per-deal chance shows on Pipeline ("Chance by event"), on the home page and in the analyst's tools |
 | What changed | `explain_change(a, b)` | Summary deltas, stage moves with ₹, new qualified, withdrawals, campaign deltas |
 | Backtest | `get_backtest` | First weekly snapshot each rule was amber or red; hours saved by the cold stop rule |
 | Budgets | `get_budget_summary` | Costs by category, remaining, cost per ₹ raised |
 | Deadlines | `get_deadlines`, `get_team` | Red at T-40 (still before proposal), T-35 (not signed by the sign-by date), T-30 (not confirmed), T-7 (cash unpaid, simulated) |
 | Tiers | `get_tier_inventory`, `assign_tier` | Slots per pool, used, exclusivity by industry |
 
-## Decision flags (slide 3; every threshold is an editable row in `flag_thresholds`)
-Bands never overlap. **Minimum evidence before a verdict** (until then the flag says **insufficient data**): warm intros 2 weeks and 10 asks; payment terms 10 matured invoices (on-time metric); 7-day rule 15 qualified brands old enough to judge; add-ons 15 offers; inbound page 3 weeks. Every minimum is an editable threshold.
+## Decision flags: one rules table (deck slide 3)
+Every flag reads its bands, actions and minimum evidence from one table, `decision_rules` (seeded in `sql/03_app.sql`, shown on the Initiatives page). The numeric cut-offs are editable rows in `flag_thresholds`. Bands never overlap; until the minimum evidence exists the flag says **insufficient data** and names what it needs. The initiative stop rules use the same words.
 
-| Bet | KPI | Bands | 15 Mar 2025 |
-|---|---|---|---|
-| Whole target | Deals vs pace (8 by T-45, 18 by T-30) | ≥ 100% **two weeks running** scale, action: "re-check the target against slots, hours and the cash forecast" (the target is never raised automatically); 80% to < 100% on target; < 80% change; < 60% at T-30 stop | 17 vs 19.0 (89%): on target |
-| Whole target | Cash received vs weekly plan [S] | same bands | ₹3.2L vs ₹3.6L (86%): on target |
-| 1 Payment terms (a) | At T-30: value of signed cash scheduled (due) before T-7 (need 85%) [S] | ≥ 85% scale; 70% to < 85% change; < 70% at T-30 stop | 11 deals signed by T-35, 92% scheduled: scale |
-| 1 Payment terms (b) | During collection: matured invoices paid on time (need 97% [A]) [S] | ≥ 97% on target; < 97% change; under 10 matured invoices insufficient data | 4 of 4 matured: insufficient data |
-| 2 7-day rule (primary SLA) | Proposal within 7 days of qualifying (need 80%) | ≥ 80% scale; 50% to < 80% change; < 50% two weeks running escalate | 1 of 48 (2%): escalate |
-| 2 7-day rule (coverage) | Qualified brands that get a proposal (need 90%) | ≥ 90% on target; 70% to < 90% change; < 70% escalate | 33 of 48 (69%): escalate |
-| 2 7-day rule | Idle qualified brands (target 0) | 0 ok; any = change; any waiting 7+ days = escalate | 18 (11 warm), 12 waiting 7+ days: escalate |
-| 3 Warm-intro engine | Warm brands per week (need 2) → meetings | ≥ 2 for 2 weeks scale; 1 to < 2 change; < 1 from week 4 stop | 6 and 6: scale |
-| 4 Outcome add-ons | Attach rate (need 25%); guardrail average cash deal ≥ ₹1.0L | ≥ 25% scale; 10% to < 25% change; < 10% stop; guardrail broken = change | no tiers in 2025: insufficient data |
-| 5 Inbound page | Inbound brands per week (need 1) → meetings | ≥ 2 scale; 1 to < 2 on target; < 1 change; < 3 in total by week 6 stop | 2.0 a week, 15 so far: scale |
+| Rule | Need | Scale → action | Change → action | Stop → action | Minimum evidence | 15 Mar 2025 |
+|---|---|---|---|---|---|---|
+| Whole target (deals vs pace, and cash vs the weekly plan [S]) | 100% of pace | ahead 2 weeks running → re-check the target against slots, hours and the cash forecast (never raised automatically) | 80% to under 100% → move add-on time to closing | under 80% at T-30 → protect the base | none | deals 17 vs 19.0 (89%): change; cash ₹3.2L vs ₹3.6L (86%): change |
+| 1 Payment terms (scheduled by T-7 at T-30; paid on time during collection) [S] | 85% | 85%+ → keep the terms in every proposal | 70% to under 85% → escalate to sponsor finance | under 70% scheduled at T-30 → ask 50% upfront | 10 matured invoices | 92% scheduled, 4 matured: insufficient data |
+| 2 7-day rule (proposal within 7 days; coverage 90%; idle brands) | 80% (coverage 90%) | 80%+ and 0 idle → hold | 50% to under 80% → rebalance owners | under 50% for 2 weeks → head takes the backlog | 15 qualified brands | 1 of 48: stop; coverage 69%: change; 18 idle (11 warm): change |
+| 3 Warm-intro engine (new warm brands a week) | 2 a week | 2+ for 2 weeks → add 2 people | 1 to under 2 → switch source | under 1 by week 4 → move people to closing | 2 weeks and 10 asks | 6 and 6: scale |
+| 4 Outcome add-ons (attach rate; guardrail average deal ₹1.0L+) | 25% | 25%+ with the average holding → offer to all | 10% to under 25% → change the add-on | under 10% or the average falls → drop | 15 offers | no tiers in 2025: insufficient data |
+| 5 Inbound sponsor page (inbound brands a week) | 1 a week | 2+ → promote via partner colleges | 1 to under 2 → promote via sponsors | under 1 for 3 weeks → stop | 3 weeks | 2.0 a week: scale |
+
+Findings quoted on the Campaigns and Budgets pages and by the analyst come from `get_findings(as_of)`, so they are right for the selected date (15 Mar: cold campaigns had 1 confirmed deal, Cobalt Learning via Brand Leader LinkedIn, ₹80,000; from 20 Mar: 0 kept).
 
 ## The 2026 model (exact port of `sponsor_model_v5.py`)
 `plan_run()` is v5's `run()` in SQL. `plan_scenarios`, `plan_2026` (stack), `plan_bets` (each bet alone) and `plan_capacity` (hours, ceilings) all call it and read the `assumptions` table, so editing an assumption recalculates the Plan page. `p_overrides` runs what-ifs without saving (Plan page and the analyst's `run_plan_scenario`). `tests/model_v5_check.py` imports `run()` from the unchanged Python file and the tests compare every output.
@@ -371,7 +371,8 @@ The analyst runs on free tiers only, so it is built to use as few model calls as
 
 | Suite | Result |
 |---|---|
-| `npm test`: SQL functions on a fresh in-memory copy (dedupe, every expected value, as-of isolation, edits, v5 plan, tiers and exclusivity, payment-terms test, review mode, payment rule, flags and bands, rebalance, open opportunity, forecast incl. the new-opportunity rate and smoothing, data version, initiatives, owners, campaigns, edit log, reset, data checks, what changed, backtest, budgets, Monday brief, full reload, the full Supabase setup and migration run with Supabase's roles) plus cross-checks against `sponsor_analysis.py` and `sponsor_model_v5.py` | **157 / 157 pass** |
+| `npm test`: SQL functions on a fresh in-memory copy (dedupe, every expected value, as-of isolation, edits, v5 plan, tiers and exclusivity, payment-terms test, review mode, payment rule, flags and bands, rebalance, open opportunity, one forecast engine (per-deal chance, cash, gaps), one rules table and forbidden wording, date-correct findings, payment controls vs the north star and forecast, data version, initiatives, owners, campaigns, edit log, reset, data checks, what changed, backtest, budgets, Monday brief, full reload, the full Supabase setup and migration run with Supabase's roles) plus cross-checks against `sponsor_analysis.py` and `sponsor_model_v5.py` | **181 / 181 pass** |
+| `node scripts/chat-mock-test.mjs`: the analyst with a scripted model (`LLM_MOCK=1`, local, in-memory data) and the real tools, 8 checks at 15 Mar (cold 1 confirmed ₹80k, idle 18 / 11 warm, Warm Partner Introductions ₹6.0L, 10 → 17 with 7 records, actual 2025 cash unknown [S], collection 60%, drafts then "cancel that" writes nothing, same deal same chance) | **8 / 8 pass**, 0 AI calls |
 | Data checks page (live, production) | **27 / 27 pass** |
 | `npm run test:rpc:live` (calls every allow-listed read function on production) | **3 / 3 pass** |
 | `npm run test:remote` (live Supabase, incl. anon read-only) | **10 / 10 pass** |
