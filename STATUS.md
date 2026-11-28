@@ -3,7 +3,7 @@
 Every item in sections 1–8 of the round-4 brief, with evidence (file, function or test name).
 Legend: **done** / **pending (needs you)**. The audit taken before any change is in git (`277e7f8`).
 
-Test names below are from `tests/metrics.test.mjs` unless stated. `npm test`: 118 / 118 pass. Data checks page: 27 / 27 pass.
+Test names below are from `tests/metrics.test.mjs` unless stated. `npm test`: 157 / 157 pass. Data checks page: 27 / 27 pass (production).
 
 ## Owner's requirements (final completion pass)
 
@@ -38,8 +38,8 @@ Legend: **done** / **partial** / **deferred** (with reason) / **pending (needs y
 | Secrets: `.env*` ignored, history scanned, service-role key server-only | done | no secret ever committed (exact-value search of every key in `.env.local` over the full history: 0 hits; the README `sb_secret_...` strings are placeholders); `SUPABASE_SERVICE_ROLE_KEY` is read only in `lib/server/db.ts`; `npm run check:bundle` |
 | GitHub repo | done | github.com/Raghava-Sriman/sponsorship-growth-center |
 | Vercel: linked to the repo, env vars (Supabase, Gemini, Groq, OpenRouter) set for production | done | pushes to `main` deploy; `vercel env ls` shows all six |
-| Live Supabase updated to the current SQL | **pending (needs you)** | paste `sql/supabase_setup.sql` in the Supabase SQL Editor, then `npm run seed:rest` (no DB password or access token available here; or give me `SUPABASE_DB_URL`) |
-| `npm run demo -- <prod-url> --reset`, chat bank on production, production reset | **pending (needs the SQL step above)** | passes locally (demo: all steps; reset: 27 of 27 data checks) |
+| Live Supabase updated to the current SQL | done | applied `sql/supabase_migrate.sql` through the Supabase MCP in one transaction (DECISIONS #112), then `reset_demo_data()`; `npm run test:rpc:live` 3 / 3, `npm run test:remote` 10 / 10 |
+| `npm run demo -- <prod-url> --reset`, chat bank on production, production reset | done | demo: all data and page steps pass (27.3 → 32.8, 17 → 18), one chat check fixed after; chat bank once on production: 26 pass, 2 fail, 15 data-only of 43; production reset (17 of 28, 0 tasks) |
 
 ## 1. Data rules
 | Item | Status | Evidence |
@@ -128,5 +128,5 @@ Legend: **done** / **partial** / **deferred** (with reason) / **pending (needs y
 | RLS anon read-only | done | `sql/04_security.sql`; remote test "anon key" |
 | Daily cron keep-alive | done | `vercel.json`, `app/api/cron/ping` |
 | README sections | done | `README.md` |
-| Live Supabase updated to the new SQL | **pending (needs you)** | paste `sql/supabase_setup.sql` in the Supabase SQL Editor (no DB password or access token here) |
-| Redeploy | **pending** | runs after the SQL step (push to `main` or `npx vercel --prod`) |
+| Live Supabase updated to the new SQL | done | Supabase MCP (DECISIONS #112–113) |
+| Redeploy | done | pushed to `main`; Vercel production deployment Ready |
