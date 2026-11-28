@@ -22,7 +22,7 @@ for (const v of VARIANTS) {
     const bad = status !== 200 || /Could not load data|The database is behind the app|Application error|Internal Server Error/.test(text);
     if (bad) {
       failed++;
-      const m = text.match(/Could not load data: ([^<]{0,140})/);
+      const m = text.match(/(Could not load data: [^<]{0,140}|The database is behind the app[^<]{0,80}|Application error[^<]{0,80}|Internal Server Error)/);
       console.log(`  ✖ [${v.label}] ${p}${v.suffix} -> ${status}${m ? ' ' + m[1] : ''}`);
     }
   }

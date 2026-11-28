@@ -74,8 +74,50 @@ function supabaseWith(headers: Record<string, string>): SupabaseClient {
   return createClient(url, key, { auth: { persistSession: false }, global: { headers } });
 }
 
+// ---------- read cache per (function, arguments, data version) ----------
+// Read functions are pure given the data, so a result is reused until the data version changes (any write bumps it, see sql/08_chat.sql).
+// The version is re-read at most every VERSION_TTL_MS, and a write through this server clears everything at once, so a page never shows
+// data older than its own last write and at most VERSION_TTL_MS older than a write made elsewhere. Identical concurrent calls share one query.
+const FIRST_WRITE = RPC_FUNCTIONS.indexOf('put_chat_cache');
+const NEVER_CACHE = new Set<string>(['get_data_version', 'get_chat_cache', 'get_edit_log', 'get_import_log']);
+const isRead = (fn: RpcName) => RPC_FUNCTIONS.indexOf(fn) < FIRST_WRITE && !NEVER_CACHE.has(fn);
+const VERSION_TTL_MS = 1500;
+let versionMemo: { at: number; v: Promise<number | null> } | null = null;
+const readCache = new Map<string, Promise<unknown[]>>();
+export const rpcTimings: { fn: string; ms: number; cached: boolean }[] = [];
+function currentVersion(): Promise<number | null> {
+  if (versionMemo && Date.now() - versionMemo.at < VERSION_TTL_MS) return versionMemo.v;
+  const v = rawRpc('get_data_version', {}).then((r) => {
+    const x = r[0] as unknown;
+    const n = Number(typeof x === 'object' && x ? Object.values(x as object)[0] : x);
+    return Number.isFinite(n) ? n : null;
+  }).catch(() => null);
+  versionMemo = { at: Date.now(), v };
+  return v;
+}
+function clearReadCache() { readCache.clear(); versionMemo = null; }
+
 export async function rpc<T = Row>(fn: RpcName, args: Record<string, unknown> = {}, ctx?: WriteContext): Promise<T[]> {
   if (!RPC_FUNCTIONS.includes(fn)) throw new Error(`Function not allowed: ${fn}`);
+  const t0 = Date.now();
+  if (!isRead(fn) || ctx || process.env.RPC_CACHE === 'off') {
+    try { return await rawRpc<T>(fn, args, ctx); }
+    finally { if (!isRead(fn) && !NEVER_CACHE.has(fn)) clearReadCache(); rpcTimings.push({ fn, ms: Date.now() - t0, cached: false }); }
+  }
+  const version = await currentVersion();
+  if (version === null) return rawRpc<T>(fn, args, ctx);
+  const key = `${version}|${fn}|${JSON.stringify(args)}`;
+  const hit = readCache.has(key);
+  if (!hit) {
+    const p = rawRpc<T>(fn, args).catch((e) => { readCache.delete(key); throw e; });
+    readCache.set(key, p as Promise<unknown[]>);
+    if (readCache.size > 3000) readCache.delete(readCache.keys().next().value as string);
+  }
+  try { return (await readCache.get(key)!) as T[]; }
+  finally { rpcTimings.push({ fn, ms: Date.now() - t0, cached: hit }); if (rpcTimings.length > 500) rpcTimings.splice(0, 250); }
+}
+
+async function rawRpc<T = Row>(fn: RpcName, args: Record<string, unknown> = {}, ctx?: WriteContext): Promise<T[]> {
   const clean = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
   if (process.env.DATA_BACKEND === 'pglite') {
     const db = await pglite();
