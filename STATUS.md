@@ -5,6 +5,41 @@ Legend: **done** / **pending (needs you)**. The audit taken before any change is
 
 Test names below are from `tests/metrics.test.mjs` unless stated. `npm test`: 181 / 181 pass. Data checks page: 27 / 27 pass (production).
 
+## HANDOFF (stopped here on request, 29 Nov 2026)
+
+**Done and on production:** the consistency pass (table above), plus a cache fix:
+- The chat answer cache key now includes a **logic version**, a hash of `sql/supabase_migrate.sql` written to `lib/server/logic-version.json` by `scripts/build-migrate-sql.mjs`. After a SQL change, no answer computed by the old functions is served. Old permanent `chat_cache` rows on production simply never match again.
+- The stored-answers marker is now `stored-answers-v2:<logic version>`.
+- `data/stored_answers.json` tool results were refreshed with `node scripts/refresh-stored-answers.mjs` (mock server, 0 AI calls). The "Why are we behind" payload had the old verdict words; the reply texts were unchanged and checked.
+
+**Open items, in order:**
+1. **Decide 97% vs 85% for on-time payment.**
+   - The deck-sync brief said "On-time assumption 97% [A]". The flags table, the README table and the test now show the rules-table band, 85%.
+   - The Initiatives seed (`sql/03_app.sql`, B1 `need2`) still says `97% [A]`.
+   - Make all three agree: keep 85% as the band and show 97% only as the plan assumption, or switch the band back to 97%.
+2. **Add tests for the stored answers.**
+   - `data/stored_answers.json` `logic_version` must equal `lib/server/logic-version.json`.
+   - The logic version must equal the hash of the current bundle.
+   - Extend the forbidden-wording test to `data/` and README.md.
+3. **Remove stale README numbers.** Lines ~124, ~379 and ~412 still quote 27.3 / 32.8 / "27 of 28"; they should be 26.9 / 32.2. Re-check the limitation "close rates come from the final 2025 outcomes": the engine has no look-ahead now.
+4. **Drop the empty `_migration_chunks` table** on production (MCP `execute_sql`: `drop table public._migration_chunks;`). It is empty and revoked from anon/authenticated.
+5. **Run the FINAL QUALITY PASS** (not started). Steps:
+   - AUDIT.md.
+   - Evidence tooltips and an About "How the numbers are made" section.
+   - A cross-page consistency test at 1 Mar, 15 Mar, 12 Apr 10:00 (`get_cutoff_snapshot`) and 20 Apr.
+   - Hygiene fixes.
+   - USABILITY.md persona tasks in a headless browser with the **mocked** analyst (reuse the Fetch interception in `scripts/tour-test.mjs`). Personas: Sagar = Sponsorship head, Russel = account owner (Meera Iyer), Prem = brand owner (Kabir Shah). Use persona names only in tests, tour narration, DEMO.md and README.
+   - DEMO.md.
+   - Ship and reset.
+
+**How to ship a SQL change:**
+1. `node scripts/build-migrate-sql.mjs && node scripts/build-setup-sql.mjs` (this also updates the logic version).
+2. `node scripts/refresh-stored-answers.mjs`.
+3. `npm test`.
+4. Create `_migration_chunks(n int primary key, body text)` and grant it to service_role. Then run `node scripts/_stage.mjs` and execute it via MCP: `do $m$ declare b text; begin select body into b from _migration_chunks where n=1; execute b; end $m$;`.
+5. Reset through the service key: `rpc('reset_demo_data')`.
+6. Push, then run `npm run test:rpc:live` and `npm run check:pages -- <prod>`.
+
 ## Consistency pass (latest)
 
 | # | Item | Status | Evidence |
@@ -19,7 +54,7 @@ Test names below are from `tests/metrics.test.mjs` unless stated. `npm test`: 18
 | 8 | Mocked chatbot checks + edit test | done: mocked 8/8 (0 AI calls); edit test 6/6 on production (Q1 stored answer 17 of 28, confirm O032, Q2 live 18 of 28 via Groq gpt-oss-120b, home page 18, repeat = cache hit, reset) | `scripts/chat-mock-test.mjs`, `scripts/edit-test.mjs`, `tests/results/chat-mock.json`, `tests/results/edit-test.json` |
 | 9 | Ship | done: migrated via the staging table, pushed, deployed; test:rpc:live 3/3, check:pages 80/80; production reset (data version 0) | DECISIONS 133–140, README |
 
-Live AI calls in this pass: 2 of 2 allowed. (1) Gemini Live test, failed at TEXT modality (earlier, removed). (2) Edit test Q2, answered by Groq.
+Live AI calls this session: 2 of 2 allowed. (1) Gemini Live test, failed at TEXT modality (closing pass, removed). (2) Edit test Q2, answered by Groq. Budget used up: everything from here on must use the mocked analyst.
 
 ## Owner's requirements (final completion pass)
 

@@ -28,8 +28,10 @@ export function mockSession(asOf: string) {
     async gen(history: Content[], round: number): Promise<{ parts: Part[]; model: string }> {
       if (round === 0) {
         const q = [...history].reverse().find((c) => c.role === 'user' && c.parts.some((p) => typeof p.text === 'string'))?.parts.map((p) => p.text ?? '').join(' ') ?? '';
+        // "[replay-tools:<json>]" replays exact tool calls (scripts/refresh-stored-answers.mjs refreshes stored answers' tool results this way).
+        const replay = q.match(/\[replay-tools:([\s\S]*)\]$/);
         const rule = RULES.find((r) => r.match.test(q));
-        const calls = rule ? rule.calls(asOf) : [{ name: 'get_targets', args: { as_of: asOf } }];
+        const calls = replay ? JSON.parse(replay[1]) as { name: string; args: Record<string, unknown> }[] : rule ? rule.calls(asOf) : [{ name: 'get_targets', args: { as_of: asOf } }];
         return { parts: calls.map((c) => ({ functionCall: c })), model: 'mock-analyst' };
       }
       const last = history[history.length - 1];

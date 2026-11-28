@@ -7,6 +7,7 @@
 // sql/supabase_setup.sql (build-setup-sql.mjs) is the destructive full setup for an empty project.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { ROOT } from './lib/db.mjs';
 
 const files = ['00_schema_additions.sql', '02_metrics.sql', '03_app.sql', '05_insights.sql', '06_deals.sql', '07_todos.sql', '08_chat.sql', '09_ops.sql', '04_security.sql'];
@@ -29,3 +30,9 @@ const out = [
 ].join('\n');
 fs.writeFileSync(path.join(ROOT, 'sql', 'supabase_migrate.sql'), out);
 console.log(`wrote sql/supabase_migrate.sql (${(out.length / 1024).toFixed(0)} KB)`);
+// Logic version: a hash of the SQL (line endings normalised). The chat answer cache keys on it, so a SQL change never serves an
+// answer computed by the old functions; stored answers carry it too and a test fails until they are refreshed
+// (node scripts/refresh-stored-answers.mjs).
+const logic = createHash('sha256').update(out.replace(/\r\n/g, '\n')).digest('hex').slice(0, 12);
+fs.writeFileSync(path.join(ROOT, 'lib', 'server', 'logic-version.json'), JSON.stringify({ logic_version: logic }) + '\n');
+console.log(`logic version ${logic}`);

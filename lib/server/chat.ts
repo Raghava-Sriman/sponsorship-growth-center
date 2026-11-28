@@ -12,6 +12,7 @@ import { devLog } from './llm';
 import { createHash } from 'node:crypto';
 import { cacheKeyParts, visitorLimitNote } from './guard';
 import storedAnswers from '../../data/stored_answers.json';
+import logicVersion from './logic-version.json';
 
 // Gemini (Google AI Studio) first, then Groq, then OpenRouter, all with function calling (see llm.ts). The model never sees raw tables and never does arithmetic:
 // every number comes from a tool that runs a SQL function.
@@ -651,7 +652,8 @@ ${reply}` : reply;
 // ---------- answer cache ----------
 const userQuestions = (base: Content[]) => base.filter((c) => c.role === 'user').map((c) => (c.parts ?? []).map((p) => p.text ?? '').join(' ').trim()).filter(Boolean);
 function cacheKey(message: string, base: Content[], day: string, version: number | null, forced: Provider | null) {
-  return createHash('sha256').update(JSON.stringify(cacheKeyParts(message, userQuestions(base), day, version, forced))).digest('hex');
+  // The logic version (hash of the SQL) is part of the key: after a migration no answer from the old functions is served.
+  return createHash('sha256').update(JSON.stringify({ ...cacheKeyParts(message, userQuestions(base), day, version, forced), logic: logicVersion.logic_version })).digest('hex');
 }
 // Stored answers (data/stored_answers.json): real answers about the clean seeded state, put into the cache for data version 0 once per
 // database (a marker row records it), so after any reset the tour and suggested questions are answered without an AI call.
@@ -660,7 +662,7 @@ async function loadStoredAnswers() {
   if (storedLoaded) return;
   storedLoaded = true;
   try {
-    const marker = createHash('sha256').update('stored-answers-v1').digest('hex');
+    const marker = createHash('sha256').update(`stored-answers-v2:${logicVersion.logic_version}`).digest('hex');
     if (await cacheGet(marker)) return;
     for (const a of (storedAnswers as { answers: { q: string; as_of: string; prior: string | null; reply: string; turn: Content[]; toolCalls: ToolCallLog[]; provider: Provider; model: string }[] }).answers) {
       const base: Content[] = a.prior ? [{ role: 'user', parts: [{ text: a.prior }] }] : [];
