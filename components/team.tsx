@@ -20,12 +20,15 @@ export function TeamTable({ rows, asOf, plan, completion = [] }: { rows: R[]; as
       <TableWrap>
         <table className="data">
           <thead><tr><th>Owner</th><th className="r">Brands</th><th className="r">Open deals</th><th className="r">Open pipeline</th><th className="r">Confirmed</th>
-            <th className="r">Open tasks</th><th className="r">Done / planned this week</th><th className="r">Completion</th><th className="r">Overdue tasks</th><th className="r">{passed ? 'Missed T-30' : 'At risk of missing T-30'}</th><th className="r">Red deadlines</th></tr></thead>
+            <th className="r" title="Qualified brands owned with no deal yet, 1 h each [A]">Handoffs waiting</th><th className="r" title="Open deals x remaining meeting hours (GHC effort model [G]) + handoffs x 1 h + open tasks x 1 h; capacity 10 h a week [A]">Est. hours / week</th><th className="r">Follow-ups due</th><th className="r">Open tasks</th><th className="r">Done / planned this week</th><th className="r">Completion</th><th className="r">Overdue tasks</th><th className="r">{passed ? 'Missed T-30' : 'At risk of missing T-30'}</th><th className="r">Red deadlines</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.owner_id}>
                 <td className="font-medium">{r.owner_name}</td>
                 <td className="r">{r.brands_owned}</td><td className="r">{r.open_deals}</td><td className="r">{lakh(r.open_pipeline_inr)}</td><td className="r">{r.confirmed_deals}</td>
+                <td className="r">{r.handoffs_waiting}</td>
+                <td className={`r ${r.overloaded ? 'font-semibold text-bad' : ''}`}>{r.est_hours_week} / {r.capacity_hours} h <span className="block text-[10px] font-normal text-muted">{r.load_label}</span></td>
+                <td className="r">{r.followups_due}</td>
                 <td className="r">{r.open_tasks}</td>
                 <td className="r">{comp(r.owner_id) ? `${comp(r.owner_id)!.done_week} / ${comp(r.owner_id)!.planned_week}` : '–'}</td>
                 <td className="r">{comp(r.owner_id) ? pctText(Number(comp(r.owner_id)!.done_week), Number(comp(r.owner_id)!.planned_week)) : '–'}</td>
@@ -37,7 +40,7 @@ export function TeamTable({ rows, asOf, plan, completion = [] }: { rows: R[]; as
           </tbody>
           <tfoot>
             <tr className="font-semibold"><td>Team total</td><td className="r">{sum('brands_owned')}</td><td className="r">{sum('open_deals')}</td><td className="r">{lakh(sum('open_pipeline_inr'))}</td><td className="r">{sum('confirmed_deals')}</td>
-              <td className="r">{sum('open_tasks')}</td><td className="r">{doneW} / {planW}</td><td className="r">{pctText(doneW, planW)}</td><td className="r">{sum('overdue_tasks')}</td><td className="r">{sum('at_risk_t30')}</td><td className="r">{sum('red_deadlines')}</td></tr>
+              <td className="r">{sum('handoffs_waiting')}</td><td className="r">{sum('est_hours_week').toFixed(1)} h</td><td className="r">{sum('followups_due')}</td><td className="r">{sum('open_tasks')}</td><td className="r">{doneW} / {planW}</td><td className="r">{pctText(doneW, planW)}</td><td className="r">{sum('overdue_tasks')}</td><td className="r">{sum('at_risk_t30')}</td><td className="r">{sum('red_deadlines')}</td></tr>
           </tfoot>
         </table>
       </TableWrap>

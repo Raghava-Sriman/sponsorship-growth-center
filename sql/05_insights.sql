@@ -1233,7 +1233,8 @@ $$;
 create or replace function get_team(as_of date)
 returns table (owner_id text, owner_name text, brands_owned int, open_deals int, open_pipeline_inr numeric, confirmed_deals int,
                open_tasks int, overdue_tasks int, at_risk_t30 int, red_deadlines int, t30_passed boolean,
-               est_hours_week numeric, capacity_hours numeric, overloaded boolean)
+               est_hours_week numeric, capacity_hours numeric, overloaded boolean,
+               handoffs_waiting int, followups_due int, handoff_hours numeric, load_label text)
 language sql stable as $$
   with dl as (select * from get_deadlines(as_of)),
   idle as (select owner_id, count(*) n from list_idle_qualified(as_of) group by 1),
@@ -1247,7 +1248,14 @@ language sql stable as $$
          (select count(*) from dl where dl.owner_id = t.owner_id and dl.at_risk_t30)::int,
          (select count(*) from dl where dl.owner_id = t.owner_id and dl.is_red)::int,
          as_of >= ist_date(event_start()) - th('deadline_mou_lock_days', 30)::int,
-         round(t.hrs, 1), t.cap, t.hrs > t.cap
+         round(t.hrs, 1), t.cap, t.hrs > t.cap,
+         coalesce((select n from idle where idle.owner_id = t.owner_id), 0)::int,
+         (t.overdue_tasks + (select count(*) from list_stale_opportunities(as_of, 14) s where s.owner_id = t.owner_id))::int,
+         coalesce((select n from idle where idle.owner_id = t.owner_id), 0) * 1.0,
+         case when t.hrs > t.cap then 'overloaded'
+              when t.hrs >= 0.8 * t.cap then 'near capacity'
+              else 'has room' end
+           || case when coalesce((select n from idle where idle.owner_id = t.owner_id), 0) * 2 >= t.hrs and t.hrs > 0 then ' (mostly handoffs)' else '' end
   from t
   order by t.open_opportunities desc, t.owner_name
 $$;

@@ -51,3 +51,16 @@ describe('brand strings', () => {
     assert.match(layout, /From prospect to payment\./);
   });
 });
+
+describe('workload counts brand ownership', () => {
+  test('15 Mar: Prem (T02) owns 126 of 180 brands, 8 handoffs waiting, shown as near capacity and mostly handoffs, not idle', async () => {
+    const t = await all(`select * from get_team('2025-03-15')`);
+    const p = t.find((r) => r.owner_id === 'T02');
+    assert.equal(Number(p.brands_owned), 126);
+    assert.equal(Number(p.open_deals), 0);
+    assert.equal(Number(p.handoffs_waiting), 8);
+    assert.equal(Number(p.est_hours_week), 8);
+    assert.match(p.load_label, /near capacity/); assert.match(p.load_label, /mostly handoffs/);
+    assert.equal(t.reduce((a, r) => a + Number(r.brands_owned), 0), 180);
+  });
+});
