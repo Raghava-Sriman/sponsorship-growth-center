@@ -3,6 +3,7 @@ import { parseAsOf, inr, lakh, pct, istDate, label } from '@/lib/format';
 import { addDays } from '@/lib/dates';
 import { Card, ErrorBox, KindPill, Note, PageHeader, Pill, TableWrap } from '@/components/ui';
 import { OpenOpportunityButton, QualificationChanger, StageChanger, TaskDraftButton, TierPicker } from '@/components/pipeline';
+import { NewDealButton } from '@/components/NewDeal';
 import { isReviewMode } from '@/lib/format';
 import { getRole } from '@/lib/server/role';
 
@@ -18,7 +19,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
   const { ownerId } = await getRole();
   let d;
   try {
-    const [opps, idle, stale, workload, projection, plan, tiers] = await Promise.all([
+    const [opps, idle, stale, workload, projection, plan, tiers, brands, campaigns, owners, tierList, details] = await Promise.all([
       rpc<R>('opportunities_asof', { as_of: asOf }),
       rpc<R>('list_idle_qualified', { as_of: asOf }),
       rpc<R>('list_stale_opportunities', { as_of: asOf, days: 14 }),
@@ -26,8 +27,13 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
       rpc<R>('get_projection', { as_of: asOf }),
       rpc<R>('get_rebalance_plan', { as_of: asOf, p_kind: 'all' }),
       rpc<R>('list_opportunity_tiers'),
+      rpc<R>('list_brands', {}),
+      rpc<R>('list_campaigns'),
+      rpc<R>('list_owners'),
+      rpc<R>('get_tier_inventory', {}),
+      rpc<R>('list_deal_details'),
     ]);
-    d = { opps, idle, stale, workload, projection, plan, tiers };
+    d = { opps, idle, stale, workload, projection, plan, tiers, brands, campaigns, owners, tierList, details };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
@@ -36,6 +42,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
   const review = isReviewMode(asOf);
   const suggest = new Map(d.plan.map((p) => [p.brand_id, p]));
   const tierOf = new Map(d.tiers.map((t) => [t.opportunity_id, t]));
+  const detailOf = new Map(d.details.map((x) => [x.opportunity_id, x]));
   const opps = mine(d.opps), idle = mine(d.idle), stale = mine(d.stale), workload = mine(d.workload);
   const rows = opps
     .filter((o) => show === 'all' || o.is_open)
@@ -62,7 +69,10 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
     <div className="space-y-5">
       <PageHeader title="Pipeline"
         subtitle={<>Opportunities as of {istDate(asOf)}. Changing a stage inserts a new history row effective at the end of {istDate(asOf)} (IST);
-          earlier snapshots stay unchanged.</>} />
+          earlier snapshots stay unchanged. Lost and withdrawn need a reason.</>}>
+        <NewDealButton asOf={asOf} review={review} brands={d.brands as never} campaigns={d.campaigns as never} owners={d.owners as never}
+          tiers={d.tierList.map((x) => ({ tier: x.tier, price_inr: x.price_inr })) as never} />
+      </PageHeader>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_27rem]">
         <Card title={`${show === 'open' ? 'Open' : 'All'} opportunities (${rows.length})`}
@@ -75,7 +85,9 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
               <tbody>
                 {rows.map((o) => (
                   <tr key={o.opportunity_id}>
-                    <td><div className="font-medium">{o.opportunity_name}</div><div className="text-xs text-muted">{o.opportunity_id} · {o.industry}</div></td>
+                    <td><div className="font-medium">{o.opportunity_name}</div><div className="text-xs text-muted">{o.opportunity_id} · {o.industry}</div>
+                      {detailOf.get(o.opportunity_id)?.expected_sign_date && o.is_open && <div className="text-[11px] text-muted">expected sign {istDate(detailOf.get(o.opportunity_id)!.expected_sign_date)}</div>}
+                      {detailOf.get(o.opportunity_id)?.close_reason && !o.is_open && <div className="text-[11px] text-bad">{label(o.stage)}: {detailOf.get(o.opportunity_id)!.close_reason}</div>}</td>
                     <td><div className="flex items-center gap-1"><KindPill kind={o.kind} /><span className="text-xs">{o.sponsor_campaign_id}</span></div></td>
                     <td>{o.support_type === 'cash' ? 'cash' : <Pill>in-kind</Pill>}</td>
                     <td className="r">{inr(o.proposed_value_inr)}</td><td className="r">{o.confirmed_value_inr ? inr(o.confirmed_value_inr) : '–'}</td>

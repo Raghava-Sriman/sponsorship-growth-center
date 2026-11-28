@@ -7,6 +7,7 @@ import { MyWork, TeamTable } from '@/components/team';
 import { MyTodos } from '@/components/todos';
 import { getRole } from '@/lib/server/role';
 import { TaskDraftButton } from '@/components/pipeline';
+import { NewDealButton } from '@/components/NewDeal';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +18,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const review = isReviewMode(asOf);
   const { ownerId } = await getRole();
   let data;
+  let deal: { brands: R[]; campaigns: R[]; owners: R[]; tiers: R[] } = { brands: [], campaigns: [], owners: [], tiers: [] };
   try {
     const [targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap] = await Promise.all([
       rpcOne<R>('get_targets', { as_of: asOf }),
@@ -43,6 +45,10 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       ownerId ? Promise.resolve([] as R[]) : rpc<R>('get_team_completion', { as_of: asOf }),
     ]);
     data = { targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap, audience, team, deadlines, tasks, brief, suggestions, progress, completion };
+    const [brands, campaigns, owners, tiers] = await Promise.all([
+      rpc<R>('list_brands', {}), rpc<R>('list_campaigns'), rpc<R>('list_owners'), rpc<R>('get_tier_inventory', {}),
+    ]);
+    deal = { brands, campaigns, owners, tiers: tiers.map((x) => ({ tier: x.tier, price_inr: x.price_inr })) };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
@@ -58,6 +64,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       <PageHeader title="Command center"
         subtitle={<>Snapshot as of the end of {istDate(asOf)} (IST). Target plan in force: <b>{t.target_version}</b> (from {istDate(t.target_effective_at)}).
           {' '}{p.days_to_event > 0 ? <><b>{p.days_to_event} days</b> to the event (12 Apr 2025).</> : <>The event was on 12–13 Apr 2025.</>}</>}>
+        <NewDealButton plus asOf={asOf} review={review} brands={deal.brands as never} campaigns={deal.campaigns as never} owners={deal.owners as never} tiers={deal.tiers as never} />
         <Link href={withAsOf('/brief', asOf)} className="rounded-md bg-accent-strong px-3 py-1.5 text-xs font-semibold text-white">Monday brief →</Link>
       </PageHeader>
 

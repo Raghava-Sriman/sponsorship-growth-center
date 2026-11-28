@@ -11,18 +11,22 @@ export function StageChanger({ opportunityId, stage, asOf }: { opportunityId: st
   const [value, setValue] = useState(stage);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const closing = value === 'lost' || value === 'withdrawn';
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-1">
         <select value={value} onChange={(e) => setValue(e.target.value)} aria-label={`Stage for ${opportunityId}`}>
           {STAGES.map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
         </select>
-        <button disabled={busy || value === stage}
+        <button disabled={busy || value === stage || (closing && reason.trim() === '')}
           className="rounded-md bg-accent-strong px-2 py-1 text-xs font-semibold text-white"
           onClick={async () => {
             setBusy(true); setMsg(null);
             try {
-              await act('change_stage', { opportunity_id: opportunityId, stage: value, effective_at: endOfDayIst(asOf) });
+              // lost / withdrawn need a reason: close_deal inserts the history row and keeps the reason (sql/06_deals.sql)
+              if (closing) await act('close_deal', { opportunity_id: opportunityId, outcome: value, reason, effective_at: endOfDayIst(asOf) });
+              else await act('change_stage', { opportunity_id: opportunityId, stage: value, effective_at: endOfDayIst(asOf) });
               setMsg('Saved as a new history row');
               router.refresh();
             } catch (e) {
@@ -30,6 +34,9 @@ export function StageChanger({ opportunityId, stage, asOf }: { opportunityId: st
             } finally { setBusy(false); }
           }}>{busy ? '…' : 'Save'}</button>
       </div>
+      {closing && value !== stage && (
+        <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={`Reason for ${value} (required)`} aria-label={`Reason for ${opportunityId}`} className="w-56 text-xs" />
+      )}
       {msg && <span className="max-w-[16rem] text-[11px] text-muted">{msg}</span>}
     </div>
   );
