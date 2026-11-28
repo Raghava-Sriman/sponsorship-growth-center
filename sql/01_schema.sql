@@ -17,7 +17,7 @@ end $$;
 
 drop table if exists att_checkins, att_registrations, att_people, att_targets cascade;
 drop table if exists renewals, deliverables, opportunity_tiers, tiers, team_roles cascade;
-drop table if exists decision_rules, team_display_names cascade;
+drop table if exists decision_rules, team_display_names, payment_receipts cascade;
 drop table if exists data_state, llm_usage, visitor_usage, replay_store, loop_progress cascade;
 drop table if exists chat_cache, todo_dismissals, edit_log, import_log, costs, budgets, tasks, considered_bets, initiatives, payments, assumptions, settings, flag_thresholds, sponsor_campaigns_original cascade;
 drop table if exists sponsor_activations, opportunity_history, partner_opportunities, brand_qualification,
@@ -156,8 +156,20 @@ create table payments (
   id bigint generated always as identity primary key,
   opportunity_id text not null unique references partner_opportunities(opportunity_id),
   invoice_amount_inr numeric not null, invoice_date date not null, due_date date not null,
-  received_amount_inr numeric, received_at timestamptz,
+  received_amount_inr numeric, received_at timestamptz,   -- rollup of verified receipts (kept in step by a trigger); the ledger is payment_receipts
   note text
+);
+create table payment_receipts (
+  id bigint generated always as identity primary key,
+  payment_id bigint not null references payments(id) on delete cascade,
+  kind text not null default 'receipt' check (kind in ('receipt', 'refund')),
+  amount_inr numeric not null check (amount_inr > 0),          -- net cash received (or refunded); never negative: refunds are their own kind
+  tds_inr numeric not null default 0 check (tds_inr >= 0),     -- tax withheld by the sponsor: settles the invoice but is not cash
+  received_at timestamptz not null,
+  reference text not null unique,                              -- bank or UTR reference; the same reference imported twice is one payment
+  verification text not null default 'verified' check (verification in ('verified', 'pending')),
+  provenance text not null default '[S]' check (provenance in ('[D]', '[S]', 'user')),
+  created_at timestamptz not null default now()
 );
 
 create table assumptions (

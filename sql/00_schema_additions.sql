@@ -50,6 +50,20 @@ create table if not exists decision_rules (
   hold_action text, min_evidence text, sort_order int
 );
 
+-- Payment ledger (verified receipts, TDS, refunds, references).
+create table if not exists payment_receipts (
+  id bigint generated always as identity primary key,
+  payment_id bigint not null references payments(id) on delete cascade,
+  kind text not null default 'receipt' check (kind in ('receipt', 'refund')),
+  amount_inr numeric not null check (amount_inr > 0),          -- net cash received (or refunded); never negative: refunds are their own kind
+  tds_inr numeric not null default 0 check (tds_inr >= 0),     -- tax withheld by the sponsor: settles the invoice but is not cash
+  received_at timestamptz not null,
+  reference text not null unique,                              -- bank or UTR reference; the same reference imported twice is one payment
+  verification text not null default 'verified' check (verification in ('verified', 'pending')),
+  provenance text not null default '[S]' check (provenance in ('[D]', '[S]', 'user')),
+  created_at timestamptz not null default now()
+);
+
 -- Display names for the team. Source rows keep the dataset names; the app maps them on output (lib/names.ts mirrors this table).
 create table if not exists team_display_names (
   owner_id text primary key, dataset_name text not null, first_name text not null, display_name text not null

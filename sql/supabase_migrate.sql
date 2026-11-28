@@ -65,6 +65,29 @@ create table if not exists decision_rules (
   hold_action text, min_evidence text, sort_order int
 );
 
+-- Payment ledger (verified receipts, TDS, refunds, references).
+create table if not exists payment_receipts (
+  id bigint generated always as identity primary key,
+  payment_id bigint not null references payments(id) on delete cascade,
+  kind text not null default 'receipt' check (kind in ('receipt', 'refund')),
+  amount_inr numeric not null check (amount_inr > 0),          -- net cash received (or refunded); never negative: refunds are their own kind
+  tds_inr numeric not null default 0 check (tds_inr >= 0),     -- tax withheld by the sponsor: settles the invoice but is not cash
+  received_at timestamptz not null,
+  reference text not null unique,                              -- bank or UTR reference; the same reference imported twice is one payment
+  verification text not null default 'verified' check (verification in ('verified', 'pending')),
+  provenance text not null default '[S]' check (provenance in ('[D]', '[S]', 'user')),
+  created_at timestamptz not null default now()
+);
+
+-- Display names for the team. Source rows keep the dataset names; the app maps them on output (lib/names.ts mirrors this table).
+create table if not exists team_display_names (
+  owner_id text primary key, dataset_name text not null, first_name text not null, display_name text not null
+);
+insert into team_display_names (owner_id, dataset_name, first_name, display_name) values
+  ('T02', 'Kabir Shah', 'Kabir', 'Prem'), ('T03', 'Meera Iyer', 'Meera', 'Russel'),
+  ('T01', 'Riya Kapoor', 'Riya', 'Sunitha'), ('T05', 'Nisha Rao', 'Nisha', 'Sagar')
+on conflict (owner_id) do update set dataset_name = excluded.dataset_name, first_name = excluded.first_name, display_name = excluded.display_name;
+
 
 -- ===== 02_metrics.sql =====
 -- Sponsorship Growth Center: metric functions.
@@ -386,6 +409,18 @@ language sql stable as $$
 $$;
 
 -- ---------- cash (payments are SIMULATED) ----------
+-- Ledger helpers (payment_receipts): verified net receipts and TDS up to an as-of date (and optionally a cut-off time).
+create or replace function rcpt_net(p_id bigint, as_of date, until timestamptz default null) returns numeric
+language sql stable as $$
+  select coalesce(sum(case when kind = 'refund' then -amount_inr else amount_inr end), 0)
+  from payment_receipts where payment_id = p_id and verification = 'verified' and received_at < cutoff(as_of) and (until is null or received_at <= until)
+$$;
+create or replace function rcpt_tds(p_id bigint, as_of date) returns numeric
+language sql stable as $$
+  select coalesce(sum(tds_inr), 0) from payment_receipts
+  where payment_id = p_id and kind = 'receipt' and verification = 'verified' and received_at < cutoff(as_of)
+$$;
+
 create or replace function get_cash_position(as_of date)
 returns table (as_of_date date, simulated boolean, signed_cash_inr numeric, signed_in_kind_inr numeric,
                invoices int, invoiced_inr numeric, received_inr numeric, received_before_event_inr numeric,
@@ -393,31 +428,39 @@ returns table (as_of_date date, simulated boolean, signed_cash_inr numeric, sign
                prefest_collection_rate numeric,
                planned_prefest_collection_inr numeric, collected_vs_plan numeric,
                due_before_event_inr numeric, received_before_t7_inr numeric, due_before_t7_inr numeric,
-               t7_at timestamptz, payment_terms_days int, note text)
+               t7_at timestamptz, payment_terms_days int, note text,
+               tds_withheld_inr numeric, unverified_inr numeric, after_fest_received_inr numeric)
 language sql stable as $$
   with o as (select * from opportunities_asof(as_of) where stage = 'partner_confirmed'),
-  p as (select * from payments where invoice_date <= as_of),
   r as (select coalesce((select value from assumptions where key = 'prefest_collection_base'), 0.70) v),
   t as (select event_start() - make_interval(days => coalesce((select value from flag_thresholds where key = 'upfront_measure_days'), 7)::int) t7),
+  -- Receipts come from the ledger (payment_receipts): verified only, by receipt date, so partial and late payments land in the right period.
+  p as (select pp.*, rcpt_net(pp.id, as_of) pa, rcpt_net(pp.id, as_of, event_start()) pb, rcpt_net(pp.id, as_of, (select t7 from t)) p7,
+               rcpt_tds(pp.id, as_of) ptds
+        from payments pp where pp.invoice_date <= as_of),
   x as (
     select
       (select coalesce(sum(confirmed_value_inr),0) from o where support_type = 'cash') sc,
       (select coalesce(sum(confirmed_value_inr),0) from o where support_type = 'in_kind') sk,
       (select count(*) from p)::int n,
       (select coalesce(sum(invoice_amount_inr),0) from p) inv,
-      (select coalesce(sum(received_amount_inr),0) from p where received_at < cutoff(as_of)) rec,
-      (select coalesce(sum(received_amount_inr),0) from p where received_at < cutoff(as_of) and received_at <= event_start()) recb,
-      (select coalesce(sum(invoice_amount_inr - coalesce(case when received_at < cutoff(as_of) then received_amount_inr end,0)),0) from p) unpaid,
-      (select coalesce(sum(invoice_amount_inr - coalesce(case when received_at < cutoff(as_of) then received_amount_inr end,0)),0) from p where due_date < as_of) overdue,
-      (select count(*) from p where received_at < cutoff(as_of))::int npaid,
-      (select count(*) from p where received_at < cutoff(as_of) and received_at <= event_start())::int npaidb,
+      (select coalesce(sum(pa),0) from p) rec,
+      (select coalesce(sum(pb),0) from p) recb,
+      (select coalesce(sum(greatest(invoice_amount_inr - pa - ptds, 0)),0) from p) unpaid,
+      (select coalesce(sum(greatest(invoice_amount_inr - pa - ptds, 0)),0) from p where due_date < as_of) overdue,
+      (select count(*) from p where pa > 0)::int npaid,
+      (select count(*) from p where pb > 0)::int npaidb,
+      (select coalesce(sum(ptds),0) from p) tds,
+      (select coalesce(sum(r.amount_inr),0) from payment_receipts r join p on p.id = r.payment_id
+        where r.verification = 'pending' and r.kind = 'receipt' and r.received_at < cutoff(as_of)) pending,
       (select coalesce(sum(invoice_amount_inr),0) from p where (due_date::text || ' 12:00:00+05:30')::timestamptz <= event_start()) dueb,
-      (select coalesce(sum(received_amount_inr),0) from p, t where received_at < cutoff(as_of) and received_at <= t.t7) rec7,
+      (select coalesce(sum(p7),0) from p) rec7,
       (select coalesce(sum(invoice_amount_inr),0) from p, t where (due_date::text || ' 12:00:00+05:30')::timestamptz <= t.t7) due7
   )
   select as_of, true, sc, sk, n, inv, rec, recb, unpaid, overdue, npaid, npaidb, r.v, round(sc * r.v, 2),
          round(recb / nullif(sc * r.v, 0), 4), dueb, rec7, due7, t.t7, setting_num('payment_terms_days', 21)::int,
-         'Payments are SIMULATED (invoice on confirmation, due after the payment terms, received on the due date), not source data. confirmed_value_inr is a reported value, not cash received.'
+         'Payments are SIMULATED (invoice on confirmation, due after the payment terms, received on the due date), not source data. confirmed_value_inr is a reported value, not cash received. Only verified receipts dated up to the event start count toward the north star; TDS is tracked separately from net cash.',
+         tds, pending, rec - recb
   from x, r, t
 $$;
 
@@ -1023,7 +1066,10 @@ begin
      'hold', '15 offers', 5),
   ('inbound_page', 'Bet 5 Inbound sponsor page', 'Inbound brands per week', '1 a week',
      '2+', 'promote via partner colleges', '1 to under 2', 'promote via sponsors', 'under 1 for 3 weeks', 'stop',
-     'hold', '3 weeks', 6);
+     'hold', '3 weeks', 6),
+  ('renewal_check', 'Renewal check (inside Bet 3, not a sixth bet)', 'Share of the 24 sponsors from 2025 who requalified (in talks or renewed)', '50%',
+     '50%+ requalified', 'keep the renewal pitch', '25% to under 50%', 'change the renewal pitch', 'under 25%', 'escalate',
+     'hold', '12 renewal asks', 7);
   perform set_config('sgc.skip_log', 'off', true);
 end $$;
 
@@ -1069,6 +1115,93 @@ begin
   perform set_config('sgc.skip_log', 'off', true);
   return n;
 end $$;
+
+
+-- ---------- payment ledger (receipts, TDS, refunds, references) ----------
+-- Only VERIFIED receipts count toward the north star. A receipt after the event is kept but never counts toward it.
+-- TDS withheld settles the invoice but is not cash. Refunds are a separate kind; a negative payment is rejected.
+-- The same reference imported twice is one payment (idempotent). payments.received_* is a rollup of verified receipts.
+create or replace function sync_payment_rollup() returns trigger language plpgsql as $$
+declare v_id bigint := coalesce(new.payment_id, old.payment_id); v_net numeric; v_at timestamptz; v_prev text := current_setting('sgc.skip_log', true);
+begin
+  select sum(case when kind = 'refund' then -amount_inr else amount_inr end), max(received_at) into v_net, v_at
+  from payment_receipts where payment_id = v_id and verification = 'verified';
+  perform set_config('sgc.skip_log', 'on', true);
+  update payments set received_amount_inr = v_net, received_at = case when v_net is null then null else v_at end where id = v_id;
+  perform set_config('sgc.skip_log', coalesce(v_prev, 'off'), true);
+  return null;
+end $$;
+drop trigger if exists payment_receipts_sync on payment_receipts;
+create trigger payment_receipts_sync after insert or update or delete on payment_receipts for each row execute function sync_payment_rollup();
+
+-- Simulated invoices that are created already received (seed, new deals) get one [S] receipt in the ledger.
+create or replace function seed_receipt_for_payment() returns trigger language plpgsql as $$
+begin
+  if new.received_amount_inr is not null and new.received_amount_inr > 0 and new.received_at is not null then
+    insert into payment_receipts (payment_id, amount_inr, received_at, reference, provenance)
+    values (new.id, new.received_amount_inr, new.received_at, 'SIM-' || new.id, '[S]');
+  end if;
+  return null;
+end $$;
+drop trigger if exists payments_seed_receipt on payments;
+create trigger payments_seed_receipt after insert on payments for each row execute function seed_receipt_for_payment();
+
+create or replace function record_payment(p_payment_id bigint, p_amount numeric, p_received_at timestamptz, p_reference text,
+  p_tds numeric default 0, p_verification text default 'verified', p_provenance text default 'user')
+returns payment_receipts language plpgsql as $$
+declare r payment_receipts; p payments; v_settled numeric;
+begin
+  if p_amount is null or p_amount <= 0 then raise exception 'Negative or zero payments are rejected. Record a refund with the refund flow.'; end if;
+  if coalesce(p_tds, 0) < 0 then raise exception 'TDS cannot be negative'; end if;
+  if nullif(trim(coalesce(p_reference, '')), '') is null then raise exception 'A payment needs a reference'; end if;
+  select * into r from payment_receipts where reference = trim(p_reference);
+  if found then return r; end if;   -- idempotent re-import
+  select * into p from payments where id = p_payment_id;
+  if p.id is null then raise exception 'Unknown invoice %', p_payment_id; end if;
+  select coalesce(sum(case when kind = 'refund' then -amount_inr else amount_inr + tds_inr end), 0) into v_settled
+  from payment_receipts where payment_id = p_payment_id and verification = 'verified';
+  if v_settled + p_amount + coalesce(p_tds, 0) > p.invoice_amount_inr then
+    raise exception 'This payment is more than the open balance (Rs %)', p.invoice_amount_inr - v_settled;
+  end if;
+  insert into payment_receipts (payment_id, amount_inr, tds_inr, received_at, reference, verification, provenance)
+  values (p_payment_id, p_amount, coalesce(p_tds, 0), p_received_at, trim(p_reference), p_verification, p_provenance) returning * into r;
+  return r;
+end $$;
+
+create or replace function record_refund(p_payment_id bigint, p_amount numeric, p_received_at timestamptz, p_reference text)
+returns payment_receipts language plpgsql as $$
+declare r payment_receipts; v_net numeric;
+begin
+  if p_amount is null or p_amount <= 0 then raise exception 'A refund amount must be above zero'; end if;
+  if nullif(trim(coalesce(p_reference, '')), '') is null then raise exception 'A refund needs a reference'; end if;
+  select * into r from payment_receipts where reference = trim(p_reference);
+  if found then return r; end if;
+  select coalesce(sum(case when kind = 'refund' then -amount_inr else amount_inr end), 0) into v_net
+  from payment_receipts where payment_id = p_payment_id and verification = 'verified';
+  if p_amount > v_net then raise exception 'A refund cannot be more than the cash received (Rs %)', v_net; end if;
+  insert into payment_receipts (payment_id, kind, amount_inr, received_at, reference, verification, provenance)
+  values (p_payment_id, 'refund', p_amount, p_received_at, trim(p_reference), 'verified', 'user') returning * into r;
+  return r;
+end $$;
+
+create or replace function verify_payment(p_receipt_id bigint) returns payment_receipts language plpgsql as $$
+declare r payment_receipts;
+begin
+  update payment_receipts set verification = 'verified' where id = p_receipt_id returning * into r;
+  if r.id is null then raise exception 'Unknown receipt %', p_receipt_id; end if;
+  return r;
+end $$;
+
+create or replace function list_receipts(as_of date default null)
+returns table (id bigint, payment_id bigint, opportunity_id text, kind text, amount_inr numeric, tds_inr numeric, received_at timestamptz,
+               reference text, verification text, provenance text, counts_toward_north_star boolean)
+language sql stable as $$
+  select r.id, r.payment_id, p.opportunity_id, r.kind, r.amount_inr, r.tds_inr, r.received_at, r.reference, r.verification, r.provenance,
+         (r.verification = 'verified' and r.received_at <= event_start())
+  from payment_receipts r join payments p on p.id = r.payment_id
+  where r.received_at < cutoff(coalesce(as_of, default_as_of()))
+  order by r.received_at, r.id
+$$;
 
 -- ---------- edits: insert new history versions, never overwrite ----------
 create or replace function change_opportunity_stage(
@@ -1278,18 +1411,26 @@ $$;
 
 create or replace function update_payment(p_id bigint, p_patch jsonb) returns payments
 language plpgsql as $$
-declare r payments;
+declare r payments; v_amt numeric; v_at timestamptz;
 begin
   update payments set
     invoice_amount_inr = case when p_patch ? 'invoice_amount_inr' then (p_patch->>'invoice_amount_inr')::numeric else invoice_amount_inr end,
     due_date = case when p_patch ? 'due_date' then (p_patch->>'due_date')::date else due_date end,
-    received_amount_inr = case when p_patch ? 'received_amount_inr' then nullif(p_patch->>'received_amount_inr','')::numeric else received_amount_inr end,
-    received_at = case when p_patch ? 'received_at' then nullif(p_patch->>'received_at','')::timestamptz else received_at end,
     note = case when p_patch ? 'note' then p_patch->>'note' else note end
   where id = p_id returning * into r;
   if r.id is null then raise exception 'Unknown payment %', p_id; end if;
-  if r.received_amount_inr is not null and (r.received_amount_inr < 0 or r.received_amount_inr > r.invoice_amount_inr) then
-    raise exception 'The amount received must be between ₹0 and the invoice amount (₹%)', r.invoice_amount_inr;
+  if (p_patch ? 'received_amount_inr') or (p_patch ? 'received_at') then
+    -- Quick update: replace the simulated / typed receipts of this invoice with one receipt (source [D] receipts are never touched).
+    v_amt := case when p_patch ? 'received_amount_inr' then nullif(p_patch->>'received_amount_inr','')::numeric else r.received_amount_inr end;
+    v_at := case when p_patch ? 'received_at' then nullif(p_patch->>'received_at','')::timestamptz else r.received_at end;
+    if v_amt is not null and v_amt < 0 then raise exception 'Negative payments are rejected. Record a refund with the refund flow.'; end if;
+    if v_amt is not null and v_amt > r.invoice_amount_inr then raise exception 'The amount received must be between ₹0 and the invoice amount (₹%)', r.invoice_amount_inr; end if;
+    delete from payment_receipts where payment_id = p_id and provenance <> '[D]';
+    if v_amt is not null and v_amt > 0 and v_at is not null then
+      insert into payment_receipts (payment_id, amount_inr, received_at, reference, provenance)
+      values (p_id, v_amt, v_at, 'QUICK-' || p_id || '-' || (extract(epoch from clock_timestamp()) * 1000)::bigint, 'user');
+    end if;
+    select * into r from payments where id = p_id;
   end if;
   return r;
 end $$;
@@ -2148,6 +2289,19 @@ language sql stable as $$
                                     when a.addons::numeric / a.tiered >= th('addon_need', 0.25) then 'scale'
                                     else 'change' end f) af
     union all
+    select 'renewal_check', 'Renewal check (inside Bet 3)', 'Share of the 2025 sponsors who requalified',
+           rn.requal || ' of ' || rn.sponsors || ' 2025 sponsors requalified (' || rn.asks || ' renewal asks so far)',
+           (select need from decision_rules where key = 'renewal_check'), rule_bands('renewal_check'), rf.f,
+           case when rf.f = 'scale' then 'Keep the renewal pitch' when rf.f = 'change' then 'Change the renewal pitch' when rf.f = 'stop' then 'Escalate'
+                when rf.f = 'insufficient data' then 'Not enough evidence yet: needs ' || (select min_evidence from decision_rules where key = 'renewal_check') else 'Hold' end,
+           case rf.f when 'stop' then 11 when 'change' then 12 else 48 end, 'renewal_check'
+    from (select count(*)::int sponsors, count(*) filter (where status <> 'not contacted')::int asks,
+                 count(*) filter (where status in ('in talks', 'renewed'))::int requal from renewals) rn,
+         lateral (select case when rn.asks < th('renewal_min_asks', 12) then 'insufficient data'
+                              when rn.requal::numeric / nullif(rn.sponsors, 0) >= th('renewal_keep', 0.50) then 'scale'
+                              when rn.requal::numeric / nullif(rn.sponsors, 0) >= th('renewal_change', 0.25) then 'change'
+                              else 'stop' end f) rf
+    union all
     select 'inbound_page', 'Bet 5 Inbound sponsor page', 'New inbound brands per week -> meeting rate',
            n.last_week || ' last week, ' || n.prev_week || ' the week before, ' || n.third_week || ' the week before that (' || n.per_week || ' a week); '
              || n.total_inbound || ' inbound brands so far; season week ' || n.season_week,
@@ -2205,11 +2359,33 @@ language sql stable as $$
   from per
 $$;
 
+-- Stage factor [A]: how far along the deal is (prospecting 0.60, contacted 0.70, proposal sent 0.85, negotiating 0.95). Editable in flag_thresholds.
+create or replace function stage_factor(p_stage text) returns numeric
+language sql stable as $$
+  select th('stage_factor_' || p_stage, case p_stage when 'prospecting' then 0.60 when 'contacted' then 0.70 when 'proposal_sent' then 0.85 else 0.95 end)
+$$;
+
+-- Payment scenario [A]: share of invoices collected before the event. Default 1.0 = the 2025 replay (paid on the due date).
+-- A what-if (97% on time, partial and late shares) is applied by the Collections and Plan pages; "Save as default" writes these settings.
+create or replace function pay_eff() returns numeric
+language sql stable as $$
+  select least(1, greatest(0, setting_num('pay_on_time_prob', 1.0) + setting_num('pay_partial_share', 0) * setting_num('pay_partial_fraction', 0.5)))
+$$;
+
+-- The deck / PRD forecast formula as one pure function (PRD controlled fixture):
+-- verified receipts + unpaid signed balance x p(paid on time) + open value x p(close in time) x p(paid on time | closed).
+create or replace function forecast_cash_formula(p_receipts numeric, p_unpaid_signed numeric, p_pay_signed numeric,
+                                                 p_open_value numeric, p_close numeric, p_pay_open numeric) returns numeric
+language sql immutable as $$
+  select p_receipts + p_unpaid_signed * p_pay_signed + p_open_value * p_close * p_pay_open
+$$;
+
 create or replace function get_forecast_deals(as_of date)
 returns table (opportunity_id text, opportunity_name text, brand_id text, brand_name text, owner_id text, owner_name text, kind text, stage text,
                support_type text, value_inr numeric, cash_value_inr numeric, is_new boolean, p_close numeric, time_factor numeric,
                p_close_by_event numeric, raw_rate numeric, raw_basis text, expected_sign_date date, p_pay_before_event numeric,
-               expected_value_inr numeric, expected_cash_before_event_inr numeric, method text)
+               expected_value_inr numeric, expected_cash_before_event_inr numeric, method text,
+               shrunk_rate numeric, stage_factor numeric)
 language sql stable as $$
   with ev as (select ist_date(event_start()) e, setting_num('payment_terms_days', 21)::int terms),
   o as (select x.*, po.created_in_app is_new, dd.expected_sign_date esd
@@ -2224,7 +2400,7 @@ language sql stable as $$
   m as (
     -- s = days the deal has already spent in its current stage; only past wins that took longer than s say anything about it.
     select j.*, greatest(coalesce(j.days_since_change, 0), 0) s,
-      case when j.is_new then j.cn else coalesce(j.hist_p, th('forecast_prior', 0.60)) end pc,
+      case when j.is_new then j.cn else coalesce(j.hist_p, th('forecast_prior', 0.60)) * stage_factor(j.stage) end pc,
       case when j.dleft <= 0 then 0
            else (coalesce((select count(*) filter (where x > greatest(coalesce(j.days_since_change, 0), 0) and x <= greatest(coalesce(j.days_since_change, 0), 0) + j.dleft) from unnest(j.win_days) x), 0) + 0.5)
                 / (coalesce((select count(*) filter (where x > greatest(coalesce(j.days_since_change, 0), 0)) from unnest(j.win_days) x), 0) + 1) end tf,
@@ -2247,9 +2423,10 @@ language sql stable as $$
          round(pp.pc, 4), round(pp.tf, 4), round(pp.pc * pp.tf, 4), pp.hist_raw,
          case when pp.is_new then 'raw history: none (opened in the app); modelled with the Plan page new-opportunity rate ' || pp.cn || ' [A]'
               else 'raw history: ' || coalesce(pp.kind, 'warm') || ' ' || pp.stage || ', ' || coalesce(pp.confirmed_deals, 0) || ' of ' || coalesce(pp.closed_deals, 0) || ' closed deals confirmed' end,
-         pp.sign_date, round(pp.ppay, 4), round(pp.pc * pp.tf * pp.proposed_value_inr, 2),
-         round(pp.pc * pp.tf * case when pp.support_type = 'cash' then pp.proposed_value_inr else 0 end * pp.ppay, 2),
-         'p(close) = (wins + ' || th('forecast_k', 5) || ' x ' || th('forecast_prior', 0.60) || ') / (closed + ' || th('forecast_k', 5) || ') per channel and stage; x time factor (share of past wins at that stage confirmed within the days left); cash x P(payment lands before the event)'
+         pp.sign_date, round(pp.ppay * pay_eff(), 4), round(pp.pc * pp.tf * pp.proposed_value_inr, 2),
+         round(pp.pc * pp.tf * case when pp.support_type = 'cash' then pp.proposed_value_inr else 0 end * pp.ppay * pay_eff(), 2),
+         'p(close in time) = shrunk rate x stage factor x time factor. Shrunk rate = (wins + ' || th('forecast_k', 5) || ' x ' || th('forecast_prior', 0.60) || ') / (closed + ' || th('forecast_k', 5) || ') per channel and stage, history before the as-of date only; stage factor [A] prospecting 0.60, contacted 0.70, proposal sent 0.85, negotiating 0.95; time factor = share of past wins at that stage confirmed within the days left. Cash = value x p(close in time) x p(paid on time).',
+         case when pp.is_new then null else round(pp.hist_p, 4) end, case when pp.is_new then null else stage_factor(pp.stage) end
   from pp
 $$;
 
@@ -2299,19 +2476,21 @@ language sql stable as $$
   s as (select coalesce(sum(p_close_by_event), 0) d, coalesce(sum(expected_value_inr), 0) v, coalesce(sum(expected_cash_before_event_inr), 0) c,
                bool_or(p_pay_before_event > 0) can_pay from get_forecast_deals(as_of)),
   c as (select * from get_cash_position(as_of)),
+  u as (select coalesce(sum(greatest(p.invoice_amount_inr - rcpt_net(p.id, as_of) - rcpt_tds(p.id, as_of), 0)), 0) unpaid
+        from payments p where p.invoice_date <= as_of and (p.due_date::text || ' 12:00:00+05:30')::timestamptz <= event_start()),
   pl as (select max(collected_inr) filter (where scenario = 'Base') base_inr, max(collected_inr) filter (where scenario = 'Stretch') stretch_inr,
                 max(collected_lakh) filter (where scenario = '2025') p25, max(collected_lakh) filter (where scenario = 'Base') pb,
                 max(collected_lakh) filter (where scenario = 'Stretch') ps, max(collected_lakh) filter (where scenario = 'Low') plo from plan_scenarios())
   select as_of, t.partnerships_actual, round(s.d, 2), round(t.partnerships_actual + s.d, 1), t.partnerships_goal,
          round((t.partnerships_actual + s.d) / nullif(t.partnerships_goal, 0), 4),
          f.confirmed_value_inr, round(s.v, 0), round(f.confirmed_value_inr + s.v, 0),
-         c.due_before_event_inr, round(s.c, 0), coalesce(s.can_pay, false),
-         round(c.due_before_event_inr + s.c, 0), pl.p25, pl.pb, pl.ps,
-         'One engine: p(close) = (wins + 5 x 0.60) / (closed + 5) per channel and stage, x time factor; new in-app opportunities 0.50 [A]; cash x P(payment lands before the event); in-kind never counts as cash.',
+         round(c.received_before_event_inr + u.unpaid * pay_eff(), 2), round(s.c, 0), coalesce(s.can_pay, false),
+         round(forecast_cash_formula(c.received_before_event_inr, u.unpaid, pay_eff(), 0, 0, 0) + s.c, 0), pl.p25, pl.pb, pl.ps,
+         'One engine: p(close in time) = (wins + 5 x 0.60) / (closed + 5) per channel and stage x stage factor [A] x time factor; new in-app deals 0.50 [A]; cash x P(paid on time); in-kind never counts as cash.',
          round((t.partnerships_actual + s.d) / nullif(t.partnerships_goal, 0), 4), round(s.d, 2), pl.plo,
-         c.received_before_event_inr, round(pl.base_inr - (c.due_before_event_inr + s.c), 0), round(pl.stretch_inr - (c.due_before_event_inr + s.c), 0),
-         'p(close) = (wins + k x 0.60) / (closed + k), k = 5; x time factor; x P(payment before the event)'
-  from t, f, s, c, pl
+         c.received_before_event_inr, round(pl.base_inr - (c.received_before_event_inr + u.unpaid * pay_eff() + s.c), 0), round(pl.stretch_inr - (c.received_before_event_inr + u.unpaid * pay_eff() + s.c), 0),
+         'forecast cash = verified receipts before the event + unpaid signed balance x p(paid on time) + open value x p(close in time) x p(paid on time); p(close in time) = shrunk rate x stage factor x time factor'
+  from t, f, s, c, u, pl
 $$;
 
 -- ---------- review mode summary (after the event) ----------
@@ -3015,7 +3194,8 @@ $$;
 create or replace function get_team(as_of date)
 returns table (owner_id text, owner_name text, brands_owned int, open_deals int, open_pipeline_inr numeric, confirmed_deals int,
                open_tasks int, overdue_tasks int, at_risk_t30 int, red_deadlines int, t30_passed boolean,
-               est_hours_week numeric, capacity_hours numeric, overloaded boolean)
+               est_hours_week numeric, capacity_hours numeric, overloaded boolean,
+               handoffs_waiting int, followups_due int, handoff_hours numeric, load_label text)
 language sql stable as $$
   with dl as (select * from get_deadlines(as_of)),
   idle as (select owner_id, count(*) n from list_idle_qualified(as_of) group by 1),
@@ -3029,7 +3209,14 @@ language sql stable as $$
          (select count(*) from dl where dl.owner_id = t.owner_id and dl.at_risk_t30)::int,
          (select count(*) from dl where dl.owner_id = t.owner_id and dl.is_red)::int,
          as_of >= ist_date(event_start()) - th('deadline_mou_lock_days', 30)::int,
-         round(t.hrs, 1), t.cap, t.hrs > t.cap
+         round(t.hrs, 1), t.cap, t.hrs > t.cap,
+         coalesce((select n from idle where idle.owner_id = t.owner_id), 0)::int,
+         (t.overdue_tasks + (select count(*) from list_stale_opportunities(as_of, 14) s where s.owner_id = t.owner_id))::int,
+         coalesce((select n from idle where idle.owner_id = t.owner_id), 0) * 1.0,
+         case when t.hrs > t.cap then 'overloaded'
+              when t.hrs >= 0.8 * t.cap then 'near capacity'
+              else 'has room' end
+           || case when coalesce((select n from idle where idle.owner_id = t.owner_id), 0) * 2 >= t.hrs and t.hrs > 0 then ' (mostly handoffs)' else '' end
   from t
   order by t.open_opportunities desc, t.owner_name
 $$;

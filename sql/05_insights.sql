@@ -515,7 +515,7 @@ language sql stable as $$
   s as (select coalesce(sum(p_close_by_event), 0) d, coalesce(sum(expected_value_inr), 0) v, coalesce(sum(expected_cash_before_event_inr), 0) c,
                bool_or(p_pay_before_event > 0) can_pay from get_forecast_deals(as_of)),
   c as (select * from get_cash_position(as_of)),
-  u as (select coalesce(sum(greatest(p.invoice_amount_inr - coalesce(case when p.received_at < cutoff(as_of) then p.received_amount_inr end, 0), 0)), 0) unpaid
+  u as (select coalesce(sum(greatest(p.invoice_amount_inr - rcpt_net(p.id, as_of) - rcpt_tds(p.id, as_of), 0)), 0) unpaid
         from payments p where p.invoice_date <= as_of and (p.due_date::text || ' 12:00:00+05:30')::timestamptz <= event_start()),
   pl as (select max(collected_inr) filter (where scenario = 'Base') base_inr, max(collected_inr) filter (where scenario = 'Stretch') stretch_inr,
                 max(collected_lakh) filter (where scenario = '2025') p25, max(collected_lakh) filter (where scenario = 'Base') pb,

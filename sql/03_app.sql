@@ -494,6 +494,93 @@ begin
   return n;
 end $$;
 
+
+-- ---------- payment ledger (receipts, TDS, refunds, references) ----------
+-- Only VERIFIED receipts count toward the north star. A receipt after the event is kept but never counts toward it.
+-- TDS withheld settles the invoice but is not cash. Refunds are a separate kind; a negative payment is rejected.
+-- The same reference imported twice is one payment (idempotent). payments.received_* is a rollup of verified receipts.
+create or replace function sync_payment_rollup() returns trigger language plpgsql as $$
+declare v_id bigint := coalesce(new.payment_id, old.payment_id); v_net numeric; v_at timestamptz; v_prev text := current_setting('sgc.skip_log', true);
+begin
+  select sum(case when kind = 'refund' then -amount_inr else amount_inr end), max(received_at) into v_net, v_at
+  from payment_receipts where payment_id = v_id and verification = 'verified';
+  perform set_config('sgc.skip_log', 'on', true);
+  update payments set received_amount_inr = v_net, received_at = case when v_net is null then null else v_at end where id = v_id;
+  perform set_config('sgc.skip_log', coalesce(v_prev, 'off'), true);
+  return null;
+end $$;
+drop trigger if exists payment_receipts_sync on payment_receipts;
+create trigger payment_receipts_sync after insert or update or delete on payment_receipts for each row execute function sync_payment_rollup();
+
+-- Simulated invoices that are created already received (seed, new deals) get one [S] receipt in the ledger.
+create or replace function seed_receipt_for_payment() returns trigger language plpgsql as $$
+begin
+  if new.received_amount_inr is not null and new.received_amount_inr > 0 and new.received_at is not null then
+    insert into payment_receipts (payment_id, amount_inr, received_at, reference, provenance)
+    values (new.id, new.received_amount_inr, new.received_at, 'SIM-' || new.id, '[S]');
+  end if;
+  return null;
+end $$;
+drop trigger if exists payments_seed_receipt on payments;
+create trigger payments_seed_receipt after insert on payments for each row execute function seed_receipt_for_payment();
+
+create or replace function record_payment(p_payment_id bigint, p_amount numeric, p_received_at timestamptz, p_reference text,
+  p_tds numeric default 0, p_verification text default 'verified', p_provenance text default 'user')
+returns payment_receipts language plpgsql as $$
+declare r payment_receipts; p payments; v_settled numeric;
+begin
+  if p_amount is null or p_amount <= 0 then raise exception 'Negative or zero payments are rejected. Record a refund with the refund flow.'; end if;
+  if coalesce(p_tds, 0) < 0 then raise exception 'TDS cannot be negative'; end if;
+  if nullif(trim(coalesce(p_reference, '')), '') is null then raise exception 'A payment needs a reference'; end if;
+  select * into r from payment_receipts where reference = trim(p_reference);
+  if found then return r; end if;   -- idempotent re-import
+  select * into p from payments where id = p_payment_id;
+  if p.id is null then raise exception 'Unknown invoice %', p_payment_id; end if;
+  select coalesce(sum(case when kind = 'refund' then -amount_inr else amount_inr + tds_inr end), 0) into v_settled
+  from payment_receipts where payment_id = p_payment_id and verification = 'verified';
+  if v_settled + p_amount + coalesce(p_tds, 0) > p.invoice_amount_inr then
+    raise exception 'This payment is more than the open balance (Rs %)', p.invoice_amount_inr - v_settled;
+  end if;
+  insert into payment_receipts (payment_id, amount_inr, tds_inr, received_at, reference, verification, provenance)
+  values (p_payment_id, p_amount, coalesce(p_tds, 0), p_received_at, trim(p_reference), p_verification, p_provenance) returning * into r;
+  return r;
+end $$;
+
+create or replace function record_refund(p_payment_id bigint, p_amount numeric, p_received_at timestamptz, p_reference text)
+returns payment_receipts language plpgsql as $$
+declare r payment_receipts; v_net numeric;
+begin
+  if p_amount is null or p_amount <= 0 then raise exception 'A refund amount must be above zero'; end if;
+  if nullif(trim(coalesce(p_reference, '')), '') is null then raise exception 'A refund needs a reference'; end if;
+  select * into r from payment_receipts where reference = trim(p_reference);
+  if found then return r; end if;
+  select coalesce(sum(case when kind = 'refund' then -amount_inr else amount_inr end), 0) into v_net
+  from payment_receipts where payment_id = p_payment_id and verification = 'verified';
+  if p_amount > v_net then raise exception 'A refund cannot be more than the cash received (Rs %)', v_net; end if;
+  insert into payment_receipts (payment_id, kind, amount_inr, received_at, reference, verification, provenance)
+  values (p_payment_id, 'refund', p_amount, p_received_at, trim(p_reference), 'verified', 'user') returning * into r;
+  return r;
+end $$;
+
+create or replace function verify_payment(p_receipt_id bigint) returns payment_receipts language plpgsql as $$
+declare r payment_receipts;
+begin
+  update payment_receipts set verification = 'verified' where id = p_receipt_id returning * into r;
+  if r.id is null then raise exception 'Unknown receipt %', p_receipt_id; end if;
+  return r;
+end $$;
+
+create or replace function list_receipts(as_of date default null)
+returns table (id bigint, payment_id bigint, opportunity_id text, kind text, amount_inr numeric, tds_inr numeric, received_at timestamptz,
+               reference text, verification text, provenance text, counts_toward_north_star boolean)
+language sql stable as $$
+  select r.id, r.payment_id, p.opportunity_id, r.kind, r.amount_inr, r.tds_inr, r.received_at, r.reference, r.verification, r.provenance,
+         (r.verification = 'verified' and r.received_at <= event_start())
+  from payment_receipts r join payments p on p.id = r.payment_id
+  where r.received_at < cutoff(coalesce(as_of, default_as_of()))
+  order by r.received_at, r.id
+$$;
+
 -- ---------- edits: insert new history versions, never overwrite ----------
 create or replace function change_opportunity_stage(
   p_opportunity_id text, p_stage text, p_effective_at timestamptz default null,
@@ -702,18 +789,26 @@ $$;
 
 create or replace function update_payment(p_id bigint, p_patch jsonb) returns payments
 language plpgsql as $$
-declare r payments;
+declare r payments; v_amt numeric; v_at timestamptz;
 begin
   update payments set
     invoice_amount_inr = case when p_patch ? 'invoice_amount_inr' then (p_patch->>'invoice_amount_inr')::numeric else invoice_amount_inr end,
     due_date = case when p_patch ? 'due_date' then (p_patch->>'due_date')::date else due_date end,
-    received_amount_inr = case when p_patch ? 'received_amount_inr' then nullif(p_patch->>'received_amount_inr','')::numeric else received_amount_inr end,
-    received_at = case when p_patch ? 'received_at' then nullif(p_patch->>'received_at','')::timestamptz else received_at end,
     note = case when p_patch ? 'note' then p_patch->>'note' else note end
   where id = p_id returning * into r;
   if r.id is null then raise exception 'Unknown payment %', p_id; end if;
-  if r.received_amount_inr is not null and (r.received_amount_inr < 0 or r.received_amount_inr > r.invoice_amount_inr) then
-    raise exception 'The amount received must be between ₹0 and the invoice amount (₹%)', r.invoice_amount_inr;
+  if (p_patch ? 'received_amount_inr') or (p_patch ? 'received_at') then
+    -- Quick update: replace the simulated / typed receipts of this invoice with one receipt (source [D] receipts are never touched).
+    v_amt := case when p_patch ? 'received_amount_inr' then nullif(p_patch->>'received_amount_inr','')::numeric else r.received_amount_inr end;
+    v_at := case when p_patch ? 'received_at' then nullif(p_patch->>'received_at','')::timestamptz else r.received_at end;
+    if v_amt is not null and v_amt < 0 then raise exception 'Negative payments are rejected. Record a refund with the refund flow.'; end if;
+    if v_amt is not null and v_amt > r.invoice_amount_inr then raise exception 'The amount received must be between ₹0 and the invoice amount (₹%)', r.invoice_amount_inr; end if;
+    delete from payment_receipts where payment_id = p_id and provenance <> '[D]';
+    if v_amt is not null and v_amt > 0 and v_at is not null then
+      insert into payment_receipts (payment_id, amount_inr, received_at, reference, provenance)
+      values (p_id, v_amt, v_at, 'QUICK-' || p_id || '-' || (extract(epoch from clock_timestamp()) * 1000)::bigint, 'user');
+    end if;
+    select * into r from payments where id = p_id;
   end if;
   return r;
 end $$;

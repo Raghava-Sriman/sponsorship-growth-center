@@ -317,6 +317,18 @@ language sql stable as $$
 $$;
 
 -- ---------- cash (payments are SIMULATED) ----------
+-- Ledger helpers (payment_receipts): verified net receipts and TDS up to an as-of date (and optionally a cut-off time).
+create or replace function rcpt_net(p_id bigint, as_of date, until timestamptz default null) returns numeric
+language sql stable as $$
+  select coalesce(sum(case when kind = 'refund' then -amount_inr else amount_inr end), 0)
+  from payment_receipts where payment_id = p_id and verification = 'verified' and received_at < cutoff(as_of) and (until is null or received_at <= until)
+$$;
+create or replace function rcpt_tds(p_id bigint, as_of date) returns numeric
+language sql stable as $$
+  select coalesce(sum(tds_inr), 0) from payment_receipts
+  where payment_id = p_id and kind = 'receipt' and verification = 'verified' and received_at < cutoff(as_of)
+$$;
+
 create or replace function get_cash_position(as_of date)
 returns table (as_of_date date, simulated boolean, signed_cash_inr numeric, signed_in_kind_inr numeric,
                invoices int, invoiced_inr numeric, received_inr numeric, received_before_event_inr numeric,
@@ -324,31 +336,39 @@ returns table (as_of_date date, simulated boolean, signed_cash_inr numeric, sign
                prefest_collection_rate numeric,
                planned_prefest_collection_inr numeric, collected_vs_plan numeric,
                due_before_event_inr numeric, received_before_t7_inr numeric, due_before_t7_inr numeric,
-               t7_at timestamptz, payment_terms_days int, note text)
+               t7_at timestamptz, payment_terms_days int, note text,
+               tds_withheld_inr numeric, unverified_inr numeric, after_fest_received_inr numeric)
 language sql stable as $$
   with o as (select * from opportunities_asof(as_of) where stage = 'partner_confirmed'),
-  p as (select * from payments where invoice_date <= as_of),
   r as (select coalesce((select value from assumptions where key = 'prefest_collection_base'), 0.70) v),
   t as (select event_start() - make_interval(days => coalesce((select value from flag_thresholds where key = 'upfront_measure_days'), 7)::int) t7),
+  -- Receipts come from the ledger (payment_receipts): verified only, by receipt date, so partial and late payments land in the right period.
+  p as (select pp.*, rcpt_net(pp.id, as_of) pa, rcpt_net(pp.id, as_of, event_start()) pb, rcpt_net(pp.id, as_of, (select t7 from t)) p7,
+               rcpt_tds(pp.id, as_of) ptds
+        from payments pp where pp.invoice_date <= as_of),
   x as (
     select
       (select coalesce(sum(confirmed_value_inr),0) from o where support_type = 'cash') sc,
       (select coalesce(sum(confirmed_value_inr),0) from o where support_type = 'in_kind') sk,
       (select count(*) from p)::int n,
       (select coalesce(sum(invoice_amount_inr),0) from p) inv,
-      (select coalesce(sum(received_amount_inr),0) from p where received_at < cutoff(as_of)) rec,
-      (select coalesce(sum(received_amount_inr),0) from p where received_at < cutoff(as_of) and received_at <= event_start()) recb,
-      (select coalesce(sum(invoice_amount_inr - coalesce(case when received_at < cutoff(as_of) then received_amount_inr end,0)),0) from p) unpaid,
-      (select coalesce(sum(invoice_amount_inr - coalesce(case when received_at < cutoff(as_of) then received_amount_inr end,0)),0) from p where due_date < as_of) overdue,
-      (select count(*) from p where received_at < cutoff(as_of))::int npaid,
-      (select count(*) from p where received_at < cutoff(as_of) and received_at <= event_start())::int npaidb,
+      (select coalesce(sum(pa),0) from p) rec,
+      (select coalesce(sum(pb),0) from p) recb,
+      (select coalesce(sum(greatest(invoice_amount_inr - pa - ptds, 0)),0) from p) unpaid,
+      (select coalesce(sum(greatest(invoice_amount_inr - pa - ptds, 0)),0) from p where due_date < as_of) overdue,
+      (select count(*) from p where pa > 0)::int npaid,
+      (select count(*) from p where pb > 0)::int npaidb,
+      (select coalesce(sum(ptds),0) from p) tds,
+      (select coalesce(sum(r.amount_inr),0) from payment_receipts r join p on p.id = r.payment_id
+        where r.verification = 'pending' and r.kind = 'receipt' and r.received_at < cutoff(as_of)) pending,
       (select coalesce(sum(invoice_amount_inr),0) from p where (due_date::text || ' 12:00:00+05:30')::timestamptz <= event_start()) dueb,
-      (select coalesce(sum(received_amount_inr),0) from p, t where received_at < cutoff(as_of) and received_at <= t.t7) rec7,
+      (select coalesce(sum(p7),0) from p) rec7,
       (select coalesce(sum(invoice_amount_inr),0) from p, t where (due_date::text || ' 12:00:00+05:30')::timestamptz <= t.t7) due7
   )
   select as_of, true, sc, sk, n, inv, rec, recb, unpaid, overdue, npaid, npaidb, r.v, round(sc * r.v, 2),
          round(recb / nullif(sc * r.v, 0), 4), dueb, rec7, due7, t.t7, setting_num('payment_terms_days', 21)::int,
-         'Payments are SIMULATED (invoice on confirmation, due after the payment terms, received on the due date), not source data. confirmed_value_inr is a reported value, not cash received.'
+         'Payments are SIMULATED (invoice on confirmation, due after the payment terms, received on the due date), not source data. confirmed_value_inr is a reported value, not cash received. Only verified receipts dated up to the event start count toward the north star; TDS is tracked separately from net cash.',
+         tds, pending, rec - recb
   from x, r, t
 $$;
 

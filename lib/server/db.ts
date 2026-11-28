@@ -17,9 +17,10 @@ export const RPC_FUNCTIONS = [
   'explain_change', 'replay_weeks', 'get_replay_week', 'get_backtest', 'get_monday_brief', 'get_edit_log', 'get_import_log',
   'list_campaigns', 'plan_scenarios', 'get_tier_inventory', 'get_payment_terms_test', 'get_team_roles', 'get_rebalance_plan', 'get_todo_suggestions', 'get_todo_progress', 'get_team_completion',
   'get_cash_plan', 'get_payment_terms_kpi', 'get_segments', 'get_sponsor_report', 'get_cutoff_snapshot', 'get_cycle_times', 'list_opportunity_tiers',
-  'get_data_version', 'get_chat_cache', 'get_replay_store', 'get_loop_status', 'get_llm_usage',
+  'list_receipts', 'get_data_version', 'get_chat_cache', 'get_replay_store', 'get_loop_status', 'get_llm_usage',
   // writes
   'put_chat_cache', 'llm_reserve', 'llm_mark_exhausted', 'visitor_take', 'loop_mark', 'refresh_replay_store',
+  'record_payment', 'record_refund', 'verify_payment',
   'change_opportunity_stage', 'change_qualification', 'create_tasks', 'update_task', 'update_payment', 'update_assumption',
   'update_setting', 'update_flag_threshold', 'update_initiative', 'upsert_budget', 'upsert_cost', 'delete_cost', 'upsert_campaign',
   'reset_demo_data', 'update_renewal', 'update_deliverable', 'clear_all_data', 'record_import', 'seed_app_data',

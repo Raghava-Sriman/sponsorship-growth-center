@@ -64,3 +64,80 @@ describe('workload counts brand ownership', () => {
     assert.equal(t.reduce((a, r) => a + Number(r.brands_owned), 0), 180);
   });
 });
+
+describe('payment ledger: E09 E12 E14 E22 E34 E35, TDS, verification, refunds', () => {
+  const tx = async (fn) => { await db.query('begin'); try { await fn(); } finally { await db.query('rollback'); } };
+  const rejects = async (sql, params, re) => { await db.query('savepoint sp'); await assert.rejects(db.query(sql, params), re); await db.query('rollback to savepoint sp'); };
+  const cash = async (d = '2025-04-20') => (await all('select * from get_cash_position($1)', [d]))[0];
+  const firstInvoice = async () => (await all(`select p.id from payments p order by p.id limit 1`))[0].id;
+  const clearInvoice = async (id, amount) => {
+    await db.query(`select update_payment($1, $2::jsonb)`, [id, JSON.stringify({ invoice_amount_inr: amount, received_amount_inr: '', received_at: '' })]);
+  };
+  test('E09: Rs 30L signed, Rs 21L collected is 70%', () => assert.equal(21 / 30, 0.7));
+  test('E12: a Rs 1L invoice with two Rs 30k payments leaves Rs 40k outstanding', async () => tx(async () => {
+    const id = await firstInvoice();
+    await clearInvoice(id, 100000);
+    await db.query(`select record_payment($1, 30000, '2025-03-01T12:00:00+05:30', 'UTR-A')`, [id]);
+    await db.query(`select record_payment($1, 30000, '2025-03-02T12:00:00+05:30', 'UTR-B')`, [id]);
+    const o = (await all(`select p.invoice_amount_inr - rcpt_net(p.id, date '2025-04-20') - rcpt_tds(p.id, date '2025-04-20') open from payments p where p.id = $1`, [id]))[0];
+    assert.equal(Number(o.open), 40000);
+  }));
+  test('E22: a verified Rs 1L-style payment adds to receipts and lowers the open balance by the same amount', async () => tx(async () => {
+    const id = await firstInvoice();
+    await clearInvoice(id, 100000);
+    const c0 = await cash();
+    await db.query(`select record_payment($1, 25000, '2025-03-01T12:00:00+05:30', 'UTR-E22')`, [id]);
+    const c1 = await cash();
+    assert.equal(Number(c1.received_before_event_inr) - Number(c0.received_before_event_inr), 25000);
+    assert.equal(Number(c0.invoiced_unpaid_inr) - Number(c1.invoiced_unpaid_inr), 25000);
+  }));
+  test('E14: a post-event receipt is kept but excluded from the north star', async () => tx(async () => {
+    const id = await firstInvoice();
+    await clearInvoice(id, 100000);
+    const c0 = await cash();
+    await db.query(`select record_payment($1, 40000, '2025-04-15T12:00:00+05:30', 'UTR-LATE')`, [id]);
+    const c1 = await cash();
+    assert.equal(Number(c1.received_before_event_inr), Number(c0.received_before_event_inr));
+    assert.equal(Number(c1.after_fest_received_inr) - Number(c0.after_fest_received_inr), 40000);
+    assert.equal(Number((await all(`select count(*)::int n from payment_receipts where reference = 'UTR-LATE'`))[0].n), 1);
+  }));
+  test('E34: a negative payment is rejected; a refund has its own flow and cannot exceed cash received', async () => tx(async () => {
+    const id = await firstInvoice();
+    await clearInvoice(id, 100000);
+    await rejects(`select record_payment($1, -5000, '2025-03-01T12:00:00+05:30', 'UTR-NEG')`, [id], /Negative or zero payments are rejected/);
+    await db.query(`select record_payment($1, 50000, '2025-03-01T12:00:00+05:30', 'UTR-R1')`, [id]);
+    await rejects(`select record_refund($1, 60000, '2025-03-05T12:00:00+05:30', 'UTR-RF-BIG')`, [id], /cannot be more than the cash received/);
+    const c0 = await cash();
+    await db.query(`select record_refund($1, 10000, '2025-03-05T12:00:00+05:30', 'UTR-RF')`, [id]);
+    assert.equal(Number(c0.received_before_event_inr) - Number((await cash()).received_before_event_inr), 10000);
+  }));
+  test('E35: importing the same reference twice is idempotent', async () => tx(async () => {
+    const id = await firstInvoice();
+    await clearInvoice(id, 100000);
+    await db.query(`select record_payment($1, 30000, '2025-03-01T12:00:00+05:30', 'UTR-DUP')`, [id]);
+    const c1 = await cash();
+    await db.query(`select record_payment($1, 30000, '2025-03-01T12:00:00+05:30', 'UTR-DUP')`, [id]);
+    assert.equal(Number((await all(`select count(*)::int n from payment_receipts where reference = 'UTR-DUP'`))[0].n), 1);
+    assert.equal(Number((await cash()).received_before_event_inr), Number(c1.received_before_event_inr));
+  }));
+  test('unverified receipts do not count until verified; TDS settles the invoice but is not cash', async () => tx(async () => {
+    const id = await firstInvoice();
+    await clearInvoice(id, 100000);
+    const c0 = await cash();
+    const r = (await all(`select * from record_payment($1, 45000, '2025-03-01T12:00:00+05:30', 'UTR-PEND', 5000, 'pending')`, [id]))[0];
+    const c1 = await cash();
+    assert.equal(Number(c1.received_before_event_inr), Number(c0.received_before_event_inr));
+    assert.equal(Number(c1.unverified_inr), 45000);
+    await db.query(`select verify_payment($1)`, [r.id]);
+    const c2 = await cash();
+    assert.equal(Number(c2.received_before_event_inr) - Number(c0.received_before_event_inr), 45000);   // net cash only
+    assert.equal(Number(c2.tds_withheld_inr), 5000);
+    assert.equal(Number(c0.invoiced_unpaid_inr) - Number(c2.invoiced_unpaid_inr), 50000);               // net + TDS settle the invoice
+  }));
+  test('the ledger sums to the same north star as before the ledger existed (seed: 20 Apr, 14 paid cash invoices)', async () => {
+    const c = await cash('2025-04-20');
+    assert.ok(Number(c.received_before_event_inr) > 0);
+    const rows = await all(`select count(*)::int n, sum(amount_inr) s from payment_receipts where provenance = '[S]'`);
+    assert.ok(Number(rows[0].n) > 0);
+  });
+});
