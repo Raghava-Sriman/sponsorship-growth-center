@@ -27,7 +27,7 @@ create or replace function get_table_versions() returns table (tbl text, v bigin
 create or replace function get_rpc_deps() returns table (fn text, tables text[], all_tables boolean) language sql stable as $$
   with recursive t as (
     select tablename::text tbl from pg_tables where schemaname = 'public'
-      and tablename not in ('chat_cache', 'edit_log', 'import_log', '_migration_chunks', 'data_state', 'llm_usage', 'visitor_usage', 'replay_store', 'loop_progress', 'edit_snapshots', 'table_versions')
+      and tablename not in ('chat_cache', 'edit_log', 'import_log', '_migration_chunks', 'data_state', 'llm_usage', 'visitor_usage', 'replay_store', 'loop_progress', 'edit_snapshots', 'read_results', 'table_versions')
   ),
   f as (select p.proname::text name, lower(p.prosrc) src from pg_proc p join pg_namespace n on n.oid = p.pronamespace
         where n.nspname = 'public' and p.prokind = 'f'),
@@ -49,7 +49,7 @@ do $$
 declare t text;
 begin
   for t in select tablename from pg_tables where schemaname = 'public'
-           and tablename not in ('chat_cache', 'edit_log', 'import_log', '_migration_chunks', 'data_state', 'llm_usage', 'visitor_usage', 'replay_store', 'loop_progress', 'edit_snapshots', 'table_versions') loop
+           and tablename not in ('chat_cache', 'edit_log', 'import_log', '_migration_chunks', 'data_state', 'llm_usage', 'visitor_usage', 'replay_store', 'loop_progress', 'edit_snapshots', 'read_results', 'table_versions') loop
     execute format('drop trigger if exists zz_data_version on %I', t);
     execute format('create trigger zz_data_version after insert or update or delete or truncate on %I for each statement execute function bump_data_version()', t);
   end loop;

@@ -3743,7 +3743,7 @@ create or replace function get_table_versions() returns table (tbl text, v bigin
 create or replace function get_rpc_deps() returns table (fn text, tables text[], all_tables boolean) language sql stable as $$
   with recursive t as (
     select tablename::text tbl from pg_tables where schemaname = 'public'
-      and tablename not in ('chat_cache', 'edit_log', 'import_log', '_migration_chunks', 'data_state', 'llm_usage', 'visitor_usage', 'replay_store', 'loop_progress', 'edit_snapshots', 'table_versions')
+      and tablename not in ('chat_cache', 'edit_log', 'import_log', '_migration_chunks', 'data_state', 'llm_usage', 'visitor_usage', 'replay_store', 'loop_progress', 'edit_snapshots', 'read_results', 'table_versions')
   ),
   f as (select p.proname::text name, lower(p.prosrc) src from pg_proc p join pg_namespace n on n.oid = p.pronamespace
         where n.nspname = 'public' and p.prokind = 'f'),
@@ -3765,7 +3765,7 @@ do $$
 declare t text;
 begin
   for t in select tablename from pg_tables where schemaname = 'public'
-           and tablename not in ('chat_cache', 'edit_log', 'import_log', '_migration_chunks', 'data_state', 'llm_usage', 'visitor_usage', 'replay_store', 'loop_progress', 'edit_snapshots', 'table_versions') loop
+           and tablename not in ('chat_cache', 'edit_log', 'import_log', '_migration_chunks', 'data_state', 'llm_usage', 'visitor_usage', 'replay_store', 'loop_progress', 'edit_snapshots', 'read_results', 'table_versions') loop
     execute format('drop trigger if exists zz_data_version on %I', t);
     execute format('create trigger zz_data_version after insert or update or delete or truncate on %I for each statement execute function bump_data_version()', t);
   end loop;
@@ -3823,6 +3823,18 @@ language sql stable as $$
   select t.partnerships_actual::int, t.qualified_actual::int, f.open_opportunities::int, fc.projected_confirmed, fc.projected_cash_before_event_inr,
          c.received_before_event_inr, c.invoiced_unpaid_inr, f.confirmed_value_inr
   from get_targets(as_of) t, get_funnel(as_of) f, get_forecast(as_of) fc, get_cash_position(as_of) c
+$$;
+
+-- Shared read cache: the result of a read function, keyed by function + arguments + the versions of the tables it reads (see get_rpc_deps).
+-- Every serverless instance has its own memory cache; this table lets a cold instance read a result another instance (or a post-write
+-- prewarm) already computed, instead of recomputing it. A key can never describe changed data, because the key contains the table versions.
+create table if not exists read_results (key text primary key, value jsonb not null, at timestamptz not null default now());
+create or replace function get_read_results(p_keys text[]) returns table (key text, value jsonb) language sql stable as $$
+  select r.key, r.value from read_results r where r.key = any (p_keys)
+$$;
+create or replace function put_read_result(p_key text, p_value jsonb) returns void language sql volatile as $$
+  insert into read_results (key, value) values (p_key, p_value) on conflict (key) do update set value = excluded.value, at = now();
+  delete from read_results where at < now() - interval '1 day' and random() < 0.05;
 $$;
 
 create table if not exists llm_usage (day date not null, provider text not null, model text not null, calls int not null default 0,

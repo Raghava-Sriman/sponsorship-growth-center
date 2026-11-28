@@ -351,3 +351,18 @@ describe('cash target (E23), edit snapshots, editable handoff hours', () => {
     assert.equal(Number(q.est_hours_week), 12); assert.match(q.load_label, /over capacity/); assert.equal(q.overloaded, true);
   }));
 });
+
+describe('shared read cache table', () => {
+  test('put and get round-trip, and using it never bumps a table version', async () => {
+    await db.query('begin');
+    try {
+      const v0 = Number((await all(`select coalesce(sum(v),0) s from get_table_versions()`))[0].s);
+      await db.query(`select put_read_result('Ltest|t:x=1|get_funnel|{}', '[{"a":1}]'::jsonb)`);
+      const r = await all(`select * from get_read_results(array['Ltest|t:x=1|get_funnel|{}', 'missing'])`);
+      assert.equal(r.length, 1); assert.deepEqual(r[0].value, [{ a: 1 }]);
+      assert.equal(Number((await all(`select coalesce(sum(v),0) s from get_table_versions()`))[0].s), v0);
+      const deps = Object.fromEntries((await all('select fn, tables from get_rpc_deps()')).map((x) => [x.fn, x.tables]));
+      assert.ok(!Object.values(deps).some((t) => t.includes('read_results')));
+    } finally { await db.query('rollback'); }
+  });
+});

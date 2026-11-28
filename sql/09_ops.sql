@@ -27,6 +27,18 @@ language sql stable as $$
   from get_targets(as_of) t, get_funnel(as_of) f, get_forecast(as_of) fc, get_cash_position(as_of) c
 $$;
 
+-- Shared read cache: the result of a read function, keyed by function + arguments + the versions of the tables it reads (see get_rpc_deps).
+-- Every serverless instance has its own memory cache; this table lets a cold instance read a result another instance (or a post-write
+-- prewarm) already computed, instead of recomputing it. A key can never describe changed data, because the key contains the table versions.
+create table if not exists read_results (key text primary key, value jsonb not null, at timestamptz not null default now());
+create or replace function get_read_results(p_keys text[]) returns table (key text, value jsonb) language sql stable as $$
+  select r.key, r.value from read_results r where r.key = any (p_keys)
+$$;
+create or replace function put_read_result(p_key text, p_value jsonb) returns void language sql volatile as $$
+  insert into read_results (key, value) values (p_key, p_value) on conflict (key) do update set value = excluded.value, at = now();
+  delete from read_results where at < now() - interval '1 day' and random() < 0.05;
+$$;
+
 create table if not exists llm_usage (day date not null, provider text not null, model text not null, calls int not null default 0,
   exhausted boolean not null default false, updated_at timestamptz not null default now(), primary key (day, provider, model));
 create table if not exists visitor_usage (sid text not null, hour timestamptz not null, n int not null default 0, primary key (sid, hour));

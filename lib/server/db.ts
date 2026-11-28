@@ -1,6 +1,7 @@
 import 'server-only';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { displayDeep } from '../names';
+import logicVersion from './logic-version.json';
 
 // Every metric is a SQL function. The UI and the chatbot both go through rpc(), which only calls allow-listed functions.
 //   DATA_BACKEND=pglite -> in-memory Postgres seeded from data/Sponsor_Dataset.xlsx (local runs without Supabase)
@@ -17,10 +18,10 @@ export const RPC_FUNCTIONS = [
   'explain_change', 'replay_weeks', 'get_replay_week', 'get_backtest', 'get_monday_brief', 'get_edit_log', 'get_import_log',
   'list_campaigns', 'plan_scenarios', 'get_tier_inventory', 'get_payment_terms_test', 'get_team_roles', 'get_rebalance_plan', 'get_todo_suggestions', 'get_todo_progress', 'get_team_completion',
   'get_cash_plan', 'get_payment_terms_kpi', 'get_segments', 'get_sponsor_report', 'get_cutoff_snapshot', 'get_cycle_times', 'list_opportunity_tiers',
-  'list_receipts', 'get_table_versions', 'get_rpc_deps', 'get_data_version', 'get_chat_cache', 'get_replay_store', 'get_loop_status', 'get_llm_usage',
+  'list_receipts', 'get_table_versions', 'get_read_results', 'get_rpc_deps', 'get_data_version', 'get_chat_cache', 'get_replay_store', 'get_loop_status', 'get_llm_usage',
   // writes
   'put_chat_cache', 'llm_reserve', 'llm_mark_exhausted', 'visitor_take', 'loop_mark', 'refresh_replay_store',
-  'record_payment', 'record_refund', 'verify_payment', 'record_edit_snapshot',
+  'record_payment', 'record_refund', 'verify_payment', 'record_edit_snapshot', 'put_read_result',
   'change_opportunity_stage', 'change_qualification', 'create_tasks', 'update_task', 'update_payment', 'update_assumption',
   'update_setting', 'update_flag_threshold', 'update_initiative', 'upsert_budget', 'upsert_cost', 'delete_cost', 'upsert_campaign',
   'reset_demo_data', 'update_renewal', 'update_deliverable', 'clear_all_data', 'record_import', 'seed_app_data',
@@ -82,8 +83,8 @@ function supabaseWith(headers: Record<string, string>): SupabaseClient {
 // data older than its own last write and at most VERSION_TTL_MS older than a write made elsewhere. Identical concurrent calls share one query.
 const FIRST_WRITE = RPC_FUNCTIONS.indexOf('put_chat_cache');
 // state that changes without a data-version bump is never cached; ops writes that do not change data never clear the cache
-const NEVER_CACHE = new Set<string>(['get_edit_snapshots', 'get_table_versions', 'get_rpc_deps', 'get_data_version', 'get_chat_cache', 'get_edit_log', 'get_import_log', 'get_replay_store', 'get_loop_status', 'get_llm_usage']);
-const OPS_WRITES = new Set<string>(['record_edit_snapshot', 'put_chat_cache', 'llm_reserve', 'llm_mark_exhausted', 'visitor_take', 'loop_mark', 'refresh_replay_store']);
+const NEVER_CACHE = new Set<string>(['get_read_results', 'get_edit_snapshots', 'get_table_versions', 'get_rpc_deps', 'get_data_version', 'get_chat_cache', 'get_edit_log', 'get_import_log', 'get_replay_store', 'get_loop_status', 'get_llm_usage']);
+const OPS_WRITES = new Set<string>(['put_read_result', 'record_edit_snapshot', 'put_chat_cache', 'llm_reserve', 'llm_mark_exhausted', 'visitor_take', 'loop_mark', 'refresh_replay_store']);
 const READS_IN_WRITE_LIST = new Set<string>(['list_brands', 'list_deal_details']); // read-only lists kept beside the New deal writes
 const isRead = (fn: RpcName) => (RPC_FUNCTIONS.indexOf(fn) < FIRST_WRITE || READS_IN_WRITE_LIST.has(fn)) && !NEVER_CACHE.has(fn);
 const VERSION_TTL_MS = 1500;
@@ -125,11 +126,33 @@ function tableVersions(): Promise<Map<string, number> | null> {
 async function cacheKeyFor(fn: string, args: Record<string, unknown>): Promise<string | null> {
   const [d, tv] = await Promise.all([depsMap(), tableVersions()]);
   const dep = d.get(fn);
-  if (dep && !dep.all && dep.tables.length > 0 && tv) return `t:${dep.tables.map((t) => `${t}=${tv.get(t) ?? 0}`).join(',')}|${fn}|${JSON.stringify(args)}`;
+  if (dep && !dep.all && dep.tables.length > 0 && tv) return `L${logicVersion.logic_version}|t:${dep.tables.map((t) => `${t}=${tv.get(t) ?? 0}`).join(',')}|${fn}|${JSON.stringify(args)}`;
   const version = await currentVersion();
-  return version === null ? null : `${version}|${fn}|${JSON.stringify(args)}`;
+  return version === null ? null : `L${logicVersion.logic_version}|${version}|${fn}|${JSON.stringify(args)}`;
 }
 function noteWrite() { versionMemo = null; tvMemo = null; }
+
+// Shared (database) read cache: lookups made in the same moment are sent as one query.
+let sharedQueue: { key: string; resolve: (v: unknown[] | undefined) => void }[] = [];
+let sharedTimer: ReturnType<typeof setTimeout> | null = null;
+function sharedGet(key: string): Promise<unknown[] | undefined> {
+  return new Promise((resolve) => {
+    sharedQueue.push({ key, resolve });
+    if (!sharedTimer) sharedTimer = setTimeout(async () => {
+      const batch = sharedQueue; sharedQueue = []; sharedTimer = null;
+      let found = new Map<string, unknown[]>();
+      try {
+        const rows = await rawRpc<{ key: string; value: unknown[] }>('get_read_results', { p_keys: batch.map((b) => b.key) });
+        found = new Map(rows.map((r) => [r.key, r.value]));
+      } catch { /* a failed lookup only means the result is computed */ }
+      for (const b of batch) b.resolve(found.get(b.key));
+    }, 4);
+  });
+}
+function sharedPut(key: string, value: unknown[]) {
+  try { if (JSON.stringify(value).length > 400_000) return; } catch { return; }
+  void rawRpc('put_read_result', { p_key: key, p_value: value }).catch(() => undefined);
+}
 
 export async function rpc<T = Row>(fn: RpcName, args: Record<string, unknown> = {}, ctx?: WriteContext): Promise<T[]> {
   if (!RPC_FUNCTIONS.includes(fn)) throw new Error(`Function not allowed: ${fn}`);
@@ -142,7 +165,13 @@ export async function rpc<T = Row>(fn: RpcName, args: Record<string, unknown> = 
   if (key === null) return rawRpc<T>(fn, args, ctx);
   const hit = readCache.has(key);
   if (!hit) {
-    const p = rawRpc<T>(fn, args).catch((e) => { readCache.delete(key); throw e; });
+    const p = (async () => {
+      const shared = await sharedGet(key);
+      if (shared !== undefined) return shared as T[];
+      const v = await rawRpc<T>(fn, args);
+      sharedPut(key, v as unknown[]);
+      return v;
+    })().catch((e) => { readCache.delete(key); throw e; });
     readCache.set(key, p as Promise<unknown[]>);
     if (readCache.size > 3000) readCache.delete(readCache.keys().next().value as string);
   }
