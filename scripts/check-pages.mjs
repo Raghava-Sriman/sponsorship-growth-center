@@ -3,7 +3,7 @@
 // Each page is loaded as the sponsorship head, as an owner (demo role cookie) and, where it matters, at a review-mode date.
 const BASE = (process.argv.find((a) => a.startsWith('http')) || 'http://localhost:3000').replace(/\/$/, '');
 const PAGES = ['/', '/about', '/brief', '/budgets', '/campaigns', '/changes', '/data', '/deadlines', '/deliverables', '/initiatives', '/log',
-  '/owners', '/payments', '/pipeline', '/plan', '/renewals', '/replay', '/report', '/results', '/tasks'];
+  '/owners', '/payments', '/pipeline', '/plan', '/renewals', '/replay', '/report', '/results', '/tasks', '/populations', '/proof'];
 const VARIANTS = [
   { label: 'head', cookie: '', suffix: '' },
   { label: 'owner Russel', cookie: 'sgc_role=T03', suffix: '' },
