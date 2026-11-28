@@ -1,0 +1,67 @@
+{
+  "at": "2026-11-28T21:13:42.334Z",
+  "base": "https://sponsorship-growth-center.vercel.app",
+  "live_calls": 3,
+  "results": [
+    {
+      "id": "Q1",
+      "q": "Did any cold deal remain confirmed on 15 Mar 2025?",
+      "as_of": "2025-03-15",
+      "at": "2026-11-28T21:13:26.733Z",
+      "status": "ok",
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "cached": false,
+      "tools": [
+        "get_funnel"
+      ],
+      "reply": "Yes – 1 cold‑deal was still confirmed on 15 Mar 2025.  \n\n- Confirmed cold deals: 1 [D]  \n- Confirmed cash value: ₹80,000 [D][S] (simulated receipt)  \n- Qualified cold brands: 23 [D]  \n- Opportunities from cold pipeline: 30 [D]  \n- Proposal‑to‑confirmed rate (cold): 0.0625 [D] (6.25 %)  \n\nMore certain with: a timestamped log of each cold deal’s confirmation status.",
+      "verdict": "pass",
+      "note": "Correct: 1 cold deal confirmed on 15 Mar 2025, Rs 80,000, with evidence tags. It did not mention that the sponsor withdrew on 20 Mar."
+    },
+    {
+      "id": "Q5",
+      "q": "What if warm conversion drops to 60%?",
+      "as_of": "2025-03-15",
+      "at": "2026-11-28T21:13:31.414Z",
+      "status": "data_only",
+      "provider": null,
+      "model": null,
+      "cached": false,
+      "tools": [
+        "get_targets",
+        "get_forecast",
+        "compare_campaigns",
+        "get_reply_rates_by_touch",
+        "run_plan_scenario"
+      ],
+      "reply": "**AI unavailable - showing data only** (as of 2025-03-15). No AI provider answered (every free quota is used up for now), so these are the app's own numbers for your question, written by code, not a model.\n\n- Confirmed partnerships: 17 of 28 [D]; qualified brands: 55 of 55 [D] (Sponsor revised plan).\n- Forecast: 24.6 deals projected vs 28 target [D]; coverage 0.8794.\n- compare campaigns: 6 rows [D], e.g. ₹0 (₹0.0L) confirmed value inr ₹0 (₹0.0L); ₹6,00,000 (₹6.0L) confirmed value inr ₹6,00,000 (₹6.0L); ₹80,000 (₹0.8L) confirmed value inr ₹80,000 (₹0.8L)\n\nMore certain with: an AI answer once a provider is available again (ask again later); the pages show every number in full.",
+      "verdict": "not answered by AI",
+      "note": "Every provider was out of free quota, so the app returned its labelled data-only answer (not a model answer). The scenario tool results were gathered but not explained."
+    },
+    {
+      "id": "Q9",
+      "q": "I changed the value of Evergreen Pantry (O048) from 90,000 to 1,80,000. What is the forecast now?",
+      "as_of": "2025-03-15",
+      "at": "2026-11-28T21:13:42.333Z",
+      "status": "ok",
+      "provider": "gemini",
+      "model": "gemini-flash-lite-latest",
+      "cached": false,
+      "tools": [
+        "describe_schema",
+        "get_forecast",
+        "run_plan_scenario"
+      ],
+      "reply": "As-of date: 2025-03-15.\n\nThe data can't answer this because opportunity values and user edits are not modifiable or tracked dynamically in the toolset (forecasts are computed from static source snapshots [D] and simulation rules [S]).\n\nMore certain with: A scenario tool supporting dynamic deal value modifications.",
+      "edit": {
+        "status": 200,
+        "error": null
+      },
+      "verdict": "fail",
+      "note": "The edit itself worked (change_stage returned 200 and the deal value doubled). The model then wrongly said the data cannot answer and did not report the new forecast: a wording failure of the model, recorded as it happened. The deterministic test E25 covers the same calculation."
+    }
+  ],
+  "reset_after": true,
+  "summary": "3 live calls used: 1 pass, 1 data-only (quota), 1 fail (model wording)"
+}
