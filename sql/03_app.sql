@@ -452,6 +452,8 @@ begin
   if eff < l.effective_at then
     raise exception 'effective_at % is before the latest version (%); history can only be appended', eff, l.effective_at;
   end if;
+  -- same instant as the latest version (e.g. a deal created and confirmed on the same as-of day): move one second on so this version is the latest
+  if eff = l.effective_at then eff := eff + interval '1 second'; end if;
   if p_owner_id is not null then
     select owner_name into v_owner_name from list_owners() where owner_id = p_owner_id;
     if v_owner_name is null then raise exception 'Unknown owner %', p_owner_id; end if;
@@ -544,24 +546,27 @@ begin
       if v_name is null then raise exception 'Unknown owner %', t->>'owner_id'; end if;
     end if;
     return query insert into tasks (title, description, owner_id, owner_name, related_opportunity_id, related_brand_id,
-        related_campaign_id, initiative_id, due_date, status, created_by)
+        related_campaign_id, initiative_id, due_date, status, created_by, source, rule_key)
       values (t->>'title', t->>'description', t->>'owner_id', coalesce(v_name, t->>'owner_name'),
         nullif(t->>'related_opportunity_id',''), nullif(t->>'related_brand_id',''), nullif(t->>'related_campaign_id',''),
-        nullif(t->>'initiative_id',''), nullif(t->>'due_date','')::date, coalesce(t->>'status','todo'), p_created_by)
+        nullif(t->>'initiative_id',''), nullif(t->>'due_date','')::date, coalesce(t->>'status','todo'), p_created_by,
+        case when t->>'source' in ('user','chatbot','rule') then t->>'source' when p_created_by = 'chatbot' then 'chatbot' else 'user' end,
+        nullif(t->>'rule_key',''))
       returning *;
   end loop;
 end $$;
 
 -- Overdue is judged against the as-of date (the app replays CampusFest 2025 history; default 15 Mar 2025).
+drop function if exists list_tasks(text, text, date, boolean, date, text);
 create or replace function list_tasks(p_owner_id text default null, p_status text default null,
   p_due_before date default null, p_open_only boolean default false, as_of date default null, p_initiative_id text default null)
 returns table (id bigint, title text, description text, owner_id text, owner_name text, related_opportunity_id text,
                related_brand_id text, related_campaign_id text, initiative_id text, due_date date, status text, created_by text,
-               created_at timestamptz, is_overdue boolean)
+               created_at timestamptz, is_overdue boolean, source text, rule_key text)
 language sql stable as $$
   select t.id, t.title, t.description, t.owner_id, t.owner_name, t.related_opportunity_id, t.related_brand_id,
          t.related_campaign_id, t.initiative_id, t.due_date, t.status, t.created_by, t.created_at,
-         t.status <> 'done' and t.due_date < coalesce(as_of, default_as_of())
+         t.status <> 'done' and t.due_date < coalesce(as_of, default_as_of()), t.source, t.rule_key
   from tasks t
   where (p_owner_id is null or t.owner_id = p_owner_id)
     and (p_initiative_id is null or t.initiative_id = p_initiative_id)
@@ -1140,11 +1145,14 @@ declare n int; v_actor text := edit_actor(); v_asof date := edit_as_of();
 begin
   perform skip_edit_log();
   delete from tasks where true;
+  delete from todo_dismissals where true;
   delete from opportunity_tiers where true;
   delete from opportunity_history where recorded_by = 'app';
   delete from payments where opportunity_id in (select opportunity_id from partner_opportunities where created_in_app);
   delete from partner_opportunities where created_in_app;
   delete from brand_qualification where recorded_by = 'app';
+  delete from deal_details where true;
+  delete from brands where brand_id like 'UB%';  -- brands created with a new deal (06_deals.sql)
   delete from costs where true; delete from budgets where true;
   delete from sponsor_campaigns where created_in_app;
   update sponsor_campaigns c set campaign_name = o.campaign_name, channel = o.channel, objective = o.objective,

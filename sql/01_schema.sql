@@ -17,7 +17,7 @@ end $$;
 
 drop table if exists att_checkins, att_registrations, att_people, att_targets cascade;
 drop table if exists renewals, deliverables, opportunity_tiers, tiers, team_roles cascade;
-drop table if exists edit_log, import_log, costs, budgets, tasks, considered_bets, initiatives, payments, assumptions, settings, flag_thresholds, sponsor_campaigns_original cascade;
+drop table if exists todo_dismissals, edit_log, import_log, costs, budgets, tasks, considered_bets, initiatives, payments, assumptions, settings, flag_thresholds, sponsor_campaigns_original cascade;
 drop table if exists sponsor_activations, opportunity_history, partner_opportunities, brand_qualification,
   sponsor_interactions, sponsor_campaigns, sponsor_contacts, brands, targets, event, field_guide, read_me cascade;
 drop sequence if exists app_history_seq;
@@ -137,7 +137,16 @@ create table tasks (
   due_date date,
   status text not null default 'todo' check (status in ('todo','doing','done')),
   created_by text not null default 'user' check (created_by in ('user','chatbot')),
+  -- source: who made the task: the user, the chatbot (confirmed draft) or a rule (an accepted to-do suggestion). rule_key names the rule.
+  source text not null default 'user' check (source in ('user','chatbot','rule')),
+  rule_key text,
   created_at timestamptz not null default now()
+);
+
+-- Rule-suggested to-dos the owner dismissed (so they do not come back). ref_id is a brand_id (handoff) or an opportunity_id (other rules).
+create table todo_dismissals (
+  rule_key text not null, ref_id text not null, dismissed_at timestamptz not null default now(),
+  primary key (rule_key, ref_id)
 );
 
 -- SIMULATED, not source data. See seed_payments() for the deterministic rule.

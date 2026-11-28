@@ -78,6 +78,27 @@ const ACTIONS: Record<string, (a: Args) => { fn: RpcName; args: Args }> = {
         p_support_type: str(a.support_type) ?? 'cash', p_effective_at: str(a.effective_at) ?? null },
     };
   },
+  new_deal: (a) => {
+    if (a.stage !== undefined && !['prospecting', 'contacted', 'proposal_sent', 'negotiating', 'partner_confirmed'].includes(String(a.stage))) throw new Error('Invalid stage');
+    if (a.support_type !== undefined && !['cash', 'in_kind'].includes(String(a.support_type))) throw new Error('Invalid support type');
+    if (a.tier && !['Associate', 'Partner', 'Gold', 'Title'].includes(String(a.tier))) throw new Error('Invalid tier');
+    const opt = (v: unknown) => (v === undefined || v === null || v === '' ? null : v);
+    return {
+      fn: 'new_deal',
+      args: { p_brand_id: str(a.brand_id) ?? null, p_brand_name: str(a.brand_name) ?? null, p_industry: str(a.industry) ?? null,
+        p_brand_owner_id: str(a.brand_owner_id) ?? null, p_campaign_id: str(a.campaign_id) ?? null, p_tier: str(a.tier) ?? null,
+        p_value_inr: opt(a.value_inr) === null ? null : num(a.value_inr), p_support_type: str(a.support_type) ?? 'cash',
+        p_owner_id: str(a.owner_id) ?? null, p_stage: str(a.stage) ?? 'proposal_sent', p_expected_sign_date: str(a.expected_sign_date) ?? null,
+        p_effective_at: str(a.effective_at) ?? null },
+    };
+  },
+  close_deal: (a) => {
+    if (!['lost', 'withdrawn'].includes(String(a.outcome))) throw new Error('Outcome must be lost or withdrawn');
+    if (!str(a.reason)?.trim()) throw new Error('A reason is required');
+    return { fn: 'close_deal', args: { p_opportunity_id: str(a.opportunity_id), p_outcome: a.outcome, p_reason: str(a.reason), p_effective_at: str(a.effective_at) ?? null } };
+  },
+  todo_accept: (a) => ({ fn: 'todo_accept', args: { p_rule_key: str(a.rule_key), p_ref_id: str(a.ref_id), p_as_of: str(a.as_of) ?? null, p_owner_id: str(a.owner_id) ?? null } }),
+  todo_dismiss: (a) => ({ fn: 'todo_dismiss', args: { p_rule_key: str(a.rule_key), p_ref_id: str(a.ref_id) } }),
   create_renewal_task: (a) => ({ fn: 'create_renewal_task', args: { p_opportunity_id: str(a.opportunity_id), p_as_of: str(a.as_of) ?? null } }),
   reset_demo: (a) => {
     if (a.confirm !== 'RESET') throw new Error('Reset needs confirmation');

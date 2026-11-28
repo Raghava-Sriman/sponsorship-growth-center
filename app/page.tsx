@@ -4,6 +4,7 @@ import { parseAsOf, inr, lakh, pct, istDate, withAsOf, n, label, isReviewMode } 
 import { Card, ErrorBox, Flag, Note, PageHeader, Sim, SimulatedBadge, Stat, TableWrap } from '@/components/ui';
 import { FunnelBars, TrendChart } from '@/components/charts';
 import { MyWork, TeamTable } from '@/components/team';
+import { MyTodos } from '@/components/todos';
 import { getRole } from '@/lib/server/role';
 import { TaskDraftButton } from '@/components/pipeline';
 
@@ -31,14 +32,17 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       rpc<R>('get_forecast_stages', { as_of: asOf }),
       rpcOne<R>('get_kind_overlap', { as_of: asOf }),
     ]);
-    const [audience, team, deadlines, tasks, brief] = await Promise.all([
+    const [audience, team, deadlines, tasks, brief, suggestions, progress, completion] = await Promise.all([
       rpcOne<R>('get_audience', { as_of: asOf }),
       rpc<R>('get_team', { as_of: asOf }),
       ownerId ? rpc<R>('get_deadlines', { as_of: asOf }) : Promise.resolve([] as R[]),
       ownerId ? rpc<R>('list_tasks', { p_owner_id: ownerId, p_open_only: true, as_of: asOf }) : Promise.resolve([] as R[]),
       rpc<R>('get_monday_brief', { as_of: asOf }),
+      ownerId ? rpc<R>('get_todo_suggestions', { as_of: asOf, p_owner_id: ownerId }) : Promise.resolve([] as R[]),
+      ownerId ? rpc<R>('get_todo_progress', { as_of: asOf, p_owner_id: ownerId }) : Promise.resolve([] as R[]),
+      ownerId ? Promise.resolve([] as R[]) : rpc<R>('get_team_completion', { as_of: asOf }),
     ]);
-    data = { targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap, audience, team, deadlines, tasks, brief };
+    data = { targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap, audience, team, deadlines, tasks, brief, suggestions, progress, completion };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
@@ -83,7 +87,12 @@ export default async function Overview({ searchParams }: { searchParams: Promise
 
       <TopActions rows={data.brief} asOf={asOf} review={review} ownerId={ownerId} myDeals={myDeals} />
 
-      {ownerId ? <MyWork name={myName} deals={myDeals} tasks={data.tasks} asOf={asOf} /> : <TeamTable rows={team} asOf={asOf} plan={{ actual: Number(t.partnerships_actual), goal: Number(t.partnerships_goal) }} />}
+      {ownerId ? (
+        <>
+          <MyTodos name={myName} tasks={data.tasks} suggestions={data.suggestions} progress={data.progress[0]} asOf={asOf} review={review} />
+          <MyWork name={myName} deals={myDeals} asOf={asOf} />
+        </>
+      ) : <TeamTable rows={team} asOf={asOf} completion={data.completion} plan={{ actual: Number(t.partnerships_actual), goal: Number(t.partnerships_goal) }} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Confirmed partnerships vs target" value={<>{t.partnerships_actual} <span className="text-base font-normal text-muted">/ {t.partnerships_goal}</span></>}

@@ -21,7 +21,7 @@ end $$;
 
 drop table if exists att_checkins, att_registrations, att_people, att_targets cascade;
 drop table if exists renewals, deliverables, opportunity_tiers, tiers, team_roles cascade;
-drop table if exists edit_log, import_log, costs, budgets, tasks, considered_bets, initiatives, payments, assumptions, settings, flag_thresholds, sponsor_campaigns_original cascade;
+drop table if exists todo_dismissals, edit_log, import_log, costs, budgets, tasks, considered_bets, initiatives, payments, assumptions, settings, flag_thresholds, sponsor_campaigns_original cascade;
 drop table if exists sponsor_activations, opportunity_history, partner_opportunities, brand_qualification,
   sponsor_interactions, sponsor_campaigns, sponsor_contacts, brands, targets, event, field_guide, read_me cascade;
 drop sequence if exists app_history_seq;
@@ -141,7 +141,16 @@ create table tasks (
   due_date date,
   status text not null default 'todo' check (status in ('todo','doing','done')),
   created_by text not null default 'user' check (created_by in ('user','chatbot')),
+  -- source: who made the task: the user, the chatbot (confirmed draft) or a rule (an accepted to-do suggestion). rule_key names the rule.
+  source text not null default 'user' check (source in ('user','chatbot','rule')),
+  rule_key text,
   created_at timestamptz not null default now()
+);
+
+-- Rule-suggested to-dos the owner dismissed (so they do not come back). ref_id is a brand_id (handoff) or an opportunity_id (other rules).
+create table todo_dismissals (
+  rule_key text not null, ref_id text not null, dismissed_at timestamptz not null default now(),
+  primary key (rule_key, ref_id)
 );
 
 -- SIMULATED, not source data. See seed_payments() for the deterministic rule.
@@ -1244,6 +1253,8 @@ begin
   if eff < l.effective_at then
     raise exception 'effective_at % is before the latest version (%); history can only be appended', eff, l.effective_at;
   end if;
+  -- same instant as the latest version (e.g. a deal created and confirmed on the same as-of day): move one second on so this version is the latest
+  if eff = l.effective_at then eff := eff + interval '1 second'; end if;
   if p_owner_id is not null then
     select owner_name into v_owner_name from list_owners() where owner_id = p_owner_id;
     if v_owner_name is null then raise exception 'Unknown owner %', p_owner_id; end if;
@@ -1336,24 +1347,27 @@ begin
       if v_name is null then raise exception 'Unknown owner %', t->>'owner_id'; end if;
     end if;
     return query insert into tasks (title, description, owner_id, owner_name, related_opportunity_id, related_brand_id,
-        related_campaign_id, initiative_id, due_date, status, created_by)
+        related_campaign_id, initiative_id, due_date, status, created_by, source, rule_key)
       values (t->>'title', t->>'description', t->>'owner_id', coalesce(v_name, t->>'owner_name'),
         nullif(t->>'related_opportunity_id',''), nullif(t->>'related_brand_id',''), nullif(t->>'related_campaign_id',''),
-        nullif(t->>'initiative_id',''), nullif(t->>'due_date','')::date, coalesce(t->>'status','todo'), p_created_by)
+        nullif(t->>'initiative_id',''), nullif(t->>'due_date','')::date, coalesce(t->>'status','todo'), p_created_by,
+        case when t->>'source' in ('user','chatbot','rule') then t->>'source' when p_created_by = 'chatbot' then 'chatbot' else 'user' end,
+        nullif(t->>'rule_key',''))
       returning *;
   end loop;
 end $$;
 
 -- Overdue is judged against the as-of date (the app replays CampusFest 2025 history; default 15 Mar 2025).
+drop function if exists list_tasks(text, text, date, boolean, date, text);
 create or replace function list_tasks(p_owner_id text default null, p_status text default null,
   p_due_before date default null, p_open_only boolean default false, as_of date default null, p_initiative_id text default null)
 returns table (id bigint, title text, description text, owner_id text, owner_name text, related_opportunity_id text,
                related_brand_id text, related_campaign_id text, initiative_id text, due_date date, status text, created_by text,
-               created_at timestamptz, is_overdue boolean)
+               created_at timestamptz, is_overdue boolean, source text, rule_key text)
 language sql stable as $$
   select t.id, t.title, t.description, t.owner_id, t.owner_name, t.related_opportunity_id, t.related_brand_id,
          t.related_campaign_id, t.initiative_id, t.due_date, t.status, t.created_by, t.created_at,
-         t.status <> 'done' and t.due_date < coalesce(as_of, default_as_of())
+         t.status <> 'done' and t.due_date < coalesce(as_of, default_as_of()), t.source, t.rule_key
   from tasks t
   where (p_owner_id is null or t.owner_id = p_owner_id)
     and (p_initiative_id is null or t.initiative_id = p_initiative_id)
@@ -1932,11 +1946,14 @@ declare n int; v_actor text := edit_actor(); v_asof date := edit_as_of();
 begin
   perform skip_edit_log();
   delete from tasks where true;
+  delete from todo_dismissals where true;
   delete from opportunity_tiers where true;
   delete from opportunity_history where recorded_by = 'app';
   delete from payments where opportunity_id in (select opportunity_id from partner_opportunities where created_in_app);
   delete from partner_opportunities where created_in_app;
   delete from brand_qualification where recorded_by = 'app';
+  delete from deal_details where true;
+  delete from brands where brand_id like 'UB%';  -- brands created with a new deal (06_deals.sql)
   delete from costs where true; delete from budgets where true;
   delete from sponsor_campaigns where created_in_app;
   update sponsor_campaigns c set campaign_name = o.campaign_name, channel = o.channel, objective = o.objective,
@@ -3058,13 +3075,253 @@ $$;
 
 
 -- ===== 06_deals.sql =====
--- 06_deals.sql: New deal (user-created brands and opportunities, U-prefixed ids), mark lost / withdrawn with reason.
+-- 06_deals.sql: New deal (user-created brands and opportunities, ids prefixed "U") and mark lost / withdrawn with a required reason.
 -- Loaded after 05_insights.sql and before 04_security.sql.
+-- Id scheme (one sequence, user_seq): brand UB0001, opportunity UO0002, opportunity history UH0003, qualification history UQ0004.
+-- Rows are shaped like the source data (brands, brand_qualification, partner_opportunities, opportunity_history) and flagged
+-- created_in_app / recorded_by = 'app', so reset_demo_data() removes them and the as-of views read them like any other row.
+
+create sequence if not exists user_seq;
+
+-- App-only details per opportunity: the expected sign date entered with a new deal and the reason a deal was closed lost / withdrawn.
+-- Applies to source opportunities too (a reason can be recorded for any deal), so reset_demo_data() clears the whole table.
+drop table if exists deal_details cascade;
+create table deal_details (
+  opportunity_id text primary key references partner_opportunities(opportunity_id) on delete cascade,
+  expected_sign_date date,
+  close_reason text,
+  updated_at timestamptz not null default now()
+);
+create trigger log_deal_details after insert or update on deal_details for each row execute function log_edit('opportunity_id');
+
+create or replace function list_deal_details()
+returns table (opportunity_id text, expected_sign_date date, close_reason text)
+language sql stable as $$ select opportunity_id, expected_sign_date, close_reason from deal_details $$;
+
+-- Brand picker: every brand, optionally filtered by a case-insensitive name search. user_created = added in the app (UB ids).
+create or replace function list_brands(p_q text default null)
+returns table (brand_id text, brand_name text, industry text, owner_id text, owner_name text, user_created boolean)
+language sql stable as $$
+  select b.brand_id, b.brand_name, b.industry, b.owner_id, b.owner_name, b.brand_id like 'UB%'
+  from brands b
+  where p_q is null or btrim(p_q) = '' or b.brand_name ilike '%' || btrim(p_q) || '%'
+  order by b.brand_name, b.brand_id
+$$;
+
+-- New deal. Either an existing brand (p_brand_id) or a new one (p_brand_name + p_industry + p_brand_owner_id; duplicate names rejected,
+-- ignoring case and extra spaces). Writes: brand (new only), a 'qualified' qualification version (only if the brand is not already
+-- qualified on the date), the opportunity, and its first history version dated p_effective_at. Value = p_value_inr, else the tier price.
+-- A tier (Associate 60k / Partner 95k / Gold 1.5L / Title 2.5L) is assigned through assign_tier, so Gold/Title category exclusivity and slot
+-- limits apply. A cash deal created at partner_confirmed gets its simulated invoice, like confirming it later does.
+create or replace function new_deal(
+  p_brand_id text default null, p_brand_name text default null, p_industry text default null, p_brand_owner_id text default null,
+  p_campaign_id text default null, p_tier text default null, p_value_inr numeric default null, p_support_type text default 'cash',
+  p_owner_id text default null, p_stage text default 'proposal_sent', p_expected_sign_date date default null,
+  p_effective_at timestamptz default null)
+returns opportunity_history language plpgsql as $$
+declare
+  eff timestamptz := coalesce(p_effective_at, now()); d date := ist_date(coalesce(p_effective_at, now()));
+  b brands; camp sponsor_campaigns; v_bid text; v_name text; v_bowner text; v_bowner_name text; v_acct text; v_acct_name text;
+  v_val numeric; v_price numeric; v_id text; v_cur text; v_later int; r opportunity_history; terms int := setting_num('payment_terms_days', 21)::int;
+begin
+  if is_review_mode(d) then raise exception 'Review mode (% is after the event): results only, no new deals', d; end if;
+  if p_stage not in ('prospecting','contacted','proposal_sent','negotiating','partner_confirmed') then raise exception 'Invalid stage for a new deal'; end if;
+  if p_support_type not in ('cash','in_kind') then raise exception 'Support type must be cash or in_kind'; end if;
+  select * into camp from sponsor_campaigns where sponsor_campaign_id = p_campaign_id;
+  if camp.sponsor_campaign_id is null then raise exception 'Choose a channel / campaign'; end if;
+  if p_tier is not null and p_tier <> '' then
+    select price_inr into v_price from tiers where tier = p_tier;
+    if v_price is null then raise exception 'Unknown tier %', p_tier; end if;
+  end if;
+  v_val := coalesce(p_value_inr, v_price);
+  if v_val is null or v_val <= 0 then raise exception 'Enter a value or choose a tier'; end if;
+
+  if p_brand_id is not null and p_brand_id <> '' then
+    select * into b from brands where brand_id = p_brand_id;
+    if b.brand_id is null then raise exception 'Unknown brand %', p_brand_id; end if;
+    if exists (select 1 from opportunities_asof(d) o where o.brand_id = b.brand_id and o.is_open) then
+      raise exception '% already has an open opportunity', b.brand_name;
+    end if;
+    v_bid := b.brand_id; v_name := b.brand_name; v_bowner := b.owner_id; v_bowner_name := b.owner_name;
+  else
+    v_name := regexp_replace(btrim(coalesce(p_brand_name, '')), '[[:space:]]+', ' ', 'g');
+    if v_name = '' then raise exception 'Brand name is required'; end if;
+    if exists (select 1 from brands x where lower(regexp_replace(btrim(x.brand_name), '[[:space:]]+', ' ', 'g')) = lower(v_name)) then
+      raise exception 'A brand named "%" already exists: choose it from the list instead', v_name;
+    end if;
+    if btrim(coalesce(p_industry, '')) = '' then raise exception 'Industry is required for a new brand'; end if;
+    select owner_name into v_bowner_name from list_owners() where owner_id = p_brand_owner_id;
+    if v_bowner_name is null then raise exception 'Choose the brand owner (unknown owner %)', coalesce(p_brand_owner_id, 'none'); end if;
+    v_bowner := p_brand_owner_id;
+    v_bid := 'UB' || lpad(nextval('user_seq')::text, 4, '0');
+    insert into brands (brand_name, industry, owner_name, created_at, brand_id, owner_id)
+    values (v_name, btrim(p_industry), v_bowner_name, eff, v_bid, v_bowner);
+    insert into edit_log (actor, action, entity, entity_id, new_value, as_of, note)
+    values (edit_actor(), 'create', 'brands', v_bid, v_name || ' (' || btrim(p_industry) || ', owner ' || v_bowner_name || ')', d, 'brand created with a new deal');
+  end if;
+
+  v_acct := coalesce(nullif(p_owner_id, ''), v_bowner);
+  select owner_name into v_acct_name from list_owners() where owner_id = v_acct;
+  if v_acct_name is null then raise exception 'Unknown account owner %', v_acct; end if;
+
+  -- qualification: a deal implies the brand is qualified on that date
+  select qualification_status into v_cur from brand_qualification
+   where brand_id = v_bid and effective_at <= eff order by effective_at desc, history_id desc limit 1;
+  select count(*) into v_later from brand_qualification where brand_id = v_bid and effective_at > eff;
+  if v_later > 0 then raise exception 'The brand has a qualification dated after %; history can only be appended', eff; end if;
+  if v_cur is distinct from 'qualified' then
+    insert into brand_qualification (brand_name, qualification_status, reason, source_campaign_name, effective_at, history_id, brand_id,
+      sponsor_campaign_id, recorded_by, recorded_at)
+    values (v_name, 'qualified', 'Deal created in the app', camp.campaign_name, eff, 'UQ' || lpad(nextval('user_seq')::text, 4, '0'), v_bid,
+      camp.sponsor_campaign_id, 'app', now());
+  end if;
+
+  v_id := 'UO' || lpad(nextval('user_seq')::text, 4, '0');
+  insert into partner_opportunities (opportunity_name, brand_name, primary_contact_name, originating_campaign_name, support_type, created_at,
+    opportunity_id, brand_id, primary_contact_id, sponsor_campaign_id, created_in_app)
+  values (v_name || ' festival partnership (user-created)', v_name, null, camp.campaign_name, p_support_type, eff, v_id, v_bid, null,
+    camp.sponsor_campaign_id, true);
+  insert into opportunity_history (opportunity_name, brand_name, stage, proposed_value_inr, confirmed_value_inr, owner_name, effective_at,
+    history_id, opportunity_id, brand_id, owner_id, recorded_by, recorded_at)
+  values (v_name || ' festival partnership (user-created)', v_name, p_stage, v_val, case when p_stage = 'partner_confirmed' then v_val else 0 end,
+    v_acct_name, eff, 'UH' || lpad(nextval('user_seq')::text, 4, '0'), v_id, v_bid, v_acct, 'app', now())
+  returning * into r;
+  insert into deal_details (opportunity_id, expected_sign_date) values (v_id, p_expected_sign_date);
+
+  if p_tier is not null and p_tier <> '' then perform assign_tier(v_id, p_tier, false, d); end if;
+  if p_stage = 'partner_confirmed' and p_support_type = 'cash' then
+    insert into payments (opportunity_id, invoice_amount_inr, invoice_date, due_date, received_amount_inr, received_at, note)
+    values (v_id, v_val, d, d + terms, v_val, ((d + terms)::text || ' 12:00:00+05:30')::timestamptz,
+            'SIMULATED: auto-created with a new deal confirmed in the app; received on the due date');
+  end if;
+  return r;
+end $$;
+
+-- Mark a deal lost or withdrawn. The reason is required; a new history version is inserted (nothing is overwritten) and the reason is
+-- kept in deal_details and in the edit log.
+create or replace function close_deal(p_opportunity_id text, p_outcome text, p_reason text, p_effective_at timestamptz default null)
+returns opportunity_history language plpgsql as $$
+declare r opportunity_history; cur text; v_reason text := btrim(coalesce(p_reason, '')); d date := ist_date(coalesce(p_effective_at, now()));
+begin
+  if is_review_mode(d) then raise exception 'Review mode (% is after the event): results only, no edits to deals', d; end if;
+  if p_outcome not in ('lost', 'withdrawn') then raise exception 'Outcome must be lost or withdrawn'; end if;
+  if v_reason = '' then raise exception 'A reason is required to mark a deal %', p_outcome; end if;
+  select stage into cur from opportunity_history where opportunity_id = p_opportunity_id order by effective_at desc, history_id desc limit 1;
+  if cur is null then raise exception 'Unknown opportunity %', p_opportunity_id; end if;
+  if cur in ('lost', 'withdrawn') then raise exception 'This deal is already %', cur; end if;
+  r := change_opportunity_stage(p_opportunity_id, p_outcome, p_effective_at);
+  insert into deal_details (opportunity_id, close_reason) values (p_opportunity_id, v_reason)
+  on conflict (opportunity_id) do update set close_reason = excluded.close_reason, updated_at = now();
+  return r;
+end $$;
 
 
 -- ===== 07_todos.sql =====
 -- 07_todos.sql: My to-dos (rule-suggested items, accept / dismiss), completion progress for the head view.
 -- Loaded after 06_deals.sql and before 04_security.sql.
+
+-- ---------- rule-suggested to-dos ----------
+-- Four deterministic rules over the snapshot as of the date. Nothing is written until the owner clicks Accept.
+--   handoff   Brand owners:   a qualified brand with no opportunity for MORE than 5 days -> hand it to an account owner (owner = brands.owner_id).
+--   proposal  Account owners: an open opportunity still before proposal_sent 5+ days after its brand qualified (owner = opportunity owner).
+--   escalate  Account owners: an open deal that is not confirmed and past T-30 (MoU lock) -> escalate to the head.
+--   chase     Account owners: a confirmed cash deal whose (simulated) invoice is due before T-7, already due on the date, and not received.
+-- A suggestion is hidden when (a) an open task with the same rule_key already covers the same brand (handoff) or opportunity (others),
+-- or (b) the owner dismissed it (todo_dismissals). No suggestions in review mode (after the event).
+create or replace function get_todo_suggestions(as_of date, p_owner_id text default null)
+returns table (rule_key text, ref_id text, brand_id text, brand_name text, opportunity_id text, owner_id text, owner_name text,
+               title text, detail text, due_date date, simulated boolean)
+language sql stable as $$
+  with cand as (
+    select 'handoff'::text rk, i.brand_id rid, i.brand_id bid, i.brand_name bname, null::text oid, i.owner_id oo, i.owner_name oname,
+           'Hand off ' || i.brand_name || ' to an account owner' ttl,
+           'Qualified ' || i.days_since_qualified || ' days ago with no opportunity (limit 5 days). Brand owner: ' || coalesce(i.owner_name, 'none') || '.' det,
+           false sim
+    from list_idle_qualified(as_of) i
+    where i.days_since_qualified > 5
+    union all
+    select 'proposal', o.opportunity_id, o.brand_id, o.brand_name, o.opportunity_id, o.owner_id, o.owner_name,
+           'Send the proposal: ' || o.opportunity_name,
+           'Still ' || o.stage || ' ' || (as_of - ist_date(q.first_qualified_at)) || ' days after ' || o.brand_name || ' qualified (limit 5 days).',
+           false
+    from opportunities_asof(as_of) o
+    join qualification_asof(as_of) q on q.brand_id = o.brand_id
+    where o.is_open and o.stage in ('prospecting', 'contacted') and not o.ever_proposal
+      and q.first_qualified_at is not null and as_of - ist_date(q.first_qualified_at) >= 5
+    union all
+    select 'escalate', d.opportunity_id, d.brand_id, d.brand_name, d.opportunity_id, d.owner_id, d.owner_name,
+           'Escalate: ' || d.opportunity_name || ' is past T-30',
+           'Not confirmed after T-30 (MoU lock ' || to_char(d.t30_date, 'DD Mon') || '); stage ' || d.stage || '. Close it, or ask the head to decide.',
+           false
+    from get_deadlines(as_of) d
+    where d.red_t30
+    union all
+    select 'chase', d.opportunity_id, d.brand_id, d.brand_name, d.opportunity_id, d.owner_id, d.owner_name,
+           'Chase payment: ' || d.brand_name,
+           'Simulated invoice due ' || to_char(d.due_date, 'DD Mon') || ' (before T-7, ' || to_char(d.t7_date, 'DD Mon') || '), not received. Payments are simulated.',
+           true
+    from get_deadlines(as_of) d
+    where d.stage = 'partner_confirmed' and d.support_type = 'cash' and not d.received
+      and d.due_date is not null and d.due_date <= as_of and d.due_date < d.t7_date
+  )
+  select c.rk, c.rid, c.bid, c.bname, c.oid, c.oo, c.oname, c.ttl, c.det, as_of + 2, c.sim
+  from cand c
+  where not is_review_mode(as_of)
+    and (p_owner_id is null or c.oo = p_owner_id)
+    and not exists (select 1 from todo_dismissals x where x.rule_key = c.rk and x.ref_id = c.rid)
+    and not exists (select 1 from tasks t where t.status <> 'done' and t.rule_key = c.rk
+                    and coalesce(t.related_opportunity_id, t.related_brand_id) = coalesce(c.oid, c.bid))
+  order by c.oo, c.rk, c.rid
+$$;
+
+-- Accept: the suggestion becomes a task (source 'rule', created_by 'user'), due 2 days after the as-of date.
+create or replace function todo_accept(p_rule_key text, p_ref_id text, p_as_of date default null, p_owner_id text default null)
+returns tasks language plpgsql as $$
+declare s record; r tasks; d date := coalesce(p_as_of, default_as_of());
+begin
+  select * into s from get_todo_suggestions(d, p_owner_id) g where g.rule_key = p_rule_key and g.ref_id = p_ref_id;
+  if s.ref_id is null then raise exception 'No such suggestion (already accepted, dismissed or no longer applies)'; end if;
+  select * into r from create_tasks(jsonb_build_array(jsonb_build_object(
+    'title', s.title, 'description', s.detail, 'owner_id', s.owner_id, 'due_date', s.due_date, 'source', 'rule', 'rule_key', s.rule_key,
+    'related_brand_id', s.brand_id, 'related_opportunity_id', s.opportunity_id)), 'user');
+  return r;
+end $$;
+
+-- Dismiss: remembered, so the suggestion does not come back (reset_demo_data clears dismissals).
+create or replace function todo_dismiss(p_rule_key text, p_ref_id text) returns int language plpgsql as $$
+begin
+  insert into todo_dismissals (rule_key, ref_id) values (p_rule_key, p_ref_id) on conflict do nothing;
+  return 1;
+end $$;
+
+-- ---------- completion progress ----------
+-- "This week" = the 7 calendar days ending on the as-of date (as_of - 6 .. as_of, inclusive).
+-- Planned this week = the owner's tasks (any status) due in that window. Done this week = those of them with status done.
+-- Overdue = open tasks due before the as-of date (any age). Completion % = done / planned (null when nothing was planned).
+-- Counts only: no task titles or lists, so the head view can show it.
+create or replace function get_todo_progress(as_of date, p_owner_id text default null)
+returns table (owner_id text, owner_name text, planned_week int, done_week int, completion_pct numeric, open_tasks int, overdue_tasks int)
+language sql stable as $$
+  select w.owner_id, w.owner_name,
+    (select count(*) from tasks t where t.owner_id = w.owner_id and t.due_date between as_of - 6 and as_of)::int,
+    (select count(*) from tasks t where t.owner_id = w.owner_id and t.due_date between as_of - 6 and as_of and t.status = 'done')::int,
+    round(100.0 * (select count(*) from tasks t where t.owner_id = w.owner_id and t.due_date between as_of - 6 and as_of and t.status = 'done')
+      / nullif((select count(*) from tasks t where t.owner_id = w.owner_id and t.due_date between as_of - 6 and as_of), 0), 0),
+    (select count(*) from tasks t where t.owner_id = w.owner_id and t.status <> 'done')::int,
+    (select count(*) from tasks t where t.owner_id = w.owner_id and t.status <> 'done' and t.due_date < as_of)::int
+  from list_owners() w
+  where p_owner_id is null or w.owner_id = p_owner_id
+  order by w.owner_id
+$$;
+
+-- Head view: per-person completion %, overdue count and at-risk deals (T-30), counts only.
+create or replace function get_team_completion(as_of date)
+returns table (owner_id text, owner_name text, planned_week int, done_week int, completion_pct numeric, overdue_tasks int, at_risk_t30 int, red_deadlines int)
+language sql stable as $$
+  select p.owner_id, p.owner_name, p.planned_week, p.done_week, p.completion_pct, p.overdue_tasks, t.at_risk_t30, t.red_deadlines
+  from get_todo_progress(as_of) p join get_team(as_of) t on t.owner_id = p.owner_id
+  order by p.owner_id
+$$;
 
 
 -- ===== 04_security.sql =====

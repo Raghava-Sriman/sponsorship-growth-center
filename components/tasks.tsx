@@ -9,7 +9,7 @@ type Initiative = { id: string; name: string };
 type Task = {
   id: number; title: string; description: string | null; owner_id: string | null; owner_name: string | null;
   related_opportunity_id: string | null; related_brand_id: string | null; related_campaign_id: string | null; initiative_id: string | null;
-  due_date: string | null; status: string; created_by: string; created_at: string; is_overdue: boolean;
+  due_date: string | null; status: string; created_by: string; created_at: string; is_overdue: boolean; source?: string;
 };
 
 export function TaskFilters({ owners, initiatives = [] }: { owners: Owner[]; initiatives?: Initiative[] }) {
@@ -115,7 +115,7 @@ export function TaskRow({ t, owners, initiatives = [] }: { t: Task; owners: Owne
             <option value="">no initiative</option>
             {initiatives.map((i) => <option key={i.id} value={i.id}>{i.id} {i.name}</option>)}
           </select>
-          <span>· by {t.created_by}</span>
+          <span>· source: {t.source ?? t.created_by}</span>
         </div>
         {err && <div className="text-xs text-bad">{err}</div>}
       </td>
