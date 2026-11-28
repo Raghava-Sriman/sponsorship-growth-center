@@ -35,6 +35,87 @@ Navigation follows the season. A **weekly loop** runs across the top (Measure �
 
 ---
 
+## How to use the app
+
+**What it is for.** The Sponsorship Growth Center is a command center for the sponsorship team of CampusFest. It tells the team where the sponsor funnel stands against the target (28 confirmed partnerships, cash in before the fest), where deals are stuck, and what to do this week. It is built for the team, not for sponsors. An analyst panel ("Ask the analyst", bottom right of every page) answers questions from the same numbers.
+
+Open the live app, keep the **As of** date at 15 Mar 2025 (the default), and use the **Demo: switch role** menu at the top to move between roles. There is no login; the role only changes what you see.
+
+### Walkthrough by role
+
+**Sponsorship head** (role "Sponsorship head"). You see everyone, so you start from the totals and the exceptions.
+1. **Command center** (`/`): north star (cash received before the fest, simulated), forecast to event day, open pipeline, days left, then **Top 3 actions this week** and the **team table** (brands, open deals, confirmed, done/planned this week, completion %, overdue, deals that missed T-30, red deadlines, team totals vs plan). The head sees counts per person, not individual task lists.
+2. **Campaigns**: which sources to scale, change or stop. **Initiatives**: the five bets with their red / amber / green flags.
+3. **Deadlines**: a bar per open deal with T-40, T-35, T-30 and T-7 markers. A banner appears when too many deals are red.
+
+![Command center, head view](docs/screenshots/home-head.png)
+![Deadlines](docs/screenshots/deadlines-head.png)
+![Campaigns](docs/screenshots/campaigns-head.png)
+
+**Account owner** (for example "Owner: Meera Iyer"; owns opportunities). You see only your own work.
+- **My to-dos** on the home page: your open tasks plus items the rules suggest (proposal not sent 5 days after qualifying, deal past T-30 and not confirmed, cash due before T-7 not received). **Accept** turns a suggestion into a task; **Dismiss** hides it.
+- **Pipeline**: your deals, with stage, value and days since the last change.
+
+![Home, account owner view with My to-dos](docs/screenshots/home-account-owner.png)
+![Tasks, account owner](docs/screenshots/todos-account-owner.png)
+
+**Brand owner** (for example "Owner: Kabir Shah"; owns brands, no opportunities yet). Your to-dos are hand-offs: a brand that has been qualified for more than 5 days with no opportunity should be given to an account owner.
+
+![Home, brand owner view](docs/screenshots/home-brand-owner.png)
+
+### How to
+
+| Task | Where and what to do |
+|---|---|
+| Add a deal | **Pipeline** > **New deal** (or the **+** button on the home page). Pick an existing brand (type to search) or create one (name, industry, brand owner; a duplicate name is rejected). Choose the campaign, tier (60k / 95k / 1.5L / 2.5L or a custom value), cash or in-kind, account owner, stage and expected sign date. New records get a **U** prefix (UB brand, UO opportunity). Gold and Title tiers allow one sponsor per category. |
+| Move a stage | **Pipeline**, stage menu on the deal's row. This adds a new history row dated to the as-of date; nothing old is overwritten. Choosing lost or withdrawn asks for a reason. |
+| Mark a payment received | **Payments**, edit the invoice: received amount and date. Payments are simulated. |
+| Accept a to-do | Owner view, **My to-dos**, **Accept** (becomes a task with source "rule") or **Dismiss**. Tick the checkbox to complete a task. |
+| Ask the analyst | Click **Ask the analyst**. Try "Why are we behind on partnerships?", then "What should we do this week?". It drafts tasks but never saves them; you confirm. |
+| Change an assumption | **Plan**, the assumptions table: edit a value and the 2026 plan recalculates. |
+| Reset the demo data | **Edit log** > **Reset demo data**, type RESET. This removes every change made in the app and restores the seeded data. |
+
+![Pipeline](docs/screenshots/pipeline-head.png)
+![Plan](docs/screenshots/plan-head.png)
+
+### What is real and what is simulated
+
+Every number carries a tag in the analyst's answers: **[D]** from the dataset (Sponsor_Dataset.xlsx), **[A]** an assumption or model output (the 2026 plan, close rates, thresholds), **[S]** simulated.
+
+- **Simulated** (labelled "simulated, not source data" on screen): `payments` (one invoice per confirmed cash deal, due 21 days later; see "Simulated payments rule"), `costs` and `budgets`, `deliverables`, and the demo role.
+- **Dataset** (read-mostly): brands, contacts, campaigns, interactions, qualification history, opportunities and their history, activations, targets, event.
+- **Yours**: tasks, dismissed to-dos, and any history rows, brands or opportunities you add (U-prefixed). Reset removes them.
+- Confirmed value is a **reported** value, not cash received. In-kind never counts as cash. Activations are associations, not proof of uplift.
+
+### Glossary
+
+| Term | Meaning |
+|---|---|
+| T-40, T-35, T-30, T-7 | Days before the event (12 Apr 2025, 10:00): T-40 last day to send a proposal, T-35 sign-by date (so net-14 cash falls due before the fest), T-30 MoU lock (deal must be confirmed), T-7 cash chase (unpaid cash becomes red). |
+| Prospect | A brand with a first outreach, introduction or web-inbound touch. |
+| Qualified | The latest qualification version of a brand is "qualified". |
+| Idle qualified brand | Qualified, but no opportunity yet. |
+| Opportunity | A deal with a stage: prospecting, contacted, proposal_sent, negotiating, partner_confirmed, lost, withdrawn. |
+| Warm / cold | Warm: introductions and web inbound (SC02, SC04, SC05). Cold: email and LinkedIn outreach (SC01, SC03, SC06). |
+| Review mode | Any date after the event (13 Apr 2025): the app shows results only and makes no recommendations or tasks. |
+| As-of date | The app shows the state of the data at the end of that day (IST): the latest history version on or before it, and only interactions that had already happened. |
+
+### How data flows
+
+```mermaid
+flowchart LR
+  X[Sponsor_Dataset.xlsx<br/>Attendee_Dataset.xlsx] -->|seed: dedupe on stable IDs| P[(Postgres tables)]
+  P --> V[Views and SQL functions<br/>as-of snapshots, metrics, flags, forecast]
+  V --> W[Pages<br/>command center, pipeline, deadlines, ...]
+  V --> C[Analyst tools<br/>the model calls SQL, never reads tables]
+  W -->|edit: stage, payment, task, new deal| A[Server routes]
+  C -->|draft tasks, you confirm| A
+  A -->|insert history rows, never overwrite| P
+  A --> L[(Edit log)]
+```
+
+For the reasoning behind the rules and every judgment call, see [DECISIONS.md](DECISIONS.md).
+
 ## Setup
 
 Requires Node 20+ (tested on Node 22). Python 3 is optional (cross-check tests; pandas and openpyxl for the analysis script).
@@ -260,7 +341,7 @@ Turn on **Guided demo** (top right) to be walked through these steps; each step 
 2. **Diagnose: owner load.** Open **Team**. Ask: **"Which owners should take those brands?"** → Brands stall at the handoff: Kabir owns 126 of 180 brands and no opportunities. Riya and Nisha carry 11 open deals each and Meera Iyer 8; the 7-day rule assigns each idle brand to the account owner with the lowest load (open opportunities + open tasks).
 3. **Decide: rebalance.** **Pipeline → Idle qualified brands**: the "Assign to" column (Meera 6, Nisha 3, Riya 2; Kabir 0 because he owns no opportunities), escalate marks on brands waiting 7+ days. **Initiatives**: bet 2 is red (1 of 48 within 7 days; 18 idle).
 4. **Execute.** Ask: **"Create tasks for them"** → a draft of 11 proposal tasks with the rebalanced owners → **Confirm** → **Tasks** shows 11.
-5. **Measure.** On Pipeline click **Proposal sent** for the idle brands → idle warm 11 → 0, forecast 32 → 37.7 deals, coverage 114% → 135%. The 7-day rate stays 1 of 48: those brands already waited.
+5. **Measure.** On Pipeline click **Proposal sent** for the idle brands → idle warm 11 → 0, the forecast stays at 27 of 28 until opportunities are created: tasks never move it, but each proposal that opens an opportunity does. The 7-day rate stays 1 of 48: those brands already waited.
 6. **Move a deal.** Pipeline → *Cedar Learning festival partnership* (O032) → **partner confirmed** → **Save** → home shows 18 of 28; a simulated invoice appears; **Edit log** shows old and new stage.
 7. Ask: **"How much of that is cash in hand?"** → contracted vs scheduled vs collected; ₹3,15,000 received by 15 Mar, flagged simulated [S].
 8. **Plan:** 2025 ₹14.0L (modelled), Low ₹6.2L, Base ₹16.4L, Stretch ₹28.3L (depends on the renewal rate); ceiling ₹31.9L; click **8 weeks** → over capacity. Ask: **"What if the Base close rate is 40%?"** → ₹11.0L [A].
