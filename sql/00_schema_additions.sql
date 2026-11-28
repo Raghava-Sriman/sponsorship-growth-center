@@ -1,0 +1,42 @@
+-- 00_schema_additions.sql: IDEMPOTENT additions to an existing database (never removes a table, safe to run any number of times).
+-- Used by sql/supabase_migrate.sql (see scripts/build-migrate-sql.mjs). A fresh database gets the full schema from 01_schema.sql instead.
+-- Tables and columns added since the first Supabase deployment:
+
+create table if not exists todo_dismissals (
+  rule_key text not null, ref_id text not null, dismissed_at timestamptz not null default now(),
+  primary key (rule_key, ref_id)
+);
+
+create table if not exists tiers (
+  tier text primary key, price_inr numeric not null, slot_pool text not null, pool_slots int not null,
+  exclusive boolean not null default false, note text, sort_order int not null default 0
+);
+
+create table if not exists opportunity_tiers (
+  opportunity_id text primary key references partner_opportunities(opportunity_id) on delete cascade,
+  tier text not null references tiers(tier), addon boolean not null default false,
+  assigned_at timestamptz not null default now(), assigned_as_of date
+);
+
+create table if not exists team_roles (
+  role text primary key, people int not null, owns text, initiative_ids text, source text not null default 'assumption', sort_order int
+);
+
+create sequence if not exists user_seq;
+
+create table if not exists deal_details (
+  opportunity_id text primary key references partner_opportunities(opportunity_id) on delete cascade,
+  expected_sign_date date,
+  close_reason text,
+  updated_at timestamptz not null default now()
+);
+
+alter table initiatives add column if not exists owner_role text;
+alter table initiatives add column if not exists mechanism text;
+alter table partner_opportunities add column if not exists created_in_app boolean not null default false;
+alter table tasks add column if not exists source text not null default 'user';
+alter table tasks add column if not exists rule_key text;
+do $$ begin
+  alter table tasks add constraint tasks_source_check check (source in ('user', 'chatbot', 'rule'));
+exception when duplicate_object then null; end $$;
+update tasks set source = 'chatbot' where created_by = 'chatbot' and source = 'user';

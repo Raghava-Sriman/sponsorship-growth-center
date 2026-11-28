@@ -1,6 +1,6 @@
 -- Supabase only. All writes go through Next.js server routes that use the service-role key (server-side only).
 -- RLS is on for every table. anon / authenticated keys may only READ (select policy); they cannot write.
--- Functions (including every write function) are executable by service_role only.
+-- Write functions (volatile) are executable by service_role only. Read functions (stable / immutable: they cannot write) may also be called with the anon key.
 do $$
 declare t text;
 begin
@@ -19,4 +19,12 @@ grant usage, select on all sequences in schema public to service_role;
 
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on all functions in schema public to service_role;
+do $
+declare f record;
+begin
+  for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' and p.prokind = 'f' and p.provolatile in ('s', 'i') loop
+    execute format('grant execute on function %s to anon, authenticated', f.sig);
+  end loop;
+end $;
 notify pgrst, 'reload schema';

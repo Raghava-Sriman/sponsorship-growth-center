@@ -109,6 +109,41 @@ before(async () => {
 });
 after(async () => db && (await db.close()));
 
+
+// Read functions (everything before the "// writes" comment in the allow-list) whose only required argument is as_of (or none) are really called.
+function readFunctions() {
+  const dbts = fs.readFileSync(path.join(ROOT, 'lib/server/db.ts'), 'utf8');
+  const start = dbts.indexOf('RPC_FUNCTIONS'); const end = dbts.indexOf('as const', start);
+  const list = dbts.slice(start, end);
+  const reads = list.slice(0, list.indexOf('// writes'));
+  return [...reads.matchAll(/'([a-z_0-9]+)'/g)].map((m) => m[1]).filter((n) => n !== 'RPC_FUNCTIONS');
+}
+describe(`every read RPC the app uses can be called (${TARGET})`, () => {
+  test('each read function with only an as_of argument returns without error for 15 Mar 2025 and 20 Apr 2025', async () => {
+    const problems = []; let called = 0;
+    for (const name of readFunctions()) {
+      const overloads = sig.get(name);
+      if (!overloads) { problems.push(name + ': does not exist'); continue; }
+      const o = overloads.find((x) => [...x.params].every(([k, def]) => def || k === 'as_of'));
+      if (!o) continue; // needs other required arguments: covered by the signature test
+      for (const day of ['2025-03-15', '2025-04-20']) {
+        try {
+          if (TARGET === 'local') {
+            await db.query(`select * from ${name}(${o.params.has('as_of') ? "as_of => '" + day + "'" : ''})`);
+          } else {
+            const url = process.env.NEXT_PUBLIC_SUPABASE_URL.trim(); const key = process.env.SUPABASE_SERVICE_ROLE_KEY.trim();
+            const res = await fetch(url + '/rest/v1/rpc/' + name, { method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify(o.params.has('as_of') ? { as_of: day } : {}) });
+            if (!res.ok) throw new Error(res.status + ' ' + (await res.text()).slice(0, 120));
+          }
+          called++;
+        } catch (e) { problems.push(name + ' (' + day + '): ' + (e instanceof Error ? e.message : e)); }
+      }
+    }
+    assert.ok(called > 100, 'only ' + called + ' calls ran');
+    assert.deepEqual(problems, [], '\n' + problems.join('\n'));
+  });
+});
+
 describe(`RPC signatures used by the app (${TARGET})`, () => {
   test('the scan finds the calls (guards against a broken regex)', () => {
     const calls = scan();

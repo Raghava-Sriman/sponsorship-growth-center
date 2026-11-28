@@ -8,13 +8,13 @@ create sequence if not exists user_seq;
 
 -- App-only details per opportunity: the expected sign date entered with a new deal and the reason a deal was closed lost / withdrawn.
 -- Applies to source opportunities too (a reason can be recorded for any deal), so reset_demo_data() clears the whole table.
-drop table if exists deal_details cascade;
-create table deal_details (
+create table if not exists deal_details (
   opportunity_id text primary key references partner_opportunities(opportunity_id) on delete cascade,
   expected_sign_date date,
   close_reason text,
   updated_at timestamptz not null default now()
 );
+drop trigger if exists log_deal_details on deal_details;
 create trigger log_deal_details after insert or update on deal_details for each row execute function log_edit('opportunity_id');
 
 create or replace function list_deal_details()

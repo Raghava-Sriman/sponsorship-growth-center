@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "seed": "node scripts/seed.mjs remote",
-    "test": "node --test --test-reporter=spec tests/metrics.test.mjs tests/deals.test.mjs tests/todos.test.mjs tests/rpc.test.mjs tests/crosscheck.test.mjs tests/llm.test.mjs",
+    "test": "node --test --test-reporter=spec tests/metrics.test.mjs tests/deals.test.mjs tests/todos.test.mjs tests/rpc.test.mjs tests/migrate.test.mjs tests/crosscheck.test.mjs tests/llm.test.mjs",
     "test:remote": "node scripts/test-remote.mjs",
     "test:chat": "node scripts/test-chat.mjs",
     "setup-sql": "node scripts/build-setup-sql.mjs",
@@ -17,6 +17,8 @@
     "db:migrate": "node scripts/db-migrate.mjs",
     "db:reset": "node scripts/reset-app-data.mjs",
     "test:rpc": "node --test --test-reporter=spec tests/rpc.test.mjs",
+    "test:rpc:live": "node scripts/test-rpc-live.mjs",
+    "check:pages": "node scripts/check-pages.mjs",
     "demo": "node scripts/demo.mjs",
     "check:bundle": "node scripts/check-bundle.mjs"
   },
