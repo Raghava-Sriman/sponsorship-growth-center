@@ -1,0 +1,300 @@
+{
+  "base": "https://sponsorship-growth-center.vercel.app",
+  "at": "2026-11-28T23:10:47.307Z",
+  "rounds": 3,
+  "summary": {
+    "task created": {
+      "write_median_ms": 494,
+      "first_load_median_ms": {
+        "/": 434,
+        "/pipeline": 411,
+        "/tasks": 558,
+        "/payments": 394,
+        "/campaigns": 236
+      },
+      "first_load_max_ms": 1840,
+      "warm_max_ms": 474
+    },
+    "payment partial": {
+      "write_median_ms": 356,
+      "first_load_median_ms": {
+        "/": 6173,
+        "/pipeline": 782,
+        "/tasks": 988,
+        "/payments": 442,
+        "/campaigns": 567
+      },
+      "first_load_max_ms": 12019,
+      "warm_max_ms": 1832
+    },
+    "setting saved": {
+      "write_median_ms": 547,
+      "first_load_median_ms": {
+        "/": 7835,
+        "/pipeline": 891,
+        "/tasks": 2774,
+        "/payments": 660,
+        "/campaigns": 407
+      },
+      "first_load_max_ms": 24424,
+      "warm_max_ms": 469
+    },
+    "stage / value change": {
+      "write_median_ms": 324,
+      "first_load_median_ms": {
+        "/": 404,
+        "/pipeline": 416,
+        "/tasks": 230,
+        "/payments": 392,
+        "/campaigns": 378
+      },
+      "first_load_max_ms": 449,
+      "warm_max_ms": 2769
+    }
+  },
+  "runs": [
+    {
+      "kind": "task created",
+      "round": 1,
+      "write_ms": 494,
+      "write_ok": true,
+      "first": {
+        "/": 434,
+        "/pipeline": 273,
+        "/tasks": 558,
+        "/payments": 394,
+        "/campaigns": 236
+      },
+      "warm": {
+        "/": 440,
+        "/pipeline": 446,
+        "/tasks": 285,
+        "/payments": 398,
+        "/campaigns": 398
+      }
+    },
+    {
+      "kind": "task created",
+      "round": 2,
+      "write_ms": 542,
+      "write_ok": true,
+      "first": {
+        "/": 1089,
+        "/pipeline": 411,
+        "/tasks": 518,
+        "/payments": 243,
+        "/campaigns": 395
+      },
+      "warm": {
+        "/": 409,
+        "/pipeline": 437,
+        "/tasks": 231,
+        "/payments": 244,
+        "/campaigns": 235
+      }
+    },
+    {
+      "kind": "task created",
+      "round": 3,
+      "write_ms": 313,
+      "write_ok": true,
+      "first": {
+        "/": 251,
+        "/pipeline": 752,
+        "/tasks": 1840,
+        "/payments": 500,
+        "/campaigns": 232
+      },
+      "warm": {
+        "/": 288,
+        "/pipeline": 261,
+        "/tasks": 474,
+        "/payments": 414,
+        "/campaigns": 389
+      }
+    },
+    {
+      "kind": "payment partial",
+      "round": 1,
+      "write_ms": 325,
+      "write_ok": true,
+      "first": {
+        "/": 12019,
+        "/pipeline": 782,
+        "/tasks": 853,
+        "/payments": 442,
+        "/campaigns": 567
+      },
+      "warm": {
+        "/": 388,
+        "/pipeline": 403,
+        "/tasks": 502,
+        "/payments": 394,
+        "/campaigns": 248
+      }
+    },
+    {
+      "kind": "payment partial",
+      "round": 2,
+      "write_ms": 394,
+      "write_ok": true,
+      "first": {
+        "/": 6173,
+        "/pipeline": 707,
+        "/tasks": 1151,
+        "/payments": 422,
+        "/campaigns": 544
+      },
+      "warm": {
+        "/": 390,
+        "/pipeline": 398,
+        "/tasks": 264,
+        "/payments": 259,
+        "/campaigns": 236
+      }
+    },
+    {
+      "kind": "payment partial",
+      "round": 3,
+      "write_ms": 356,
+      "write_ok": true,
+      "first": {
+        "/": 387,
+        "/pipeline": 1720,
+        "/tasks": 988,
+        "/payments": 704,
+        "/campaigns": 1057
+      },
+      "warm": {
+        "/": 1832,
+        "/pipeline": 298,
+        "/tasks": 454,
+        "/payments": 263,
+        "/campaigns": 391
+      }
+    },
+    {
+      "kind": "setting saved",
+      "round": 1,
+      "write_ms": 335,
+      "write_ok": true,
+      "first": {
+        "/": 7835,
+        "/pipeline": 1467,
+        "/tasks": 2774,
+        "/payments": 420,
+        "/campaigns": 407
+      },
+      "warm": {
+        "/": 393,
+        "/pipeline": 452,
+        "/tasks": 273,
+        "/payments": 239,
+        "/campaigns": 386
+      }
+    },
+    {
+      "kind": "setting saved",
+      "round": 2,
+      "write_ms": 547,
+      "write_ok": true,
+      "first": {
+        "/": 401,
+        "/pipeline": 579,
+        "/tasks": 3178,
+        "/payments": 920,
+        "/campaigns": 389
+      },
+      "warm": {
+        "/": 469,
+        "/pipeline": 427,
+        "/tasks": 227,
+        "/payments": 394,
+        "/campaigns": 409
+      }
+    },
+    {
+      "kind": "setting saved",
+      "round": 3,
+      "write_ms": 3059,
+      "write_ok": true,
+      "first": {
+        "/": 24424,
+        "/pipeline": 891,
+        "/tasks": 514,
+        "/payments": 660,
+        "/campaigns": 451
+      },
+      "warm": {
+        "/": 405,
+        "/pipeline": 254,
+        "/tasks": 236,
+        "/payments": 236,
+        "/campaigns": 273
+      }
+    },
+    {
+      "kind": "stage / value change",
+      "round": 1,
+      "write_ms": 387,
+      "write_ok": false,
+      "write_error": "change_opportunity_stage: effective_at 2025-03-15 18:29:00+00 is before the latest version (2025-03-15 18:29:01+00); history can only be appended",
+      "first": {
+        "/": 340,
+        "/pipeline": 416,
+        "/tasks": 228,
+        "/payments": 428,
+        "/campaigns": 378
+      },
+      "warm": {
+        "/": 405,
+        "/pipeline": 258,
+        "/tasks": 237,
+        "/payments": 427,
+        "/campaigns": 389
+      }
+    },
+    {
+      "kind": "stage / value change",
+      "round": 2,
+      "write_ms": 299,
+      "write_ok": false,
+      "write_error": "change_opportunity_stage: effective_at 2025-03-15 18:29:00+00 is before the latest version (2025-03-15 18:29:01+00); history can only be appended",
+      "first": {
+        "/": 404,
+        "/pipeline": 428,
+        "/tasks": 244,
+        "/payments": 239,
+        "/campaigns": 228
+      },
+      "warm": {
+        "/": 405,
+        "/pipeline": 447,
+        "/tasks": 224,
+        "/payments": 241,
+        "/campaigns": 393
+      }
+    },
+    {
+      "kind": "stage / value change",
+      "round": 3,
+      "write_ms": 324,
+      "write_ok": false,
+      "write_error": "change_opportunity_stage: effective_at 2025-03-15 18:29:00+00 is before the latest version (2025-03-15 18:29:01+00); history can only be appended",
+      "first": {
+        "/": 449,
+        "/pipeline": 401,
+        "/tasks": 230,
+        "/payments": 392,
+        "/campaigns": 391
+      },
+      "warm": {
+        "/": 471,
+        "/pipeline": 259,
+        "/tasks": 227,
+        "/payments": 233,
+        "/campaigns": 2769
+      }
+    }
+  ]
+}
