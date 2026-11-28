@@ -227,7 +227,7 @@ The dataset has no payments. `seed_payments()` creates one invoice per confirmed
 | `npm test`: SQL functions on a fresh in-memory copy (dedupe, every expected value, as-of isolation, edits, v5 plan, tiers and exclusivity, payment-terms test, review mode, payment rule, flags and bands, rebalance, open opportunity, forecast, initiatives, owners, campaigns, edit log, reset, data checks, what changed, backtest, budgets, Monday brief, full reload) plus cross-checks against `sponsor_analysis.py` and `sponsor_model_v5.py` | **88 / 88 pass** |
 | Data checks page (live, in the app) | **27 / 27 pass** on the seeded data |
 | `npm run demo` (15 Mar 2025, detect → diagnose → decide → execute → measure, then reset) | **All steps pass** (local server on PGlite with the real Gemini key) |
-| Chatbot test bank (`npm run test:chat`) | __BANK__ |
+| Chatbot test bank (`npm run test:chat`) | **27 pass, 1 fail, 14 not run** of 42 (local server, Gemini free tier; the 14 hit the daily quota). The fail (#19: results-only reply at 20 Apr without the words "review mode") is fixed in code: the server now labels every review-mode reply; not yet re-run. Details: `tests/results/chat-bank.md` |
 | `npm run test:remote` (live Supabase) | 11 tests updated to v5; run after the new SQL is applied to Supabase (the round-3 schema passed 10 / 10 before this round) |
 | `npm run check:bundle` | **PASS**: no secret in 57 client files |
 

@@ -453,5 +453,10 @@ export async function chat({ contents, message, asOf }: { contents: Content[]; m
   const last = [...history].reverse().find((c) => c.role === 'model');
   const reply = (last?.parts ?? []).filter((p) => p.text && !p.thought).map((p) => p.text).join('\n').trim();
   if (!reply) return fail('model_error', 'The AI model stopped before writing an answer. Please ask again; the numbers above are unaffected.');
-  return { reply, contents: history, toolCalls, drafts: ctx.drafts, model: candidates[modelIdx], asOf: day, status: 'ok' };
+  // Review mode is stated by the app, not left to the model: after 13 Apr 2025 every answer is results only and carries no drafts.
+  const shown = isReviewMode(day) && !/review mode/i.test(reply)
+    ? `Review mode (${day} is after the event): results only, no recommendations.
+
+${reply}` : reply;
+  return { reply: shown, contents: history, toolCalls, drafts: isReviewMode(day) ? [] : ctx.drafts, model: candidates[modelIdx], asOf: day, status: 'ok' };
 }

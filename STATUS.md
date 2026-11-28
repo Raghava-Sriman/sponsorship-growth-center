@@ -82,7 +82,7 @@ Test names below are from `tests/metrics.test.mjs` unless stated. `npm test`: 88
 | Item | Status | Evidence |
 |---|---|---|
 | SQL-level expected values (every bullet in section 7) | done | `tests/metrics.test.mjs`, `get_data_checks` (27 / 27) |
-| Chat-level cases (42) | see README "Tests and results" | `scripts/test-chat.mjs`, `tests/results/chat-bank.md` |
+| Chat-level cases (42): 27 pass, 1 fixed but not re-run, 14 not run (quota) | partial | `scripts/test-chat.mjs`, `tests/results/chat-bank.md` |
 | Demo workflow detect → diagnose → decide → execute (11 tasks) → measure in `npm run demo` | done | `scripts/demo.mjs`; all steps pass locally |
 
 ## 8. Reliability, security, submission
