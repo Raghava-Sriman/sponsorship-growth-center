@@ -15,3 +15,5 @@ scripts/_q.mjs
 scripts/_probe.mjs
 scripts/_sec.mjs
 .tmp/
+scripts/_stage.mjs
+.mcp.json

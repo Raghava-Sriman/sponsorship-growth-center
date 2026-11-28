@@ -19,12 +19,12 @@ grant usage, select on all sequences in schema public to service_role;
 
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on all functions in schema public to service_role;
-do $
+do $$
 declare f record;
 begin
   for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.prokind = 'f' and p.provolatile in ('s', 'i') loop
     execute format('grant execute on function %s to anon, authenticated', f.sig);
   end loop;
-end $;
+end $$;
 notify pgrst, 'reload schema';

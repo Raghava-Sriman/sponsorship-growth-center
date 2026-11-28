@@ -23,6 +23,25 @@ const fullSql = () => fs.readFileSync(path.join(ROOT, 'sql/supabase_migrate.sql'
 const migrateSql = () => fullSql().split('\n-- ===== 04_security.sql =====')[0];
 const one = async (sql, p) => (await db.query(sql, p)).rows[0];
 
+// The security section (04) needs Supabase's roles; a fresh PGlite with those roles created runs the FULL setup and migration
+// files, so a quoting or grant error in 04 fails here instead of in the Supabase SQL Editor.
+describe('Supabase-only SQL runs (with the anon / authenticated / service_role roles)', () => {
+  test('full setup and full migration (incl. 04_security) execute without error', async () => {
+    const { execFileSync } = await import('node:child_process');
+    execFileSync(process.execPath, [path.join(ROOT, 'scripts/build-setup-sql.mjs')], { stdio: 'ignore' });
+    const fresh = await connect('local');
+    try {
+      for (const r of ['anon', 'authenticated', 'service_role']) await fresh.exec(`create role ${r}`);
+      await fresh.exec(fs.readFileSync(path.join(ROOT, 'sql/supabase_setup.sql'), 'utf8'));
+      await fresh.exec(fullSql());
+      const n = (await fresh.query(`select count(*)::int n from pg_tables where schemaname = 'public' and not rowsecurity`)).rows[0].n;
+      assert.equal(n, 0, 'every table has RLS on');
+    } finally {
+      await fresh.close();
+    }
+  });
+});
+
 describe('idempotent migration', () => {
   test('rolls an old-shaped database forward, twice, without losing data', async () => {
     // age the database: drop the tables / columns that were added later, and a few functions
