@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { rpc, type RpcName } from '@/lib/server/db';
 import { DEFAULT_AS_OF } from '@/lib/format';
 
@@ -106,6 +106,8 @@ const ACTIONS: Record<string, (a: Args) => { fn: RpcName; args: Args }> = {
   },
 };
 
+let lastReplayRefresh = 0;
+
 export async function POST(req: Request) {
   try {
     const body = await req.json();
@@ -115,6 +117,12 @@ export async function POST(req: Request) {
     const actor = body?.args?.created_by === 'chatbot' ? 'chatbot draft, confirmed by web user' : 'web user';
     const asOf = typeof body?.asOf === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.asOf) ? body.asOf : DEFAULT_AS_OF;
     const rows = await rpc(fn, args, { actor, asOf });
+    // Every write changes the data version: rebuild the precomputed Replay after the response is sent (at most once a minute per
+    // server instance; the Replay page also refreshes a stale copy when it is opened). Skipped on the single-connection local backend.
+    if (process.env.DATA_BACKEND !== 'pglite' && Date.now() - lastReplayRefresh > 60_000) {
+      lastReplayRefresh = Date.now();
+      after(async () => { try { await rpc('refresh_replay_store'); } catch { /* the Replay page refreshes it on view */ } });
+    }
     return NextResponse.json({ ok: true, rows });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 400 });

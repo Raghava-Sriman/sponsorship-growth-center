@@ -68,6 +68,7 @@ export async function seedDatabase(db, { log = () => {} } = {}) {
   await db.exec(sqlFile('06_deals.sql'));
   await db.exec(sqlFile('07_todos.sql'));
   await db.exec(sqlFile('08_chat.sql'));
+  await db.exec(sqlFile('09_ops.sql'));
   for (const t of LOAD_ORDER) {
     const { columns, rows } = tables[t];
     const cols = columns.map((c) => `"${c}"`).join(', ');
@@ -94,6 +95,7 @@ export async function seedDatabase(db, { log = () => {} } = {}) {
   }
   await db.query('select record_import($1::jsonb, $2)', [JSON.stringify(report), 'data/Sponsor_Dataset.xlsx']);
   const { rows } = await db.query('select seed_app_data() as n');
+  await db.query('select refresh_replay_store()'); // the Replay page reads this precomputed copy (clean seeded state = data version 0)
   log(`payments (simulated): ${rows[0].n} invoices`);
   if (db.target === 'remote') {
     await db.exec(sqlFile('04_security.sql'));

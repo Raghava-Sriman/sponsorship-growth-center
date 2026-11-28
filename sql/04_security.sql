@@ -28,3 +28,12 @@ begin
   end loop;
 end $$;
 notify pgrst, 'reload schema';
+
+-- Heavy reads run as service_role; give that role a longer statement timeout than PostgREST's 8 s default when the platform allows it.
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    begin execute 'alter role service_role set statement_timeout = ''20s'''; exception when others then raise notice 'service_role timeout not changed: %', sqlerrm; end;
+  end if;
+end $$;
+

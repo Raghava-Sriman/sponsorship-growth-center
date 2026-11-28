@@ -203,3 +203,27 @@ describe('Groq trimming (slim prompt and question-matched tools)', () => {
     assert.ok(t.includes('get_forecast'));
   });
 });
+
+// ---------- free-tier guardrails (pure helpers) ----------
+import { isFollowUp, cacheKeyParts, visitorLimitNote, VISITOR_HOURLY_LIMIT } from '../lib/server/guard.ts';
+describe('guardrails', () => {
+  test('follow-ups depend on the conversation; standalone questions do not', () => {
+    for (const q of ['and by value?', 'Create tasks for them', 'What about cold?', 'And on 20 Mar? What changed?']) assert.ok(isFollowUp(q), q);
+    for (const q of ['Why are we behind on partnerships?', 'Which sponsor has the biggest marketing budget?', 'What if the close rate is 40%?']) assert.ok(!isFollowUp(q), q);
+  });
+  test('cache key: a standalone question hits the same entry from any conversation; a follow-up keys on the question before it', () => {
+    const a = cacheKeyParts('Why are we behind on partnerships?', [], '2025-03-15', 0, null);
+    const b = cacheKeyParts('why are we behind on partnerships', ['How much cash?', 'Compare warm and cold'], '2025-03-15', 0, null);
+    assert.deepEqual(a, b);
+    const f1 = cacheKeyParts('and by value?', ['Compare warm and cold campaigns: which source closes?'], '2025-03-15', 0, null);
+    const f2 = cacheKeyParts('and by value?', ['How many partnerships were confirmed on 19 Mar 2025?'], '2025-03-15', 0, null);
+    assert.notDeepEqual(f1, f2);
+    assert.deepEqual(cacheKeyParts('[App note: the user confirmed draft-1]\nHow much cash is in hand?', [], 'd', 0, null).q, 'how much cash is in hand');
+    assert.notDeepEqual(cacheKeyParts('Why are we behind on partnerships?', [], '2025-03-15', 0, null), cacheKeyParts('Why are we behind on partnerships?', [], '2025-03-15', 7, null));
+  });
+  test('per-visitor limit: 20 AI questions an hour, then data-only with a clear note', () => {
+    assert.equal(VISITOR_HOURLY_LIMIT, 20);
+    assert.equal(visitorLimitNote(20), null);
+    assert.match(visitorLimitNote(21), /20 AI questions this hour/);
+  });
+});

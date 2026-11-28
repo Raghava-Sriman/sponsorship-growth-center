@@ -56,7 +56,8 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 update tasks set source = 'chatbot' where created_by = 'chatbot' and source = 'user';
 
-create table if not exists chat_cache (key text primary key, value jsonb not null, created_at timestamptz not null default now());
+create table if not exists chat_cache (key text primary key, value jsonb not null, created_at timestamptz not null default now(), permanent boolean not null default false);
+alter table chat_cache add column if not exists permanent boolean not null default false;
 
 
 -- ===== 02_metrics.sql =====
@@ -1753,6 +1754,7 @@ begin
   perform seed_deliverables();
   perform snapshot_campaigns();
   n := seed_payments();
+  perform mark_data_clean();  -- the clean seeded state has a fixed data version (sql/09_ops.sql)
   return n;
 end $$;
 
@@ -1763,6 +1765,7 @@ begin
   perform skip_edit_log();
   delete from tasks where true;
   delete from todo_dismissals where true;
+  delete from loop_progress where true;
   delete from opportunity_tiers where true;
   delete from opportunity_history where recorded_by = 'app';
   delete from payments where opportunity_id in (select opportunity_id from partner_opportunities where created_in_app);
@@ -3231,10 +3234,13 @@ $$;
 -- (UI action, chatbot confirm, reset, dataset upload, seed) changes it. Cached answers are keyed by question + as-of date + this version,
 -- so a cached answer can never describe data that has since changed.
 create sequence if not exists data_version_seq;
+create table if not exists data_state (id int primary key default 1 check (id = 1), clean boolean not null default false);
+insert into data_state (id, clean) values (1, false) on conflict (id) do nothing;
 
 create or replace function bump_data_version() returns trigger language plpgsql as $$
 begin
   perform nextval('data_version_seq');
+  update data_state set clean = false where clean;  -- any write leaves the clean seeded state (see sql/09_ops.sql)
   return null;
 end $$;
 
@@ -3242,14 +3248,19 @@ do $$
 declare t text;
 begin
   for t in select tablename from pg_tables where schemaname = 'public'
-           and tablename not in ('chat_cache', 'edit_log', 'import_log', '_migration_chunks') loop
+           and tablename not in ('chat_cache', 'edit_log', 'import_log', '_migration_chunks', 'data_state', 'llm_usage', 'visitor_usage', 'replay_store', 'loop_progress') loop
     execute format('drop trigger if exists zz_data_version on %I', t);
     execute format('create trigger zz_data_version after insert or update or delete or truncate on %I for each statement execute function bump_data_version()', t);
   end loop;
 end $$;
 
+-- Data version: FIXED for the clean seeded state, so cached answers and precomputed views survive every reset:
+--   0 for the bundled dataset, -(load time) for an uploaded workbook; after any write, a fresh sequence value (never reused, never <= 0).
 create or replace function get_data_version() returns bigint language sql stable as $$
-  select case when is_called then last_value else 0 end from data_version_seq
+  select case when coalesce((select clean from data_state where id = 1), false) then
+           case when coalesce((select max(source_file) from import_log), 'data/Sponsor_Dataset.xlsx') = 'data/Sponsor_Dataset.xlsx' then 0
+                else -(select extract(epoch from max(loaded_at))::bigint from import_log) end
+         else (select case when is_called then last_value else 0 end from data_version_seq) + 1 end
 $$;
 
 -- Answer cache. key = sha of (normalised question, earlier user questions in the conversation, as-of date, data version).
@@ -3257,11 +3268,145 @@ create or replace function get_chat_cache(p_key text) returns jsonb language sql
   select value from chat_cache where key = p_key
 $$;
 
-create or replace function put_chat_cache(p_key text, p_value jsonb) returns int language plpgsql as $$
+-- p_permanent: answers about the clean seeded state (data version 0) never expire, so they survive every reset.
+create or replace function put_chat_cache(p_key text, p_value jsonb, p_permanent boolean default false) returns int language plpgsql as $$
 begin
-  insert into chat_cache (key, value) values (p_key, p_value) on conflict (key) do update set value = excluded.value, created_at = now();
-  delete from chat_cache where created_at < now() - interval '7 days';
+  insert into chat_cache (key, value, permanent) values (p_key, p_value, coalesce(p_permanent, false))
+  on conflict (key) do update set value = excluded.value, created_at = now(), permanent = excluded.permanent;
+  delete from chat_cache where created_at < now() - interval '7 days' and not permanent;
   return 1;
+end $$;
+
+
+-- ===== 09_ops.sql =====
+-- 09_ops.sql: operations tables and functions (idempotent; run by the loader, the setup and the migration after 08_chat.sql).
+--   data_state     the clean-seed flag behind the fixed data version (see get_data_version in 08_chat.sql)
+--   llm_usage      per-provider daily AI budget counters (stop at 90% of the known free limit)
+--   visitor_usage  per-visitor soft limit (AI questions per hour)
+--   replay_store   the Replay page precomputed per data version (no heavy SQL on page load)
+--   loop_progress  the weekly loop checklist, per selected week
+-- None of these tables bumps the data version (they are excluded in 08_chat.sql), so using them never invalidates a cache.
+
+create table if not exists data_state (id int primary key default 1 check (id = 1), clean boolean not null default false);
+insert into data_state (id, clean) values (1, false) on conflict (id) do nothing;
+create table if not exists llm_usage (day date not null, provider text not null, model text not null, calls int not null default 0,
+  exhausted boolean not null default false, updated_at timestamptz not null default now(), primary key (day, provider, model));
+create table if not exists visitor_usage (sid text not null, hour timestamptz not null, n int not null default 0, primary key (sid, hour));
+create table if not exists replay_store (kind text primary key, data_version bigint not null, payload jsonb not null, refreshed_at timestamptz not null default now());
+create table if not exists loop_progress (week date not null, step text not null, item text not null, done_at timestamptz not null default now(),
+  primary key (week, step, item));
+
+-- Indexes on the history tables (every as-of view reads "latest version on or before the cutoff").
+create index if not exists opportunity_history_opp_eff on opportunity_history (opportunity_id, effective_at);
+create index if not exists brand_qualification_brand_eff on brand_qualification (brand_id, effective_at);
+create index if not exists sponsor_interactions_brand_at on sponsor_interactions (brand_id, occurred_at);
+create index if not exists sponsor_interactions_at on sponsor_interactions (occurred_at);
+create index if not exists payments_opp on payments (opportunity_id);
+create index if not exists tasks_due on tasks (due_date);
+
+create or replace function mark_data_clean() returns void language sql as $$ update data_state set clean = true where id = 1 $$;
+
+-- ---------- AI budget per provider (free tiers) ----------
+-- Known free limits: Gemini 20 requests per model per day (Pacific day); OpenRouter free models 50 requests per day for the account;
+-- Groq 1,000 requests per model per day. A provider is skipped at 90% of its limit, or once it has answered 429 today.
+create or replace function llm_limit(p_provider text) returns int language sql immutable as $$
+  select case p_provider when 'gemini' then 20 when 'openrouter' then 50 when 'groq' then 1000 else 50 end
+$$;
+create or replace function llm_day(p_provider text) returns date language sql stable as $$
+  select case when p_provider = 'gemini' then (now() at time zone 'America/Los_Angeles')::date else (now() at time zone 'UTC')::date end
+$$;
+-- Reserve one call: true (and counted) if under 90% of the limit and not exhausted; false = use the next model or provider.
+create or replace function llm_reserve(p_provider text, p_model text) returns boolean language plpgsql as $$
+declare m text := case when p_provider = 'openrouter' then '*' else p_model end; d date := llm_day(p_provider); r llm_usage;
+begin
+  insert into llm_usage (day, provider, model) values (d, p_provider, m) on conflict do nothing;
+  select * into r from llm_usage where day = d and provider = p_provider and model = m for update;
+  if r.exhausted or r.calls >= floor(0.9 * llm_limit(p_provider)) then return false; end if;
+  update llm_usage set calls = calls + 1, updated_at = now() where day = d and provider = p_provider and model = m;
+  delete from llm_usage where day < current_date - 7;
+  return true;
+end $$;
+create or replace function llm_mark_exhausted(p_provider text, p_model text) returns int language sql as $$
+  insert into llm_usage (day, provider, model, exhausted) values (llm_day(p_provider), p_provider, case when p_provider = 'openrouter' then '*' else p_model end, true)
+  on conflict (day, provider, model) do update set exhausted = true, updated_at = now();
+  select 1
+$$;
+create or replace function get_llm_usage() returns table (day date, provider text, model text, calls int, daily_limit int, stop_at int, exhausted boolean)
+language sql stable as $$
+  select day, provider, model, calls, llm_limit(provider), floor(0.9 * llm_limit(provider))::int, exhausted from llm_usage order by day desc, provider, model
+$$;
+
+-- ---------- per-visitor soft limit ----------
+-- Counts AI questions (cache hits are free) per browser session per hour; returns the count including this one.
+create or replace function visitor_take(p_sid text) returns int language plpgsql as $$
+declare n int;
+begin
+  insert into visitor_usage (sid, hour, n) values (p_sid, date_trunc('hour', now()), 1)
+  on conflict (sid, hour) do update set n = visitor_usage.n + 1 returning visitor_usage.n into n;
+  delete from visitor_usage where hour < now() - interval '2 days';
+  return n;
+end $$;
+
+-- ---------- Replay precomputed per data version ----------
+create or replace function refresh_replay_store() returns bigint language plpgsql as $$
+declare v bigint := get_data_version(); p jsonb;
+begin
+  if exists (select 1 from replay_store where kind = 'replay' and data_version = v) then return v; end if;  -- already current
+  select jsonb_build_object(
+    'weeks', (select jsonb_agg(w.week_end order by w.week_end) from replay_weeks() w),
+    'week_rows', (select jsonb_object_agg(w.week_end::text, to_jsonb(r)) from replay_weeks() w cross join lateral get_replay_week(w.week_end) r),
+    'backtest', (select jsonb_agg(to_jsonb(b)) from get_backtest() b),
+    'forecast_backtest', (select jsonb_agg(to_jsonb(f) order by f.week_end) from get_forecast_backtest() f)) into p;
+  insert into replay_store (kind, data_version, payload, refreshed_at) values ('replay', v, p, now())
+  on conflict (kind) do update set data_version = excluded.data_version, payload = excluded.payload, refreshed_at = now();
+  return v;
+end $$;
+create or replace function get_replay_store() returns table (data_version bigint, current_version bigint, stale boolean, payload jsonb, refreshed_at timestamptz)
+language sql stable as $$
+  select r.data_version, get_data_version(), r.data_version <> get_data_version(), r.payload, r.refreshed_at from replay_store r where r.kind = 'replay'
+$$;
+
+-- ---------- weekly loop checklist (per selected week; the week = the as-of date) ----------
+create or replace function loop_mark(p_week date, p_step text, p_item text) returns int language sql as $$
+  insert into loop_progress (week, step, item) values (p_week, p_step, p_item) on conflict do nothing;
+  select 1
+$$;
+create or replace function get_loop_status(p_week date)
+returns table (step text, ord int, done boolean, items jsonb)
+language sql stable as $$
+  with marks as (select step, item from loop_progress where week = p_week),
+  red as (select key, bet, rule from get_decision_flags(p_week) where not review_mode and flag in ('stop', 'escalate', 'change')),
+  ex as (select count(*)::int n from tasks where due_date between p_week and p_week + 7),
+  di as (
+    select coalesce(jsonb_agg(jsonb_build_object('item', 'flag:' || r.key, 'label', r.bet || ': ' || r.rule,
+             'done', exists (select 1 from marks m where m.step = 'Diagnose' and m.item = 'flag:' || r.key))), '[]'::jsonb) j,
+           coalesce(bool_and(exists (select 1 from marks m where m.step = 'Diagnose' and m.item = 'flag:' || r.key)), true) d
+    from red r
+  )
+  select 'Measure', 1, exists (select 1 from marks where step = 'Measure'),
+         jsonb_build_array(jsonb_build_object('item', 'viewed', 'label', 'Viewed pace and cash on the command center', 'done', exists (select 1 from marks where step = 'Measure')))
+  union all
+  select 'Diagnose', 2, di.d, case when jsonb_array_length(di.j) = 0 then jsonb_build_array(jsonb_build_object('item', 'none', 'label', 'No red flags this week', 'done', true)) else di.j end from di
+  union all
+  select 'Decide', 3, exists (select 1 from marks where step = 'Decide'),
+         jsonb_build_array(jsonb_build_object('item', 'decided', 'label', 'Chose actions or drafted tasks', 'done', exists (select 1 from marks where step = 'Decide')))
+  union all
+  select 'Execute', 4, ex.n > 0, jsonb_build_array(jsonb_build_object('item', 'tasks', 'label', ex.n || ' tasks due this week (' || to_char(p_week, 'DD Mon') || ' to ' || to_char(p_week + 7, 'DD Mon') || ')', 'done', ex.n > 0)) from ex
+  union all
+  select 'Verify', 5, exists (select 1 from marks where step = 'Verify'),
+         jsonb_build_array(jsonb_build_object('item', 'viewed', 'label', 'Compared last week''s tasks with what moved', 'done', exists (select 1 from marks where step = 'Verify')))
+  order by 2
+$$;
+
+-- Heavy functions get their own statement timeout (applies to the statements they run).
+do $$
+declare f record;
+begin
+  for f in select p.oid::regprocedure sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' and p.proname in ('get_backtest', 'get_forecast_backtest', 'get_replay_week', 'refresh_replay_store', 'get_data_checks',
+             'plan_capacity', 'plan_bets', 'get_monday_brief', 'get_todo_suggestions', 'explain_change', 'get_loop_status') loop
+    execute format('alter function %s set statement_timeout = %L', f.sig, '15s');
+  end loop;
 end $$;
 
 
@@ -3296,3 +3441,12 @@ begin
   end loop;
 end $$;
 notify pgrst, 'reload schema';
+
+-- Heavy reads run as service_role; give that role a longer statement timeout than PostgREST's 8 s default when the platform allows it.
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    begin execute 'alter role service_role set statement_timeout = ''20s'''; exception when others then raise notice 'service_role timeout not changed: %', sqlerrm; end;
+  end if;
+end $$;
+

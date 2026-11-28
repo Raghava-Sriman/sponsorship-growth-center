@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { DATA_LABEL, DEFAULT_AS_OF, isReviewMode, lakh, parseAsOf, withAsOf } from '@/lib/format';
 import { addDays } from '@/lib/dates';
@@ -82,26 +82,78 @@ function stepFor(pathname: string) {
   return null;
 }
 
+type LoopItem = { item: string; label: string; done: boolean };
+type LoopStep = { step: string; ord: number; done: boolean; items: LoopItem[] };
+
+// Records a weekly-loop event for the selected week (sql/09_ops.sql loop_progress), then tells the strip to refresh.
+function loopMark(asOf: string, step: string, item: string) {
+  fetch('/api/loop', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ asof: asOf, step, item }) })
+    .then(() => window.dispatchEvent(new Event('sgc-loop'))).catch(() => {});
+}
+
+// The weekly loop as a real workflow: each step has a checklist for the selected week; steps tick when their condition is met
+// (Measure: viewed pace and cash; Diagnose: every red flag opened; Decide: actions chosen or tasks drafted; Execute: this week's
+// tasks exist; Verify: last week's tasks compared with what moved). The current step (first not done) is highlighted.
 function WeeklyLoop({ asOf, pathname, go }: { asOf: string; pathname: string; go: (path: string, date: string) => void }) {
-  const current = stepFor(pathname);
+  const sp = useSearchParams();
+  const [steps, setSteps] = useState<LoopStep[]>([]);
+  const [openStep, setOpenStep] = useState<string | null>(null);
   const next = addDays(asOf, 7) > DATA_END ? DATA_END : addDays(asOf, 7);
+  const load = useCallback(() => {
+    fetch(`/api/loop?asof=${asOf}`, { cache: 'no-store' }).then((r) => r.json()).then((j) => setSteps(Array.isArray(j.steps) ? j.steps : [])).catch(() => {});
+  }, [asOf]);
+  useEffect(() => { load(); }, [load, pathname]);
+  // automatic ticks from what the user does
+  useEffect(() => {
+    if (pathname === '/') loopMark(asOf, 'Measure', 'viewed');
+    if (pathname.startsWith('/changes')) loopMark(asOf, 'Verify', 'viewed');
+    const flag = sp.get('flag');
+    if (flag && /^[a-z0-9_]+$/.test(flag)) loopMark(asOf, 'Diagnose', `flag:${flag}`);
+  }, [pathname, asOf, sp]);
+  useEffect(() => {
+    const onAction = (e: Event) => {
+      const a = String((e as CustomEvent).detail?.action ?? '');
+      if (['create_tasks', 'todo_accept', 'open_opportunity', 'change_stage', 'update_initiative'].includes(a)) loopMark(asOf, 'Decide', 'decided');
+      setTimeout(load, 800);
+    };
+    const onChat = (e: Event) => { if (Number((e as CustomEvent).detail?.drafts ?? 0) > 0) loopMark(asOf, 'Decide', 'decided'); };
+    window.addEventListener('sgc-action', onAction); window.addEventListener('sgc-chat-answered', onChat); window.addEventListener('sgc-loop', load);
+    return () => { window.removeEventListener('sgc-action', onAction); window.removeEventListener('sgc-chat-answered', onChat); window.removeEventListener('sgc-loop', load); };
+  }, [asOf, load]);
+  const current = steps.find((x) => !x.done)?.step ?? null;
+  const here = stepFor(pathname);
+  const status = (k: string) => steps.find((x) => x.step === k);
   return (
-    <div className="border-b border-line bg-surface-2/60">
+    <div className="relative border-b border-line bg-surface-2/60" data-tour="weekly-loop">
       <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-2 px-4 py-1.5">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">Weekly loop</span>
+        <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">Weekly loop · {asOf.slice(8)}/{asOf.slice(5, 7)}</span>
         <ol className="flex flex-wrap items-center gap-1">
-          {STEPS.map((s, i) => (
-            <li key={s.key} className="flex items-center gap-1">
-              <Link href={withAsOf(s.href, asOf)} title={s.hint} aria-current={current === s.key ? 'step' : undefined}
-                className={`rounded-full px-2.5 py-0.5 text-xs ${current === s.key ? 'bg-accent-strong font-semibold text-white' : 'border border-line bg-surface hover:border-accent'}`}>
-                {i + 1}. {s.key}
-              </Link>
-              {i < STEPS.length - 1 && <span aria-hidden className="text-muted">→</span>}
-            </li>
-          ))}
+          {STEPS.map((s, i) => {
+            const st = status(s.key);
+            const isCurrent = current === s.key;
+            return (
+              <li key={s.key} className="relative flex items-center gap-1">
+                <button onClick={() => setOpenStep(openStep === s.key ? null : s.key)} title={s.hint} aria-current={isCurrent ? 'step' : undefined} aria-expanded={openStep === s.key}
+                  data-loop-step={s.key} data-done={st?.done ? 'yes' : 'no'}
+                  className={`rounded-full px-2.5 py-0.5 text-xs ${isCurrent ? 'bg-accent-strong font-semibold text-white' : st?.done ? 'border border-good/50 bg-good-bg text-good' : 'border border-line bg-surface hover:border-accent'} ${here === s.key ? 'underline underline-offset-2' : ''}`}>
+                  {st?.done ? '✓' : `${i + 1}.`} {s.key}
+                </button>
+                {i < STEPS.length - 1 && <span aria-hidden className="text-muted">→</span>}
+                {openStep === s.key && (
+                  <div role="dialog" aria-label={`${s.key} checklist`} className="absolute left-0 top-7 z-40 w-[min(90vw,22rem)] rounded-lg border border-line bg-surface p-3 text-xs shadow-lg">
+                    <div className="mb-1 font-semibold">{s.key}: checklist for the week of {asOf}</div>
+                    <ul className="space-y-1">
+                      {(st?.items ?? []).map((it) => <li key={it.item} className={it.done ? 'text-good' : 'text-muted'}>{it.done ? '✓' : '○'} {it.label}</li>)}
+                    </ul>
+                    <Link href={withAsOf(s.href, asOf)} onClick={() => setOpenStep(null)} className="mt-2 inline-block font-semibold text-accent">Open {s.key} →</Link>
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ol>
-        <button disabled={asOf >= DATA_END} onClick={() => go('/', next)}
-          title={`Move the as-of date forward 7 days to ${next} and start again at Measure`}
+        <button disabled={asOf >= DATA_END} onClick={() => go(`/changes?a=${asOf}`, next)}
+          title={`Move the as-of date forward 7 days to ${next} and open Verify: last week's tasks vs what moved`}
           className="ml-auto rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-semibold hover:border-accent disabled:opacity-40">
           Next week → {next.slice(8)}/{next.slice(5, 7)}
         </button>
@@ -219,8 +271,9 @@ export default function Nav({ owners = [] }: { owners?: { owner_id: string; owne
   const isPlan = pathname.startsWith('/plan');
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   useEffect(() => setOpenGroup(null), [pathname]);
-  const go = (path: string, date: string) => {
-    const params = new URLSearchParams(path === pathname ? window.location.search : '');
+  const go = (target: string, date: string) => {
+    const [path, query] = target.split('?');
+    const params = new URLSearchParams(query ?? (path === pathname ? window.location.search : ''));
     if (date === DEFAULT_AS_OF) params.delete('asof'); else params.set('asof', date);
     const qs = params.toString();
     router.push(path + (qs ? '?' + qs : ''));

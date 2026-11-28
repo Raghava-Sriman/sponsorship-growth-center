@@ -81,7 +81,7 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
               {scen.map((s) => (
                 <tr key={s.scenario} className={s.scenario === 'Base' ? 'font-semibold' : ''}>
                   <td>{s.label}{s.scenario === 'Stretch' && <Pill tone="warn">depends on the renewal rate</Pill>}</td>
-                  <td className="text-xs">{s.close_rule}</td>
+                  <td className="text-xs">{s.close_rule}{/70% collected/.test(String(s.close_rule)) && <> [G]</>}</td>
                   <td className="r">{f1(s.opportunities)}</td>
                   <td className="r">{f1(s.deals)}</td>
                   <td className="r">{inr(s.avg_cash_deal_inr)}</td>
@@ -130,7 +130,7 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Team hours vs capacity [A]" subtitle={`Capacity = weeks × ${cap.people} people × ${cap.hours_per_week} h. Pipeline = 44 warm brands × 1 h + 24 signed × 15.5 h + 1 lost × 7.5 h [G].`}>
+        <Card title="Team hours vs capacity [A]" subtitle={`Capacity = weeks × ${cap.people} people × ${cap.hours_per_week} h. Pipeline = 44 warm brands × 1 h + 24 signed × 15.5 h [G] + 1 lost × 7.5 h [G] (effort per deal from GHC 2025 records); team of ${cap.people} [A].`}>
           <form className="mb-3 flex flex-wrap items-center gap-2 text-sm" method="get">
             <label htmlFor="weeks">Weeks of selling</label>
             <input id="weeks" name="weeks" className="w-16 text-right" inputMode="numeric" defaultValue={String(cap.weeks)} />

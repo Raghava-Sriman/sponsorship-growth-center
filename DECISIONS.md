@@ -211,3 +211,37 @@ Judgment calls made while building, with the reason for each. Corrections from t
 124. **Payment terms, two metrics.** (a) At T-30, the share of signed cash scheduled (due) before T-7, the leading read; it is gated on 10 signed cash deals, as before. (b) During collection, matured invoices (due date passed) paid by their due date, need 97% [A] (new assumption `on_time_payment_rate`), with insufficient data under 10 matured invoices. With simulated payments every invoice is paid on its due date, so (b) is 100% [S] once there are 10.
 125. **7-day rule.** The primary SLA is now 80% (bands: ≥ 80% scale, 50% to < 80% change, < 50% two weeks running escalate, as in slide 3). Coverage, the share of qualified brands that get a proposal at any time, has a 90% target. Both need 15 qualified brands old enough to judge. The backtest's first verdict therefore moves from 10 Feb to 17 Feb.
 126. **Minimum evidence and the whole-target scale action.** Each bet has its own minimum (warm 2 weeks and 10 asks, where "asks" is counted as warm brands approached, the closest field in the data; terms 10 matured invoices; 7-day 15 brands; add-ons 15 offers; inbound 3 weeks). The whole target scales only when ahead of pace 2 weeks running. Its action is to re-check the target against slots, hours and the cash forecast, and no code ever raises the target.
+
+## Round 7: closing pass
+127. **Gemini Live: tried and removed.**
+   - **What was built:** a server-side Live client (`BidiGenerateContent` over a WebSocket: setup with our system prompt and tool declarations, the question, toolCall answered by our SQL tools, read the text, close). It passed mocked-server unit tests.
+   - **Models:** the live model list on this key offers `gemini-3.8-live`, `gemini-3.1-flash-live-preview`, native-audio models and translate/transcribe models. Setup-only handshakes (which generate nothing) accepted `responseModalities: ["TEXT"]` for `gemini-3.8-live` with every variant: tools, system prompt, temperature, 30 tools. The 3.1 preview refuses TEXT outright.
+   - **The one live question** ("How many partnerships were confirmed as of 15 Mar 2025?") was closed by the server with `1007 The requested combination of response modalities (TEXT) is not supported by the model` as soon as generation started. So the Live models on this key answer in audio only.
+   - **Why it was not worked around:** forcing AUDIO and reading the output transcription would cost a second live call and adds an audio round trip for a text product. Under the rule (keep it only if the one call succeeds with correct tool use), the provider is removed: no code, no tests, and the chain stays two Gemini models, OpenRouter, Groq, then data-only mode.
+128. **Quota guardrails.**
+   - **Fixed clean version:** the clean seeded state has a fixed data version (0 for the bundled dataset; -(load time) for an uploaded one). Any write gives a fresh sequence value, so a post-write version is never reused. Cached answers and the precomputed Replay for the clean state therefore survive every reset, and answers about it are stored as permanent.
+   - **Stored answers:** `data/stored_answers.json` holds seven real answers captured on production for the tour and suggested questions. They are loaded into the cache for version 0 without any AI call. "How much cash is in hand?" is left out, because the only stored answer was given after the tour had confirmed O032.
+   - **Cache keys:** standalone questions are keyed without the conversation, so they hit from any history. Follow-ups key on the one question before them.
+   - **Budgets:** per-provider daily budget counters live in `llm_usage`. Limits: Gemini 20 per model per Pacific day, OpenRouter 50 per day, Groq 1,000 per model. A provider stops at 90%, or at its first daily 429.
+   - **Per-visitor limit:** 20 AI questions per hour per browser session (`visitor_usage`). After that, data-only mode with a note. Cache hits do not count.
+   - None of these tables bump the data version.
+129. **Replay precompute.**
+   - `replay_store` holds the weeks, every week's flags and actions, the rule backtest and the forecast backtest for one data version. The Replay page reads it and runs no heavy SQL. If it is stale, the page shows the stored copy with a note and refreshes in the background (`after()`). Writes also schedule a refresh, at most once a minute per server instance.
+   - Indexes are added on the history tables. The heavy functions get `statement_timeout = 15s`, though PostgREST's 8 s role limit applies to the calling statement. `service_role` is given 20 s where the platform allows it.
+   - A timeout page shows "taking longer than usual… retrying" and retries once.
+130. **Weekly loop.**
+   - Progress is stored per week (the as-of date) in `loop_progress`.
+   - How each step ticks:
+     - Measure: viewing the command center.
+     - Diagnose: every red flag opened (the "Open →" links on the flags table) or marked reviewed.
+     - Decide: a task draft, an accepted to-do, an opened opportunity or a stage change.
+     - Execute: tasks due within 7 days of the as-of date exist (computed).
+     - Verify: viewing What changed.
+   - "Next week" moves the date by 7 days and opens Verify comparing the two weeks, with the tasks due in that window next to what moved.
+   - The head tour walks Measure → Diagnose → Decide → Execute → Verify in order.
+131. **[G] tags.** Every GHC-based figure carries [G] with a source note ("GHC 2025: the author's own sponsorship team records"):
+   - the 0.70 pre-fest collection rate (home cash table, Plan scenarios, assumptions);
+   - 15.5 h per signed deal and 7.5 h per lost opportunity (Plan hours);
+   - the effort model (Replay hours saved).
+   The team size of 10 stays [A], as the brief says. The analyst's evidence tags now include [G].
+132. **Tour test, mocked analyst.** The tour test intercepts `/api/chat` in the headless browser (DevTools Fetch domain) and answers from the app's own live numbers, so the panel, pages, writes and weekly loop are tested for real with 0 AI calls. `--live-chat` restores real calls. Neither the tour test nor the chat bank is part of `npm test`.

@@ -1150,6 +1150,7 @@ begin
   perform seed_deliverables();
   perform snapshot_campaigns();
   n := seed_payments();
+  perform mark_data_clean();  -- the clean seeded state has a fixed data version (sql/09_ops.sql)
   return n;
 end $$;
 
@@ -1160,6 +1161,7 @@ begin
   perform skip_edit_log();
   delete from tasks where true;
   delete from todo_dismissals where true;
+  delete from loop_progress where true;
   delete from opportunity_tiers where true;
   delete from opportunity_history where recorded_by = 'app';
   delete from payments where opportunity_id in (select opportunity_id from partner_opportunities where created_in_app);

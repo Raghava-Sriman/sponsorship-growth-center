@@ -41,4 +41,5 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 update tasks set source = 'chatbot' where created_by = 'chatbot' and source = 'user';
 
-create table if not exists chat_cache (key text primary key, value jsonb not null, created_at timestamptz not null default now());
+create table if not exists chat_cache (key text primary key, value jsonb not null, created_at timestamptz not null default now(), permanent boolean not null default false);
+alter table chat_cache add column if not exists permanent boolean not null default false;

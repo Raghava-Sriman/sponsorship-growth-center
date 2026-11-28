@@ -20,6 +20,7 @@ export async function GET(req: Request) {
       rpc<R>('plan_scenarios'), rpc<R>('plan_scenarios', { p_overrides: { close_rate_base: 0.4 } }),
       rpc<R>('get_todo_suggestions', { as_of: asOf, p_owner_id: 'T02' }), rpc<R>('get_deadlines', { as_of: asOf }), rpc<R>('list_payments', { as_of: asOf }),
     ]);
+    const flags = (await rpc<R>('get_decision_flags', { as_of: asOf })).filter((r) => !r.review_mode && ['stop', 'escalate', 'change'].includes(r.flag));
     const total = load.reduce((n, r) => n + Number(r.brands_owned ?? 0), 0);
     const kabir = load.find((r) => r.owner_id === 'T02') ?? {};
     const split: Record<string, number> = {};
@@ -45,6 +46,7 @@ export async function GET(req: Request) {
       plan: { y2025: Number(sc('2025').collected_lakh), low: Number(sc('Low').collected_lakh), base: Number(sc('Base').collected_lakh), stretch: Number(sc('Stretch').collected_lakh),
         base_at_40: Number(plan40.find((p) => p.scenario === 'Base')?.collected_lakh) },
       fresh: fresh ? { brand_id: fresh.brand_id, brand_name: fresh.brand_name, days_waiting: fresh.days_waiting, owner_id: fresh.suggested_owner_id } : null,
+      red_flags: flags.map((r) => r.key), red_flags_text: flags.map((r) => `${r.bet} (${r.flag})`).join('; '),
       kabir_todos: sugg.length, kabir_first_todo: sugg[0]?.title ?? null,
       kabir_todo_keys: sugg[0] ? { rule_key: sugg[0].rule_key, ref_id: sugg[0].ref_id, owner_id: sugg[0].owner_id } : null,
       meera_red: meeraRed.length, meera_first_red: meeraRed[0]?.opportunity_name ?? null,

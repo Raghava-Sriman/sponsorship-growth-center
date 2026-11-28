@@ -11,11 +11,12 @@ type DraftTask = { title: string; description?: string | null; owner_id: string 
 type Draft = { draft_id: string; tasks: DraftTask[]; state?: 'pending' | 'saving' | 'confirmed' | 'discarded'; error?: string };
 type Msg = { role: 'user' | 'assistant'; text: string; toolCalls?: ToolCall[]; drafts?: Draft[]; error?: boolean; notice?: boolean; model?: string | null; provider?: string | null; cached?: boolean; dataOnly?: boolean };
 
+// The guided tour's questions: their answers about the clean seeded data are stored, so they never need an AI call.
 const SUGGESTIONS = [
   'Why are we behind on partnerships?',
-  'What should we do this week?',
-  'Write the Monday brief',
-  'What if the warm close rate is 60%?',
+  'How many partnerships are confirmed against the target?',
+  'Compare warm and cold campaigns: which source closes?',
+  'What if the close rate is 40%?',
   'Which sponsor has the biggest marketing budget?',
 ];
 const STORE = 'sgc-chat-v1';
@@ -24,9 +25,10 @@ const TAG: Record<string, { cls: string; title: string }> = {
   '[D]': { cls: 'bg-info-bg text-info', title: 'Data: from the source dataset' },
   '[A]': { cls: 'bg-warn-bg text-warn', title: 'Assumption: from the assumptions table or the plan model' },
   '[S]': { cls: 'bg-neutral-bg text-muted', title: 'Simulated: payments, cash received, budgets or costs' },
+  '[G]': { cls: 'bg-good-bg text-good', title: 'GHC experience: the author’s 2025 sponsorship records (0.70 pre-fest collection, hours per deal)' },
 };
 function inline(text: string): ReactNode[] {
-  return text.split(/(\*\*[^*]+\*\*|\[[DAS]\])/g).map((s, i) => {
+  return text.split(/(\*\*[^*]+\*\*|\[[DAGS]\])/g).map((s, i) => {
     if (s.startsWith('**') && s.endsWith('**')) return <b key={i}>{s.slice(2, -2)}</b>;
     if (TAG[s]) return <span key={i} title={TAG[s].title} className={`mx-0.5 rounded px-1 text-[10px] font-bold ${TAG[s].cls}`}>{s.slice(1, 2)}</span>;
     return <Fragment key={i}>{s}</Fragment>;
@@ -162,8 +164,8 @@ export default function ChatPanel() {
                 {m.role === 'user' ? m.text : (
                   <div className={m.error ? 'text-bad' : m.notice ? 'rounded-lg border border-warn/40 bg-warn-bg p-2 text-warn' : ''}>
                     <Markdown text={m.text} />
-                    {m.model && <div className="mt-1 text-[10px] text-muted">answered by {m.provider ? `${m.provider} · ` : ''}{m.model}{m.cached ? ' · cached answer (same question, same date, data unchanged)' : ''} · tags: D = data, A = assumption, S = simulated</div>}
-                    {m.dataOnly && <div className="mt-1 text-[10px] text-muted">AI unavailable: numbers from the app&apos;s SQL, summary written by code · tags: D = data, A = assumption, S = simulated</div>}
+                    {m.model && <div className="mt-1 text-[10px] text-muted">answered by {m.provider ? `${m.provider} · ` : ''}{m.model}{m.cached ? ' · cached answer (same question, same date, data unchanged)' : ''} · tags: D = data, A = assumption, G = GHC experience, S = simulated</div>}
+                    {m.dataOnly && <div className="mt-1 text-[10px] text-muted">AI unavailable: numbers from the app&apos;s SQL, summary written by code · tags: D = data, A = assumption, G = GHC experience, S = simulated</div>}
                     {!m.error && !m.notice && (
                       <div className="mt-1 flex flex-wrap gap-2">
                         <button className="rounded border border-line px-2 py-0.5 text-[11px] font-semibold" onClick={() => { void navigator.clipboard?.writeText(m.text); }}>Copy</button>

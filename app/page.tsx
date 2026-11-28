@@ -13,6 +13,12 @@ export const dynamic = 'force-dynamic';
 
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+// Where each red flag is diagnosed (the weekly loop's Diagnose step ticks when every red flag of the week has been opened).
+const FLAG_PAGE: Record<string, string> = {
+  pace: '/initiatives', cash_plan: '/payments', payment_terms: '/initiatives', payment_on_time: '/payments', seven_day: '/pipeline',
+  seven_day_coverage: '/pipeline', idle_qualified: '/pipeline', warm_intros: '/campaigns', addons: '/initiatives', inbound_page: '/campaigns',
+};
+
 export default async function Overview({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const asOf = parseAsOf((await searchParams).asof);
   const review = isReviewMode(asOf);
@@ -201,7 +207,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
               <tr><td>Signed cash (confirmed cash deals)</td><td className="r">{inr(c.signed_cash_inr)}</td></tr>
               <tr><td>Invoiced ({c.invoices} invoices)</td><td className="r">{inr(c.invoiced_inr)}<Sim /></td></tr>
               <tr><td>Invoiced but unpaid</td><td className="r">{inr(c.invoiced_unpaid_inr)}<Sim /></td></tr>
-              <tr><td>Plan: signed cash × {c.prefest_collection_rate} collected before the fest (GHC experience)</td><td className="r">{inr(c.planned_prefest_collection_inr)}</td></tr>
+              <tr><td>Plan: signed cash × {c.prefest_collection_rate} collected before the fest [G] <span className="text-[11px] text-muted">(GHC 2025 records: 70% of cash arrived before the event)</span></td><td className="r">{inr(c.planned_prefest_collection_inr)}</td></tr>
               <tr><td>Received before the event vs plan</td><td className="r font-semibold">{pct(c.collected_vs_plan)}<Sim /></td></tr>
               <tr><td>In-kind (never counts as cash)</td><td className="r text-muted">{inr(c.signed_in_kind_inr)}</td></tr>
             </tbody>
@@ -209,11 +215,11 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         </Card>
       </div>
 
-      <Card title="Decision flags" subtitle={review ? 'Review mode: results only, no recommendations.' : 'Slide 3 of the plan, evaluated on this snapshot. Every threshold is editable.'}
+      <Card tour="flags-table" title="Decision flags" subtitle={review ? 'Review mode: results only, no recommendations.' : 'Slide 3 of the plan, evaluated on this snapshot. Every threshold is editable.'}
         right={<Link href={withAsOf('/initiatives#thresholds', asOf)} className="text-xs font-semibold text-accent">Edit thresholds →</Link>}>
         <TableWrap>
           <table className="data">
-            <thead><tr><th>Bet</th><th>Signal</th><th>Measured</th><th>Need</th><th>Rule</th><th>Flag</th><th>Action</th></tr></thead>
+            <thead><tr><th>Bet</th><th>Signal</th><th>Measured</th><th>Need</th><th>Rule</th><th>Flag</th><th>Action</th><th></th></tr></thead>
             <tbody>
               {flags.map((r) => (
                 <tr key={r.key}>
@@ -221,6 +227,9 @@ export default async function Overview({ searchParams }: { searchParams: Promise
                   <td className="num max-w-[24rem]">{r.metric}</td><td className="whitespace-nowrap">{r.need}</td>
                   <td className="text-xs text-muted">{r.threshold}</td>
                   <td><Flag flag={r.flag} /></td><td>{r.action}</td>
+                  <td>{['stop', 'escalate', 'change'].includes(r.flag) && !review && (
+                    <Link data-flag-open={r.key} href={withAsOf(`${FLAG_PAGE[r.key] ?? '/initiatives'}${(FLAG_PAGE[r.key] ?? '').includes('?') ? '&' : '?'}flag=${r.key}`, asOf)} className="whitespace-nowrap text-xs font-semibold text-accent">Open →</Link>
+                  )}</td>
                 </tr>
               ))}
             </tbody>

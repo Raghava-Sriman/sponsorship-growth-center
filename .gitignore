@@ -18,3 +18,5 @@ scripts/_sec.mjs
 scripts/_stage.mjs
 .mcp.json
 scripts/_fc.mjs
+scripts/_livesetup.mjs
+scripts/_export_answers.mjs

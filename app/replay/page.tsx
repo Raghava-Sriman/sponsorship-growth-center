@@ -1,3 +1,4 @@
+import { after } from 'next/server';
 import { rpc, rpcOne } from '@/lib/server/db';
 import { istDate, lakh, pct } from '@/lib/format';
 import { Card, ErrorBox, Flag, Note, PageHeader, TableWrap } from '@/components/ui';
@@ -17,21 +18,28 @@ export default async function Replay({ searchParams }: { searchParams: Promise<R
   const sp = await searchParams;
   let d;
   try {
-    const weeks = (await rpc<R>('replay_weeks')).map((w) => String(w.week_end));
+    // The replay is precomputed per data version (sql/09_ops.sql: refresh_replay_store), so this page runs no heavy SQL.
+    // After an edit the stored copy is stale: it is shown with a note while a background refresh rebuilds it.
+    let store = await rpcOne<R>('get_replay_store');
+    if (!store) { await rpc('refresh_replay_store'); store = await rpcOne<R>('get_replay_store'); }
+    if (!store) throw new Error('No replay data');
+    if (store.stale) after(async () => { try { await rpc('refresh_replay_store'); } catch { /* next view retries */ } });
+    const p = store.payload as R;
+    const weeks = (p.weeks as string[]).map(String);
     const wanted = Array.isArray(sp.week) ? sp.week[0] : sp.week;
     const week = wanted && weeks.includes(wanted) ? wanted : (weeks.find((w) => w >= '2025-03-15') ?? weeks[0]);
-    const [rw, backtest, fcBack] = await Promise.all([rpcOne<R>('get_replay_week', { as_of: week }), rpc<R>('get_backtest'), rpc<R>('get_forecast_backtest')]);
-    d = { weeks, week, rw, backtest, fcBack };
+    d = { weeks, week, rw: (p.week_rows as R)[week] as R, backtest: p.backtest as R[], fcBack: p.forecast_backtest as R[], stale: !!store.stale, refreshedAt: String(store.refreshed_at) };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
-  const { weeks, week, rw, backtest, fcBack } = d;
+  const { weeks, week, rw, backtest, fcBack, stale } = d;
   if (!rw) return <ErrorBox error="No replay data" />;
   const flags = (rw.flags ?? {}) as Record<string, string>;
   const cold = backtest.find((b) => b.rule_key === 'cold_follow_ups');
   return (
     <div className="space-y-5">
       <PageHeader title="Replay / backtest" subtitle="Step through 2025 week by week (20 Jan – 12 Apr): what the flags said, the top action they recommended, and what actually happened the next week." />
+      {stale && <Note tone="warn">Showing the replay as of the last refresh; it is being recalculated in the background for your latest edits. Reload in a few seconds.</Note>}
 
       <Card title={`Week ending ${istDate(week)}`}><WeekSlider weeks={weeks} current={week} /></Card>
       <Card title="Forecast backtest: each week's forecast vs the final result" subtitle="Forecast = confirmed + open deals × close rate for their stage and channel, using only deals closed before that date. Final = 24 confirmed. Error = forecast − final.">
@@ -78,7 +86,7 @@ export default async function Replay({ searchParams }: { searchParams: Promise<R
             </tbody>
           </table>
         </TableWrap>
-        {cold && <div className="mt-3"><Note>Hours saved (GHC effort model: 1 h per brand touched + 7.5 h per lost opportunity): {cold.how}.
+        {cold && <div className="mt-3"><Note>Hours saved (GHC effort model [G], from the author’s 2025 sponsorship records: 1 h per brand touched + 7.5 h per lost opportunity): {cold.how}.
           The other rules add work (more proposals, more intros) rather than save it, so no saving is claimed for them.</Note></div>}
       </Card>
     </div>

@@ -45,6 +45,7 @@ if (fs.existsSync(ATTENDEE)) {
   const r1 = await sb.rpc('record_import', { p_report: report, p_source: 'data/Sponsor_Dataset.xlsx' });
   if (r1.error) throw new Error(`record_import: ${r1.error.message}`);
   const { data, error } = await sb.rpc('seed_app_data');
+  await sb.rpc('refresh_replay_store');
   if (error) throw new Error(`seed_app_data: ${error.message}`);
   console.log(`  app tables seeded; payments (simulated): ${data} invoices`);
 }

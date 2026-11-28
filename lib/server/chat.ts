@@ -9,6 +9,8 @@ import {
 import { compactSystemPrompt, toolNamesForQuestion } from './slim';
 import { devLog } from './llm';
 import { createHash } from 'node:crypto';
+import { cacheKeyParts, visitorLimitNote } from './guard';
+import storedAnswers from '../../data/stored_answers.json';
 
 // Gemini (Google AI Studio) first, then Groq, then OpenRouter, all with function calling (see llm.ts). The model never sees raw tables and never does arithmetic:
 // every number comes from a tool that runs a SQL function.
@@ -115,7 +117,7 @@ RULES
 2. Do not do arithmetic. Quote numbers exactly as tools return them (gaps, deltas, rates, averages and totals are already computed). For money, copy the matching *_text field (e.g. "₹14,40,000 (₹14.4L)"); never format rupees yourself. Rates are fractions: 0.4111 = 41%.
 3. A follow-up such as "and by value?" asks for the same measure on the same date expressed as confirmed value (the total, e.g. confirmed_value_inr from get_targets), not the value of that day's changes.
 3b. State the as-of date and quote the numbers you used. When you quote a target, name the plan in force (the "launch plan" 40/20 before 15 Mar 2025, the "revised plan" 55/28 from 15 Mar). For plan questions, give 2025 (modelled, no payment data), Low, Base and Stretch as cash before the fest with signed cash in brackets, and name the assumption you changed; say the stretch depends on the renewal-rate assumption (96% repeat-type).
-4. EVIDENCE TAGS: put a tag right after every number: [D] = from the dataset, [A] = an assumption from the assumptions table or a plan/what-if output (name the assumption and its source), [S] = simulated (payments, cash received, budgets, costs). Example: "24 [D] of 28 [D] confirmed; ₹14.2L [S] received before the event".
+4. EVIDENCE TAGS: put a tag right after every number: [D] = from the dataset, [A] = an assumption from the assumptions table or a plan/what-if output (name the assumption and its source), [S] = simulated (payments, cash received, budgets, costs), [G] = GHC experience (the 0.70 pre-fest collection rate, hours per deal, the effort model: the author's 2025 sponsorship records). Example: "24 [D] of 28 [D] confirmed; ₹14.2L [S] received before the event".
 5. End every answer with one line starting "More certain with:" naming the data that would make it more certain (e.g. bank receipts, tier choices, 2026 actuals).
 6. If no field supports the question (marketing budgets, demographics, why a brand said no, ROI or causal effect of activations, whether a sponsor actually paid / bank receipts), call describe_schema, then say plainly "The data can't answer this", why, and what data would. Do not estimate. Simulated payments are not evidence that anyone paid.
 7. Activations and campaign links are associations, never causes.
@@ -361,9 +363,17 @@ const exhaustedUntil = new Map<string, number>();
 const geminiCalls = new Map<string, number>();
 const isExhausted = (m: string) => (exhaustedUntil.get(m) ?? 0) > Date.now();
 
+// Daily AI budget (sql/09_ops.sql): a call is made only if the provider/model is under 90% of its known free limit today.
+async function reserve(provider: string, model: string): Promise<boolean> {
+  try { const r = await rpc('llm_reserve', { p_provider: provider, p_model: model }); const x = r[0] as unknown; return Boolean(typeof x === 'object' && x ? Object.values(x as object)[0] : x); }
+  catch { return true; } // the counter is a guardrail, not a dependency: if it cannot be read, the call goes ahead
+}
+async function markExhausted(provider: string, model: string) { try { await rpc('llm_mark_exhausted', { p_provider: provider, p_model: model }); } catch { /* ignore */ } }
+
 async function callGemini(model: string, body: Record<string, unknown>) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error('GEMINI_API_KEY is not set');
+  if (!(await reserve('gemini', model))) { exhaustedUntil.set(model, Date.now() + 3600_000); throw new QuotaError(`${model}: daily budget reached (90% of the free limit)`); }
   let last = '';
   let payload = body;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -392,7 +402,7 @@ async function callGemini(model: string, body: Record<string, unknown>) {
       attempt--;
       continue;
     }
-    if (res.status === 429 && /PerDay|quota/i.test(text)) { exhaustedUntil.set(model, Date.now() + 3600_000); throw new QuotaError(last); }
+    if (res.status === 429 && /PerDay|quota/i.test(text)) { exhaustedUntil.set(model, Date.now() + 3600_000); await markExhausted('gemini', model); throw new QuotaError(last); }
     if (res.status === 404) throw new RetryableError(last);
     if (res.status === 429 || res.status >= 500) {
       if (attempt === 0) { await new Promise((r) => setTimeout(r, 1200)); continue; }
@@ -512,13 +522,17 @@ async function openAISession(p: 'groq' | 'openrouter', day: string): Promise<Ses
     gen: async (history, round) => {
       let last: unknown = new ProviderError('error', `${p}: no model available`);
       for (const model of models) { // models of the SAME provider; the history is neutral so switching is safe
+        if (!(await reserve(p, model))) { last = new ProviderError('quota', `${p} ${model}: daily budget reached (90% of the free limit)`, 429); continue; }
         try {
           const msg = await openAIComplete({ baseUrl, key, model, headers }, { messages: toOpenAIMessages(system, history), tools: toolsFor(history), toolChoice: round === 0 ? 'required' : 'none' });
           const parts = fromOpenAIMessage(msg, TOOL_NAMES);
           if (!parts.length) throw new ProviderError('error', `${model}: empty answer`);
           used = model;
           return { parts, model };
-        } catch (e) { last = e; console.log(`[chat] ${p} ${model}: ${e instanceof Error ? e.message.slice(0, 140) : e}`); }
+        } catch (e) {
+          last = e; console.log(`[chat] ${p} ${model}: ${e instanceof Error ? e.message.slice(0, 140) : e}`);
+          if (e instanceof ProviderError && e.kind === 'quota' && /per.?day|daily|free-models-per-day/i.test(e.message)) await markExhausted(p, model);
+        }
       }
       throw toProviderError(last);
     },
@@ -578,7 +592,7 @@ export type ChatResult = {
 
 const GEMINI_QUOTA_MESSAGE = 'The AI analyst has used up its free Gemini quota for today (Google allows 20 requests per model per day on the free tier). Every dashboard, flag and page still works. Try again after the daily reset (about 13:30 IST), or add a billed Gemini key to lift the limit.';
 
-export async function chat({ contents, message, asOf, provider }: { contents: Content[]; message: string; asOf?: string; provider?: string }): Promise<ChatResult> {
+export async function chat({ contents, message, asOf, provider, sid }: { contents: Content[]; message: string; asOf?: string; provider?: string; sid?: string }): Promise<ChatResult> {
   const day = isDate(asOf) ? String(asOf) : DEFAULT_AS_OF;
   const base: Content[] = Array.isArray(contents) ? contents.slice(-80) : [];
   while (base.length && !(base[0].role === 'user' && base[0].parts?.some((p) => typeof p.text === 'string'))) base.shift();
@@ -589,11 +603,20 @@ export async function chat({ contents, message, asOf, provider }: { contents: Co
   // Answer cache: same normalised question, same earlier questions in the conversation, same as-of date and same data version
   // -> the stored answer, with no LLM call. Any write bumps the data version, so a cached answer never outlives its data.
   const version = await dataVersion();
+  if (version === 0) await loadStoredAnswers(); // the clean seeded state: stored answers fill the cache, no AI call
   const key = cacheKey(message, base, day, version, forced);
   const hit = version === null ? null : await cacheGet(key);
   if (hit) {
     devLog(`cache hit (data version ${version}): no LLM call`);
     return { ...hit, contents: [...base, ...hit.turn], asOf: day, status: 'ok', cached: true, data_version: version ?? undefined } as ChatResult;
+  }
+
+  // Per-visitor soft limit: only questions that would reach a provider count (cache hits are free).
+  if (sid && !forced) {
+    let n = 0;
+    try { const r = await rpc('visitor_take', { p_sid: sid }); const x = r[0] as unknown; n = Number(typeof x === 'object' && x ? Object.values(x as object)[0] : x); } catch { /* no limit if the counter fails */ }
+    const note = visitorLimitNote(n);
+    if (note) return dataOnly(message, base, day, note);
   }
 
   const run = await runFallback(order, (p) => attempt(p, base, message, day),
@@ -614,16 +637,30 @@ export async function chat({ contents, message, asOf, provider }: { contents: Co
 
 ${reply}` : reply;
   const result: ChatResult = { reply: shown, contents: history, toolCalls, drafts: isReviewMode(day) ? [] : ctx.drafts, model, provider: run.provider, asOf: day, status: 'ok', data_version: version ?? undefined };
-  if (version !== null) await cachePut(key, { reply: shown, turn: history.slice(base.length), toolCalls, drafts: result.drafts, model, provider: run.provider });
+  if (version !== null) await cachePut(key, { reply: shown, turn: history.slice(base.length), toolCalls, drafts: result.drafts, model, provider: run.provider }, version === 0);
   return result;
 }
 
 // ---------- answer cache ----------
-const normalise = (t: string) => t.toLowerCase().replace(/\s+/g, ' ').replace(/[?.!,;:'"]+/g, '').trim();
 const userQuestions = (base: Content[]) => base.filter((c) => c.role === 'user').map((c) => (c.parts ?? []).map((p) => p.text ?? '').join(' ').trim()).filter(Boolean);
 function cacheKey(message: string, base: Content[], day: string, version: number | null, forced: Provider | null) {
-  const prior = userQuestions(base).slice(-6).map(normalise);
-  return createHash('sha256').update(JSON.stringify({ q: normalise(message), prior, day, version, forced })).digest('hex');
+  return createHash('sha256').update(JSON.stringify(cacheKeyParts(message, userQuestions(base), day, version, forced))).digest('hex');
+}
+// Stored answers (data/stored_answers.json): real answers about the clean seeded state, put into the cache for data version 0 once per
+// database (a marker row records it), so after any reset the tour and suggested questions are answered without an AI call.
+let storedLoaded = false;
+async function loadStoredAnswers() {
+  if (storedLoaded) return;
+  storedLoaded = true;
+  try {
+    const marker = createHash('sha256').update('stored-answers-v1').digest('hex');
+    if (await cacheGet(marker)) return;
+    for (const a of (storedAnswers as { answers: { q: string; as_of: string; prior: string | null; reply: string; turn: Content[]; toolCalls: ToolCallLog[]; provider: Provider; model: string }[] }).answers) {
+      const base: Content[] = a.prior ? [{ role: 'user', parts: [{ text: a.prior }] }] : [];
+      await cachePut(cacheKey(a.q, base, a.as_of, 0, null), { reply: a.reply, turn: a.turn, toolCalls: a.toolCalls, drafts: [], model: a.model, provider: a.provider }, true);
+    }
+    await cachePut(marker, { reply: 'stored answers loaded', turn: [], toolCalls: [], drafts: [], model: null, provider: null }, true);
+  } catch (e) { storedLoaded = false; devLog('stored answers not loaded', e instanceof Error ? e.message : e); }
 }
 async function dataVersion(): Promise<number | null> {
   try { const r = await rpc<{ get_data_version: number }>('get_data_version'); const v = r[0] as unknown; return Number(typeof v === 'object' && v ? Object.values(v)[0] : v); }
@@ -641,10 +678,10 @@ async function cacheGet(key: string): Promise<Cached | null> {
   } catch { /* cache miss */ }
   return null;
 }
-async function cachePut(key: string, value: Cached) {
+async function cachePut(key: string, value: Cached, permanent = false) {
   memCache.set(key, value);
   if (memCache.size > 500) memCache.delete(memCache.keys().next().value as string);
-  try { await rpc('put_chat_cache', { p_key: key, p_value: value }); } catch (e) { devLog('cache write failed', e instanceof Error ? e.message : e); }
+  try { await rpc('put_chat_cache', { p_key: key, p_value: value, p_permanent: permanent }); } catch (e) { devLog('cache write failed', e instanceof Error ? e.message : e); }
 }
 
 // ---------- data-only mode (every provider failed) ----------
@@ -685,7 +722,7 @@ function summarise(name: string, r: Rec): string[] {
     }
   }
 }
-async function dataOnly(message: string, base: Content[], day: string): Promise<ChatResult> {
+async function dataOnly(message: string, base: Content[], day: string, note?: string): Promise<ChatResult> {
   const users = [...userQuestions(base), message];
   const names = toolNamesForQuestion(users).filter((t) => !SKIP_DATA_ONLY.has(t) && t !== 'diagnose_partnership_gap');
   const order = ['get_targets', 'get_forecast', 'get_cash_position', ...names.filter((t) => !['get_targets', 'get_forecast', 'get_cash_position', 'get_funnel'].includes(t)), 'get_funnel'];
@@ -700,7 +737,8 @@ async function dataOnly(message: string, base: Content[], day: string): Promise<
       lines.push(...summarise(name, result));
     } catch (e) { toolCalls.push({ name, args: { as_of: day }, rows: 0, error: e instanceof Error ? e.message : String(e) }); }
   }
-  const reply = `**${DATA_ONLY_LABEL}** (as of ${day}). No AI provider answered, so these are the app's own numbers for your question, written by code, not a model.${isReviewMode(day) ? ' Review mode: results only.' : ''}
+  const lead = note ? `${note} These are` : 'No AI provider answered (every free quota is used up for now), so these are';
+  const reply = `**${DATA_ONLY_LABEL}** (as of ${day}). ${lead} the app's own numbers for your question, written by code, not a model.${isReviewMode(day) ? ' Review mode: results only.' : ''}
 
 ${lines.map((l) => `- ${l}`).join('\n') || '- No matching data for this question.'}
 

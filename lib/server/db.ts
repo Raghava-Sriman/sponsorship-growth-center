@@ -16,9 +16,9 @@ export const RPC_FUNCTIONS = [
   'explain_change', 'replay_weeks', 'get_replay_week', 'get_backtest', 'get_monday_brief', 'get_edit_log', 'get_import_log',
   'list_campaigns', 'plan_scenarios', 'get_tier_inventory', 'get_payment_terms_test', 'get_team_roles', 'get_rebalance_plan', 'get_todo_suggestions', 'get_todo_progress', 'get_team_completion',
   'get_cash_plan', 'get_payment_terms_kpi', 'get_segments', 'get_sponsor_report', 'get_cutoff_snapshot', 'get_cycle_times', 'list_opportunity_tiers',
-  'get_data_version', 'get_chat_cache',
+  'get_data_version', 'get_chat_cache', 'get_replay_store', 'get_loop_status', 'get_llm_usage',
   // writes
-  'put_chat_cache',
+  'put_chat_cache', 'llm_reserve', 'llm_mark_exhausted', 'visitor_take', 'loop_mark', 'refresh_replay_store',
   'change_opportunity_stage', 'change_qualification', 'create_tasks', 'update_task', 'update_payment', 'update_assumption',
   'update_setting', 'update_flag_threshold', 'update_initiative', 'upsert_budget', 'upsert_cost', 'delete_cost', 'upsert_campaign',
   'reset_demo_data', 'update_renewal', 'update_deliverable', 'clear_all_data', 'record_import', 'seed_app_data',
@@ -79,7 +79,9 @@ function supabaseWith(headers: Record<string, string>): SupabaseClient {
 // The version is re-read at most every VERSION_TTL_MS, and a write through this server clears everything at once, so a page never shows
 // data older than its own last write and at most VERSION_TTL_MS older than a write made elsewhere. Identical concurrent calls share one query.
 const FIRST_WRITE = RPC_FUNCTIONS.indexOf('put_chat_cache');
-const NEVER_CACHE = new Set<string>(['get_data_version', 'get_chat_cache', 'get_edit_log', 'get_import_log']);
+// state that changes without a data-version bump is never cached; ops writes that do not change data never clear the cache
+const NEVER_CACHE = new Set<string>(['get_data_version', 'get_chat_cache', 'get_edit_log', 'get_import_log', 'get_replay_store', 'get_loop_status', 'get_llm_usage']);
+const OPS_WRITES = new Set<string>(['put_chat_cache', 'llm_reserve', 'llm_mark_exhausted', 'visitor_take', 'loop_mark', 'refresh_replay_store']);
 const READS_IN_WRITE_LIST = new Set<string>(['list_brands', 'list_deal_details']); // read-only lists kept beside the New deal writes
 const isRead = (fn: RpcName) => (RPC_FUNCTIONS.indexOf(fn) < FIRST_WRITE || READS_IN_WRITE_LIST.has(fn)) && !NEVER_CACHE.has(fn);
 const VERSION_TTL_MS = 1500;
@@ -103,7 +105,7 @@ export async function rpc<T = Row>(fn: RpcName, args: Record<string, unknown> = 
   const t0 = Date.now();
   if (!isRead(fn) || ctx || process.env.RPC_CACHE === 'off') {
     try { return await rawRpc<T>(fn, args, ctx); }
-    finally { if (!isRead(fn) && !NEVER_CACHE.has(fn)) clearReadCache(); rpcTimings.push({ fn, ms: Date.now() - t0, cached: false }); }
+    finally { if (!isRead(fn) && !NEVER_CACHE.has(fn) && !OPS_WRITES.has(fn)) clearReadCache(); rpcTimings.push({ fn, ms: Date.now() - t0, cached: false }); }
   }
   const version = await currentVersion();
   if (version === null) return rawRpc<T>(fn, args, ctx);

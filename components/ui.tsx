@@ -1,3 +1,4 @@
+import RetryNotice from '@/components/RetryNotice';
 import type { ReactNode } from 'react';
 
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children?: ReactNode }) {
@@ -104,6 +105,7 @@ export function TableWrap({ children, maxH }: { children: ReactNode; maxH?: stri
 
 export function ErrorBox({ error }: { error: unknown }) {
   const msg = error instanceof Error ? error.message : String(error);
+  if (/statement timeout|canceling statement/i.test(msg)) return <RetryNotice detail={msg} />;
   // A function missing from the schema cache means the database was not updated to the current SQL.
   const stale = /Could not find the function|schema cache|does not exist/i.test(msg);
   return (

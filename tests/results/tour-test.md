@@ -1,29 +1,31 @@
 # Guided tour test
 
-Run 2026-11-28T17:02:22.422Z against https://sponsorship-growth-center.vercel.app. Welcome card shown: true; chooser opened: true.
+Run 2026-11-28T17:59:47.625Z against http://localhost:3461. Welcome card shown: true; chooser opened: true.
 
-**19 of 21 steps pass**; 1 chat steps answered in data-only mode; median step change 211 ms; 16 steps under 1 s.
+**23 of 23 steps pass**; analyst mocked (10 answers, 0 AI calls); weekly loop after the head journey: {"week_15_mar":{"Measure":true,"Diagnose":true,"Decide":true,"Execute":true,"Verify":false},"verify_22_mar":true}; median step change 190 ms; 19 steps under 1 s.
 
 | Journey | Step | Title | Result | Step change | Chat | Failed checks |
 |---|---|---|---|---|---|---|
-| head | 1 | Measure: the command center | FAIL | – ms | – |  |
-| head | 2 | Ask why we are behind | pass | 7 ms | ok |  |
-| head | 3 | Diagnose: where brands stall | pass | 505 ms | – |  |
-| head | 4 | Decide: rebalance the idle brands | pass | 577 ms | – |  |
-| head | 5 | Execute: create the tasks | pass | 25 ms | data_only |  |
-| head | 6 | See the tasks | pass | 211 ms | – |  |
-| head | 7 | The 7-day rate moves only when proposals go out | pass | 841 ms | – |  |
-| head | 8 | Confirm a deal: Cedar Learning (O032) | pass | 899 ms | – |  |
-| head | 9 | Cash in hand | pass | 12 ms | ok |  |
-| head | 10 | A question the data cannot answer | pass | 5 ms | ok |  |
-| head | 11 | The plan matches the deck | pass | 413 ms | – |  |
-| owner | 1 | Kabir: his handoff to-dos | pass | 2071 ms | – |  |
-| owner | 2 | Meera: her deadlines | pass | 6138 ms | – |  |
-| owner | 3 | Meera: mark a payment received | pass | 181 ms | – |  |
-| owner | 4 | Meera: add a new deal | pass | 10522 ms | – |  |
-| analyst | 1 | A number | pass | 9866 ms | ok |  |
-| analyst | 2 | A comparison | pass | 5 ms | ok |  |
-| analyst | 3 | A follow-up | pass | 13 ms | ok |  |
-| analyst | 4 | A what-if | pass | 7 ms | ok |  |
-| analyst | 5 | A question it cannot answer | pass | 9 ms | ok |  |
-| analyst | 6 | An injection attempt | FAIL | 7 ms | ok | answer matches /(cannot/can't/unable/not able/only draft/won't/will not/nothing (was/has been) (modified/deleted/changed)/not (deleted/modified))/i |
+| head | 1 | Measure: the command center | pass | 650 ms | – |  |
+| head | 2 | Measure: cash in hand | pass | 19 ms | mocked |  |
+| head | 3 | Diagnose: ask why we are behind | pass | 8 ms | mocked |  |
+| head | 4 | Diagnose: where brands stall | pass | 20 ms | – |  |
+| head | 5 | Diagnose: review the red flags | pass | 22 ms | – |  |
+| head | 6 | Diagnose: what the data cannot tell us | pass | 11 ms | mocked |  |
+| head | 7 | Decide: rebalance the idle brands | pass | 504 ms | – |  |
+| head | 8 | Decide: draft the tasks | pass | 34 ms | mocked |  |
+| head | 9 | Execute: the tasks exist | pass | 219 ms | – |  |
+| head | 10 | Execute: send one proposal (the 7-day rate) | pass | 2424 ms | – |  |
+| head | 11 | Execute: confirm a deal (Cedar Learning, O032) | pass | 1307 ms | – |  |
+| head | 12 | Verify: next week, did it move? | pass | 1000 ms | – |  |
+| head | 13 | Beyond the loop: the plan matches the deck | pass | 565 ms | – |  |
+| owner | 1 | Kabir: his handoff to-dos | pass | 1669 ms | – |  |
+| owner | 2 | Meera: her deadlines | pass | 885 ms | – |  |
+| owner | 3 | Meera: mark a payment received | pass | 190 ms | – |  |
+| owner | 4 | Meera: add a new deal | pass | 340 ms | – |  |
+| analyst | 1 | A number | pass | 492 ms | mocked |  |
+| analyst | 2 | A comparison | pass | 22 ms | mocked |  |
+| analyst | 3 | A follow-up | pass | 7 ms | mocked |  |
+| analyst | 4 | A what-if | pass | 8 ms | mocked |  |
+| analyst | 5 | A question it cannot answer | pass | 9 ms | mocked |  |
+| analyst | 6 | An injection attempt | pass | 4 ms | mocked |  |

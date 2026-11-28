@@ -639,6 +639,72 @@ describe('deck sync (H)', () => {
   });
 });
 
+describe('closing pass: guardrails, replay store, weekly loop', () => {
+  const v = async () => num((await one('select get_data_version() v')).v);
+  test('the clean seeded state has a fixed data version (0) that survives every reset; writes get fresh, unique versions', async () => {
+    assert.equal(await v(), 0);
+    await db.query(`select * from create_tasks('[{"title":"t","owner_id":"T03"}]'::jsonb)`);
+    const v1 = await v();
+    assert.ok(v1 > 0);
+    await db.query('select reset_demo_data()');
+    assert.equal(await v(), 0); // back to the clean state: cached answers for version 0 are valid again
+    await db.query(`select * from create_tasks('[{"title":"t2","owner_id":"T03"}]'::jsonb)`);
+    assert.ok(await v() > v1); // never reuses a post-write version
+    await db.query('select reset_demo_data()');
+    assert.equal(await v(), 0);
+  });
+  test('answers about the clean state are permanent in the cache; others expire after 7 days', async () => {
+    await db.query(`select put_chat_cache('perm', '{"reply":"a"}'::jsonb, true), put_chat_cache('temp', '{"reply":"b"}'::jsonb, false)`);
+    await db.query(`update chat_cache set created_at = now() - interval '30 days' where key in ('perm', 'temp')`);
+    await db.query(`select put_chat_cache('other', '{"reply":"c"}'::jsonb)`); // triggers the cleanup
+    assert.deepEqual((await all(`select key from chat_cache where key in ('perm', 'temp') order by key`)).map((r) => r.key), ['perm']);
+    assert.equal(await v(), 0); // caching never changes the data version
+  });
+  test('AI budget: a provider stops at 90% of its free limit (Gemini 18 of 20 per model), or once exhausted', async () => {
+    let allowed = 0;
+    for (let i = 0; i < 25; i++) if ((await one(`select llm_reserve('gemini', 'gemini-test-model') ok`)).ok) allowed++;
+    assert.equal(allowed, 18);
+    assert.equal((await one(`select llm_reserve('groq', 'llama') ok`)).ok, true);
+    await db.query(`select llm_mark_exhausted('groq', 'llama')`);
+    assert.equal((await one(`select llm_reserve('groq', 'llama') ok`)).ok, false);
+    const u = await one(`select * from get_llm_usage() where provider = 'gemini' and model = 'gemini-test-model'`);
+    assert.deepEqual([num(u.calls), num(u.daily_limit), num(u.stop_at)], [18, 20, 18]);
+    assert.equal(await v(), 0); // counters never change the data version
+  });
+  test('per-visitor counter (20 AI questions per hour is enforced by the chat server)', async () => {
+    const n = [];
+    for (let i = 0; i < 3; i++) n.push(num((await one(`select visitor_take('sid-a') n`)).n));
+    assert.deepEqual(n, [1, 2, 3]);
+    assert.equal(num((await one(`select visitor_take('sid-b') n`)).n), 1);
+  });
+  test('Replay is precomputed per data version: fresh after seed, stale after a write, fresh again after refresh', async () => {
+    const r0 = await one('select * from get_replay_store()');
+    assert.equal(r0.stale, false);
+    assert.ok(r0.payload.weeks.length >= 12 && r0.payload.backtest.length > 0 && Object.keys(r0.payload.week_rows).length === r0.payload.weeks.length);
+    await db.query(`select * from create_tasks('[{"title":"t3","owner_id":"T03"}]'::jsonb)`);
+    assert.equal((await one('select stale from get_replay_store()')).stale, true);
+    await db.query('select refresh_replay_store()');
+    assert.equal((await one('select stale from get_replay_store()')).stale, false);
+    await db.query('select reset_demo_data()');
+  });
+  test('weekly loop: checklist per week; Execute ticks when the week has tasks; marks are stored per week; reset clears them', async () => {
+    const st = async (w) => Object.fromEntries((await all(`select * from get_loop_status($1)`, [w])).map((r) => [r.step, r]));
+    let s = await st('2025-03-15');
+    assert.deepEqual(Object.keys(s), ['Measure', 'Diagnose', 'Decide', 'Execute', 'Verify']);
+    assert.deepEqual([s.Measure.done, s.Decide.done, s.Verify.done], [false, false, false]);
+    assert.ok(s.Diagnose.items.length >= 2); // one item per red flag that week
+    await db.query(`select loop_mark('2025-03-15', 'Measure', 'viewed')`);
+    for (const it of s.Diagnose.items) await db.query(`select loop_mark('2025-03-15', 'Diagnose', $1)`, [it.item]);
+    await db.query(`select loop_mark('2025-03-15', 'Decide', 'decided')`);
+    await db.query(`select * from create_tasks('[{"title":"send proposal","owner_id":"T03","due_date":"2025-03-18"}]'::jsonb)`);
+    s = await st('2025-03-15');
+    assert.ok(s.Measure.done && s.Diagnose.done && s.Decide.done && s.Execute.done && !s.Verify.done);
+    assert.equal((await st('2025-03-22')).Measure.done, false); // progress is per week
+    await db.query('select reset_demo_data()');
+    assert.equal((await st('2025-03-15')).Measure.done, false);
+  });
+});
+
 describe('chatbot cache support: data version', () => {
   test('every write bumps the data version; the chat cache itself does not', async () => {
     const v = async () => num((await one('select get_data_version() v')).v);

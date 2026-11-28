@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './lib/db.mjs';
 
-const files = ['00_schema_additions.sql', '02_metrics.sql', '03_app.sql', '05_insights.sql', '06_deals.sql', '07_todos.sql', '08_chat.sql', '04_security.sql'];
+const files = ['00_schema_additions.sql', '02_metrics.sql', '03_app.sql', '05_insights.sql', '06_deals.sql', '07_todos.sql', '08_chat.sql', '09_ops.sql', '04_security.sql'];
 const prelude = `-- Drop every function in public (extension functions excluded). Tables and data are untouched.
 do $$
 declare f record;

@@ -12,8 +12,10 @@ export default async function Changes({ searchParams }: { searchParams: Promise<
   const b = parseAsOf(one(sp.b) ?? one(sp.asof));
   const a = parseAsOf(one(sp.a) ?? '2025-03-01');
   let rows: R[];
+  let tasks: R[] = [];
   try {
     rows = await rpc<R>('explain_change', { date_a: a, date_b: b });
+    tasks = (await rpc<R>('list_tasks', { as_of: b })).filter((t) => t.due_date && String(t.due_date) > a && String(t.due_date) <= b);
   } catch (e) {
     return <ErrorBox error={e} />;
   }
@@ -43,6 +45,15 @@ export default async function Changes({ searchParams }: { searchParams: Promise<
           </div>
         ))}
       </div>
+
+      <Card tour="verify-tasks" title={`Verify: tasks due ${istDate(a)} to ${istDate(b)} vs what moved (${tasks.length})`}
+        subtitle="The weekly loop's last step: did last week's tasks happen, and did the numbers move? Tasks never move the forecast on their own; opportunities and stage changes do.">
+        {tasks.length === 0 ? <p className="text-sm text-muted">No tasks were due in this window. Create this week&apos;s tasks from the Monday brief or the Pipeline page.</p> : (
+          <TableWrap><table className="data"><thead><tr><th>Task</th><th>Owner</th><th>Due</th><th>Status</th></tr></thead>
+            <tbody>{tasks.map((t) => <tr key={t.id}><td>{t.title}</td><td>{t.owner_name ?? '–'}</td><td>{istDate(t.due_date)}</td><td className={t.status === 'done' ? 'text-good' : t.is_overdue ? 'font-semibold text-bad' : ''}>{t.status}{t.is_overdue ? ' (overdue)' : ''}</td></tr>)}</tbody></table></TableWrap>
+        )}
+        <p className="mt-2 text-xs text-muted">What moved over the same window: {summary.filter((r) => r.entity !== 'Target (partnerships)').map((r) => `${r.entity} ${Number(r.value_inr) >= 0 ? '+' : ''}${r.entity === 'Confirmed value' ? inr(r.value_inr) : r.value_inr}`).join(' · ') || 'nothing'}.</p>
+      </Card>
 
       <Card title={`Deals that moved (${deals.length})`} subtitle="Stage changes, new opportunities and withdrawals, with ₹ (confirmed value for confirmations and withdrawals; proposed value otherwise).">
         {deals.length === 0 ? <div className="text-sm text-muted">No deal moved.</div> : (

@@ -89,7 +89,7 @@ export function AssumptionRow({ a }: { a: Assumption }) {
         {err && <div className="text-xs text-bad">{err}</div>}
       </td>
       <td className="text-xs text-muted">{a.display}</td>
-      <td><span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${srcCls}`}>{a.source}</span></td>
+      <td><span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${srcCls}`} title={a.source === 'GHC experience' ? 'GHC 2025: the author’s own sponsorship team records at IIT Madras' : undefined}>{a.source === 'dataset' ? '[D] dataset' : a.source === 'GHC experience' ? '[G] GHC experience' : '[A] assumption'}</span></td>
       <td className="text-xs text-muted">{a.note}</td>
     </tr>
   );

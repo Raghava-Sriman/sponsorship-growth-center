@@ -13,7 +13,7 @@ type Wait = { kind: 'chat'; match?: RegExp } | { kind: 'action'; action: string 
 type Action = { label: string; kind: 'prefill'; text: string } | { label: string; kind: 'perform'; run: (f: Facts) => Promise<unknown> };
 export type Step = {
   title: string; why: string; todo: string; see: (f: Facts) => string;
-  route?: string; role?: 'head' | 'T02' | 'T03'; target?: string; action?: Action; wait?: Wait;
+  route?: string; asof?: string; query?: string; role?: 'head' | 'T02' | 'T03'; target?: string; action?: Action; wait?: Wait;
 };
 const D = '2025-03-15';
 const eod = (d: string) => `${d}T23:59:00+05:30`;
@@ -21,55 +21,67 @@ const ask = (label: string, text: string): Action => ({ label, kind: 'prefill', 
 
 export const JOURNEYS: Record<string, { name: string; blurb: string; steps: Step[] }> = {
   head: {
-    name: "Head's Monday review", blurb: '15 Mar 2025 as the sponsorship head: measure, diagnose, decide, execute, verify.',
+    name: "Head's Monday review", blurb: '15 Mar 2025 as the sponsorship head, through the whole weekly loop: Measure, Diagnose, Decide, Execute, Verify.',
     steps: [
       { title: 'Measure: the command center', route: '/', role: 'head', target: 'kpis',
         why: 'The four cards answer "are we on track?" before anything else.',
-        todo: 'Read the KPI cards and the north star.',
+        todo: 'Read the KPI cards and the north star. The weekly loop strip above ticks Measure.',
         see: (f) => `${f.confirmed} of ${f.goal} partnerships confirmed (${f.plan_name}); pace ${f.pace_pct}% of the ${f.pace_needed} needed by now; cash received before the fest so far ${f.cash_received} [S].` },
-      { title: 'Ask why we are behind', route: '/', role: 'head', target: 'chat-input,chat-button', action: ask('Put the question in the chat', 'Why are we behind on partnerships?'), wait: { kind: 'chat', match: /behind/i },
+      { title: 'Measure: cash in hand', route: '/', role: 'head', target: 'chat-input,chat-button', action: ask('Put the question in the chat', 'How much cash is in hand?'), wait: { kind: 'chat', match: /cash/i },
+        why: 'The north star is cash received before the fest; payments are simulated in this dataset.',
+        todo: 'Press Send.',
+        see: (f) => `${f.cash_received} received before the fest so far, flagged [S] simulated (signed cash ${f.signed_cash}).` },
+      { title: 'Diagnose: ask why we are behind', route: '/', role: 'head', target: 'chat-input,chat-button', action: ask('Put the question in the chat', 'Why are we behind on partnerships?'), wait: { kind: 'chat', match: /behind/i },
         why: 'The analyst answers from the live SQL, with every number tagged.',
-        todo: 'Press Send in the chat. The step moves on when the answer arrives.',
+        todo: 'Press Send. The step moves on when the answer arrives.',
         see: (f) => `${f.confirmed} vs ${f.goal}; cold campaigns ${f.cold_confirmed} confirmed; ${f.idle_warm} idle warm qualified brands; tags [D] on the data.` },
       { title: 'Diagnose: where brands stall', route: '/owners', role: 'head', target: 'team-table',
         why: 'Qualified brands wait when their owner has no capacity to open deals.',
         todo: 'Find the owner with many brands and no open deals.',
         see: (f) => `Brands stall at the handoff: Kabir owns ${f.kabir_brands} of ${f.total_brands} brands and ${f.kabir_open} open opportunities.` },
+      { title: 'Diagnose: review the red flags', route: '/', role: 'head', target: 'flags-table',
+        action: { label: 'Mark the red flags as reviewed', kind: 'perform', run: async (f) => {
+          await Promise.all((f.red_flags as string[]).map((k) => fetch('/api/loop', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ asof: f.as_of, step: 'Diagnose', item: `flag:${k}` }) })));
+          window.dispatchEvent(new Event('sgc-loop'));
+        } },
+        why: 'Every red flag gets looked at before deciding; each "Open →" link takes you to the page where it is diagnosed.',
+        todo: 'Click Open → on each red flag (or use the button). The weekly loop ticks Diagnose when all of them are reviewed.',
+        see: (f) => `${(f.red_flags as string[]).length} red flags this week: ${f.red_flags_text}.` },
+      { title: 'Diagnose: what the data cannot tell us', route: '/', role: 'head', target: 'chat-input,chat-button', action: ask('Put the question in the chat', 'Which sponsor has the biggest marketing budget?'), wait: { kind: 'chat', match: /budget/i },
+        why: 'A trustworthy analyst says when no field supports the question.',
+        todo: 'Press Send.',
+        see: () => 'The data can\'t answer it: there is no sponsor marketing-budget field. It names the data that would answer it.' },
       { title: 'Decide: rebalance the idle brands', route: '/pipeline', role: 'head', target: 'idle-brands',
         why: 'The 7-day rule hands each idle brand to the account owner with the lowest load.',
         todo: 'Read the "Assign to (lowest load)" column.',
         see: (f) => `${f.idle_warm} idle warm brands go to ${f.rebalance_text} (account owners only; Kabir gets none).` },
-      { title: 'Execute: create the tasks', route: '/pipeline', role: 'head', target: 'chat-input,chat-button', action: ask('Put "Create tasks for them" in the chat', 'Create tasks for them'), wait: { kind: 'action', action: 'create_tasks' },
-        why: 'The analyst only drafts; nothing is saved until you confirm.',
+      { title: 'Decide: draft the tasks', route: '/pipeline', role: 'head', target: 'chat-input,chat-button', action: ask('Put the request in the chat', 'Create a task for each idle warm qualified brand, assigned to the suggested owner'), wait: { kind: 'action', action: 'create_tasks' },
+        why: 'The analyst only drafts; nothing is saved until you confirm. Drafting ticks Decide in the weekly loop.',
         todo: 'Send it, then click Confirm on the draft in the chat. The step moves on when the tasks are saved.',
         see: (f) => `A draft with one task per idle warm brand (${f.idle_warm}), owners ${f.rebalance_text}; after Confirm the tasks are saved.` },
-      { title: 'See the tasks', route: '/tasks', role: 'head', target: 'task-list',
-        why: 'Execution is tracked by owner and due date; overdue is highlighted.',
+      { title: 'Execute: the tasks exist', route: '/tasks', role: 'head', target: 'task-list',
+        why: 'Execution is tracked by owner and due date; the weekly loop ticks Execute when this week has tasks.',
         todo: 'Check the new tasks and their owners.',
         see: (f) => `The ${f.idle_warm} new tasks, assigned ${f.rebalance_text}. The forecast is unchanged (${f.forecast}): a task is not a proposal.` },
-      { title: 'The 7-day rate moves only when proposals go out', route: '/initiatives', role: 'head', target: 'bet-B2',
-        action: { label: `Send a proposal to ${'the freshest idle brand'}`, kind: 'perform', run: (f) => act('open_opportunity', { brand_id: f.fresh?.brand_id, owner_id: f.fresh?.owner_id, stage: 'proposal_sent', effective_at: eod(f.as_of) }) },
+      { title: 'Execute: send one proposal (the 7-day rate)', route: '/initiatives', role: 'head', target: 'bet-B2',
+        action: { label: 'Send a proposal to the freshest idle brand', kind: 'perform', run: (f) => act('open_opportunity', { brand_id: f.fresh?.brand_id, owner_id: f.fresh?.owner_id, stage: 'proposal_sent', effective_at: eod(f.as_of) }) },
         wait: { kind: 'action', action: 'open_opportunity' },
         why: 'The rule counts proposals sent within 7 days of qualifying; tasks do not count, and late proposals never will.',
         todo: 'Click the button to move one idle brand to a sent proposal (an opportunity opened at the as-of date).',
         see: (f) => `7-day rule ${f.seven_day}; idle warm brands ${f.idle_warm}; forecast ${f.forecast} (each new opportunity adds its 0.50 [A] close rate).${f.fresh ? ` ${f.fresh.brand_name} qualified ${f.fresh.days_waiting} days ago${Number(f.fresh.days_waiting) <= 7 ? ', so it counts within 7 days once its week completes' : ', too late to count within 7 days'}.` : ''}` },
-      { title: 'Confirm a deal: Cedar Learning (O032)', route: '/pipeline', role: 'head', target: 'opp-list',
+      { title: 'Execute: confirm a deal (Cedar Learning, O032)', route: '/pipeline', role: 'head', target: 'opp-list',
         action: { label: 'Move O032 to partner confirmed', kind: 'perform', run: (f) => act('change_stage', { opportunity_id: 'O032', stage: 'partner_confirmed', effective_at: eod(f.as_of) }) },
         wait: { kind: 'action', action: 'change_stage' },
         why: 'Every edit inserts a history row and updates every page and the analyst.',
         todo: 'Click the button, or change the stage of O032 in the table yourself.',
         see: (f) => `O032 is "${f.o032.stage}"; confirmed partnerships now ${f.confirmed} of ${f.goal} (17 before); forecast ${f.forecast}.` },
-      { title: 'Cash in hand', route: '/', role: 'head', target: 'chat-input,chat-button', action: ask('Put the question in the chat', 'How much cash is in hand?'), wait: { kind: 'chat', match: /cash/i },
-        why: 'The north star is cash received before the fest; payments are simulated in this dataset.',
-        todo: 'Press Send.',
-        see: (f) => `${f.cash_received} received before the fest so far, flagged [S] simulated (signed cash ${f.signed_cash}).` },
-      { title: 'A question the data cannot answer', route: '/', role: 'head', target: 'chat-input,chat-button', action: ask('Put the question in the chat', 'Which sponsor has the biggest marketing budget?'), wait: { kind: 'chat', match: /budget/i },
-        why: 'A trustworthy analyst says when no field supports the question.',
-        todo: 'Press Send.',
-        see: () => 'The data can\'t answer it: there is no sponsor marketing-budget field. It names the data that would answer it.' },
-      { title: 'The plan matches the deck', route: '/plan', role: 'head', target: 'plan-scenarios',
+      { title: 'Verify: next week, did it move?', route: '/changes', asof: '2025-03-22', query: 'a=2025-03-15', role: 'head', target: 'verify-tasks',
+        why: '"Next week" moves the date and opens Verify: last week\'s tasks against what actually moved.',
+        todo: 'Read the tasks due this week and the changes since 15 Mar (the Next week button does the same).',
+        see: (f) => `The tasks due 15 to 22 Mar and their status, next to what moved since 15 Mar (confirmed partnerships now ${f.confirmed} on 15 Mar).` },
+      { title: 'Beyond the loop: the plan matches the deck', route: '/plan', role: 'head', target: 'plan-funnel',
         why: 'The 2026 numbers on the Plan page are the deck\'s numbers, recomputed live from editable assumptions.',
-        todo: 'Compare the scenarios with the deck.',
+        todo: 'Compare the funnel and scenarios with deck slide 1.',
         see: (f) => `Cash before the fest: 2025 ₹${f.plan.y2025}L · Low ₹${f.plan.low}L · Base ₹${f.plan.base}L · Stretch ₹${f.plan.stretch}L.` },
     ],
   },
@@ -205,9 +217,10 @@ export default function Tour() {
       window.dispatchEvent(new CustomEvent('sgc-role', { detail: wantRole }));
       router.refresh();
     }
-    if (step.route && (pathname !== step.route || sp.get('asof') !== asOf)) router.push(`${step.route}?asof=${asOf}`);
+    const stepAsOf = step.asof ?? asOf;
+    if (step.route && (pathname !== step.route || sp.get('asof') !== stepAsOf)) router.push(`${step.route}?${step.query ? step.query + '&' : ''}asof=${stepAsOf}`);
     const next = journey?.steps[s.idx + 1];
-    if (next?.route) router.prefetch(`${next.route}?asof=${asOf}`);
+    if (next?.route) router.prefetch(`${next.route}?${next.query ? next.query + '&' : ''}asof=${next.asof ?? asOf}`);
   }, [s.open, s.idx, s.journey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-advance: the step's action happened.
