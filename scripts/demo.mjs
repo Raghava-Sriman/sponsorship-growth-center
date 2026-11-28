@@ -96,7 +96,8 @@ for (const r of plan.rows) await action('open_opportunity', { brand_id: r.brand_
 const m1 = await measure();
 log(`After: ${m1.projected} projected deals (coverage ${m1.coverage}), ${m1.idleWarm} idle warm brands, 7-day rule ${m1.sevenDay}`);
 ok(m1.idleWarm === 0 && m0.idleWarm === 11, `idle warm brands ${m0.idleWarm} -> ${m1.idleWarm}`);
-log(`  (the forecast moved ${m0.projected} -> ${m1.projected} only because 11 opportunities were created; opportunity creation and stage changes are the only things that move it)`);
+ok(Math.abs(m1.projected - m0.projected - 5.5) < 0.15, `forecast ${m0.projected} -> ${m1.projected}: the 11 new opportunities count at the Plan page new-opportunity close rate (11 x 0.50 [A] = +5.5)`);
+log('  (opportunity creation and stage changes are the only things that move the forecast; tasks never do)');
 ok(!!m1.sevenDay, `7-day rule now ${m1.sevenDay} (late proposals do not count as within 7 days)`);
 
 log('\n=== 6. Move one opportunity to partner_confirmed -> overview updates');

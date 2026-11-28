@@ -17,3 +17,4 @@ scripts/_sec.mjs
 .tmp/
 scripts/_stage.mjs
 .mcp.json
+scripts/_fc.mjs

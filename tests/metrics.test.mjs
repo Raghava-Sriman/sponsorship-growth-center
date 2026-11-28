@@ -588,7 +588,10 @@ describe('group B: forecast, initiatives, owners, campaigns, edit log, reset', (
     assert.equal(num(f.confirmed), 17);
     assert.equal(num(f.target), 28);
     assert.ok(num(f.projected_confirmed) > 17);
-    assert.equal(num(f.projected_confirmed), 27); // 17 confirmed + 10 expected from the open deals (warm and cold rates)
+    assert.equal(num(f.projected_confirmed), 27.3); // 17 confirmed + 10.25 expected: 25 cold x 1.1/5.2 + 5 warm x 16.1/16.2 (light smoothing)
+    assert.ok(rates.every((r) => num(r.close_rate) > 0 && num(r.close_rate) < 1)); // smoothing: no rate is exactly 1.0 or 0
+    assert.equal(num(rates.find((r) => r.kind === 'warm').close_rate), 0.9938);
+    assert.equal(num(rates.find((r) => r.kind === 'cold').close_rate), 0.2115);
     assert.deepEqual([num(f.plan_2025_lakh), num(f.plan_low_lakh), num(f.plan_base_lakh), num(f.plan_stretch_lakh)], [14.0, 6.2, 16.4, 28.3]);
     assert.equal(num(f.coverage), num(f.projected_vs_target)); // (signed + weighted pipeline) / target
   });
@@ -933,14 +936,31 @@ describe('forecast: rates by channel, no look-ahead, tasks never move it', () =>
       await db.query('rollback');
     }
   });
-  test('backtest: weekly forecast vs the final 24; error at 15 Mar is +3.0 (27 vs 24); the last weeks are exact', async () => {
+  test('new opportunities use the Plan page new-opportunity close rate (0.50 [A]): 11 rebalanced deals move 27.3 -> 32.8; editing the rate moves it', async () => {
+    await db.query('begin');
+    try {
+      const plan = await all(`select * from get_rebalance_plan('2025-03-15')`);
+      assert.equal(plan.length, 11);
+      for (const r of plan) await db.query(`select open_opportunity($1, $2, 'proposal_sent', null, 'cash', '2025-03-15T23:59:00+05:30')`, [r.brand_id, r.suggested_owner_id]);
+      const f = await one(`select projected_confirmed from get_forecast('2025-03-15')`);
+      assert.equal(num(f.projected_confirmed), 32.8); // 27.3 + 11 x 0.50
+      const nw = await all(`select * from get_forecast_stages('2025-03-15') where kind = 'new'`);
+      assert.equal(nw.reduce((s, r) => s + num(r.open_opportunities), 0), 11);
+      assert.ok(nw.every((r) => num(r.close_rate) === 0.5 && /\[A\]/.test(r.rate_basis)));
+      await db.query(`select update_assumption('close_rate_new', 0.3)`);
+      assert.equal(num((await one(`select projected_confirmed from get_forecast('2025-03-15')`)).projected_confirmed), 30.6); // 27.3 + 11 x 0.30
+    } finally {
+      await db.query('rollback');
+    }
+  });
+  test('backtest: weekly forecast vs the final 24; error at 15 Mar is +3.3 (27.3 vs 24); within 0.5 by 12 Apr', async () => {
     const rows = await all('select * from get_forecast_backtest()');
     assert.ok(rows.length >= 13);
     assert.ok(rows.every((r) => num(r.actual_final) === 24));
     const d15 = rows.find((r) => String(r.week_end) === '2025-03-15');
-    assert.equal(num(d15.forecast), 27);
-    assert.equal(num(d15.error), 3);
-    assert.equal(num(d15.error_pct), 0.125);
-    assert.equal(num(rows.find((r) => String(r.week_end) === '2025-04-12').error), 0);
+    assert.equal(num(d15.forecast), 27.3);
+    assert.equal(num(d15.error), 3.3);
+    assert.equal(num(d15.error_pct), 0.1354);
+    assert.ok(Math.abs(num(rows.find((r) => String(r.week_end) === '2025-04-12').error)) <= 0.5); // smoothing leaves a small residual on the last open deals
   });
 });

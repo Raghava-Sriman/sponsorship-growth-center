@@ -139,7 +139,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
             Under 80% of pace = change; under 60% at T-30 = stop the stretch. {review ? '' : p.action}</div>
         </Card>
 
-        <Card title="Forecast to event day" subtitle="Open deals × close rate for their stage and channel (warm / cold), computed only from deals closed before this date.">
+        <Card title="Forecast to event day" subtitle="Open deals × close rate for their stage and channel. Rate = (confirmed + 0.1) ÷ (closed + 0.2), from deals closed before this date only (light smoothing: no rate is exactly 100%). Opportunities opened in the app (kind “new”) use the Plan page new-opportunity close rate, 0.50 [A].">
           <div className="grid grid-cols-3 gap-3 text-center">
             <div><div className="num text-2xl font-semibold">{Number(fc.projected_confirmed).toFixed(1)}</div><div className="text-xs text-muted">projected deals vs {fc.target} target (coverage {pct(fc.coverage)})</div></div>
             <div><div className="num text-2xl font-semibold">{lakh(fc.projected_value_inr)}</div><div className="text-xs text-muted">projected value (reported)</div></div>

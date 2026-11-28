@@ -857,8 +857,8 @@ begin
      'In the stretch the first 25 opportunities close at the repeat-type rate; extra ones at the new-brand rate', 35),
   ('close_rate_existing', 'Repeat-type close rate (renewal-rate assumption)', 24.0/25, '24/25', 'ratio', 'dataset',
      '2025: 24 of 25 warm opportunities confirmed. The STRETCH assumes this repeats for the first 25 opportunities (renewals and repeat-type warm deals) and depends on it', 40),
-  ('close_rate_new', 'Close rate, newly worked brands (stretch)', 0.50, '0.50', 'ratio', 'assumption',
-     'Brands left idle in 2025 are probably weaker; assume half close', 41),
+  ('close_rate_new', 'New opportunity close rate (stretch model and forecast)', 0.50, '0.50', 'ratio', 'assumption',
+     'Brands left idle in 2025 are probably weaker; assume half close. Also used by the forecast for every opportunity opened in the app (rebalancing, Open opportunity, New deal)', 41),
   ('close_rate_low', 'Close rate, Low scenario (all opportunities)', 0.40, '0.40', 'ratio', 'assumption',
      'Low case: every opportunity closes at 40%', 42),
   ('close_rate_base', 'Close rate, Base scenario (all opportunities)', 0.60, '0.60', 'ratio', 'assumption',
@@ -1488,6 +1488,8 @@ begin
   insert into flag_thresholds (key, bet, label, value, unit, note, sort_order) values
   ('min_sample', 'All bets', 'Insufficient data below this many cases (proposals, deals)', 10, 'count', 'A rate on fewer cases shows "insufficient data"', 1),
   ('min_weeks', 'All bets', 'Insufficient data before this season week', 3, 'week', 'Weekly KPIs need 3 weeks of data', 2),
+  ('forecast_smoothing', 'Forecast', 'Smoothing added to stage close rates: (confirmed + a) / (closed + 2a)', 0.1, 'count', 'Light: keeps any rate off exactly 1.0 or 0', 3),
+  ('forecast_min_closed', 'Forecast', 'Closed deals needed before a channel gets its own stage rate', 5, 'count', 'Fewer: all channels together', 4),
   ('pace_target_total', 'Whole target', '2026 target: confirmed partnerships', 28, 'count', 'Pace = 2025 confirmation curve x target / 2025 total', 10),
   ('pace_base_total', 'Whole target', '2025 deals signed (curve total)', 25, 'count', '25 deals were ever confirmed in 2025', 11),
   ('pace_change_below', 'Whole target', 'Change if below this share of pace (deals and cash plan)', 0.80, 'ratio', '>= 100% scale; 80% to < 100% on target', 12),
@@ -2319,15 +2321,21 @@ $$;
 -- Stage close rates, split by channel kind (warm = warm intros and inbound, cold = outreach), computed ONLY from history before the as-of date:
 -- of the deals closed (confirmed, lost or withdrawn) by the date that had reached the stage by the date, the share that were confirmed.
 -- A kind with fewer than forecast_min_closed (5) closed deals for a stage falls back to all channels together; the basis column says which.
+-- Light additive smoothing: rate = (confirmed + a) / (closed + 2a), a = forecast_smoothing (0.1, editable), so no rate is exactly 1.0 or 0
+-- (16 of 16 warm -> 16.1 / 16.2 = 0.994; 1 of 5 cold -> 1.1 / 5.2 = 0.212).
+-- raw_rate keeps the unsmoothed share. Opportunities created in the app (created_in_app: rebalancing, Open opportunity, New deal)
+-- have no history of their own, so get_forecast_stages gives them the Plan page's new-opportunity close rate (close_rate_new, 0.50 [A]).
 -- Nothing here reads tasks or any later history, so only opportunity creation and stage changes move the forecast.
 drop function if exists get_stage_close_rates();
 drop function if exists get_stage_close_rates(date);
 create or replace function get_stage_close_rates(as_of date)
-returns table (kind text, stage text, closed_deals int, confirmed_deals int, close_rate numeric, rate_basis text)
+returns table (kind text, stage text, closed_deals int, confirmed_deals int, close_rate numeric, rate_basis text, raw_rate numeric)
 language sql stable as $$
   with st as (select unnest(array['prospecting','contacted','proposal_sent','negotiating']) stage),
   k as (select unnest(array['warm','cold']) kind),
-  o as (select opportunity_id, coalesce(kind, 'warm') kind, stage from opportunities_asof(as_of) where stage in ('partner_confirmed', 'lost', 'withdrawn')),
+  o as (select x.opportunity_id, coalesce(x.kind, 'warm') kind, x.stage from opportunities_asof(as_of) x
+        join partner_opportunities po on po.opportunity_id = x.opportunity_id
+        where x.stage in ('partner_confirmed', 'lost', 'withdrawn') and not po.created_in_app),
   r as (select distinct h.opportunity_id, h.stage from opportunity_history h where h.effective_at < cutoff(as_of)),
   b as (select o.kind, r.stage, (o.stage = 'partner_confirmed') won from o join r on r.opportunity_id = o.opportunity_id),
   per as (select st.stage, k.kind, count(b.stage)::int n, count(*) filter (where b.won)::int w
@@ -2336,10 +2344,12 @@ language sql stable as $$
   select per.kind, per.stage,
          case when per.n >= th('forecast_min_closed', 5) then per.n else a.n end,
          case when per.n >= th('forecast_min_closed', 5) then per.w else a.w end,
-         round(case when per.n >= th('forecast_min_closed', 5) then per.w::numeric / per.n when a.n > 0 then a.w::numeric / a.n else 0 end, 4),
-         case when per.n >= th('forecast_min_closed', 5) then per.kind || ' deals: ' || per.w || ' of ' || per.n || ' closed deals that reached the stage were confirmed'
-              when a.n > 0 then 'all channels (only ' || per.n || ' closed ' || per.kind || ' deals so far): ' || a.w || ' of ' || a.n
-              else 'no closed deals yet' end
+         round(case when per.n >= th('forecast_min_closed', 5) then (per.w + th('forecast_smoothing', 0.1)) / (per.n + 2 * th('forecast_smoothing', 0.1))
+                    else (a.w + th('forecast_smoothing', 0.1)) / (a.n + 2 * th('forecast_smoothing', 0.1)) end, 4),
+         case when per.n >= th('forecast_min_closed', 5) then per.kind || ' deals: (' || per.w || ' confirmed + ' || th('forecast_smoothing', 0.1) || ') / (' || per.n || ' closed + ' || 2 * th('forecast_smoothing', 0.1) || ')'
+              when a.n > 0 then 'all channels (only ' || per.n || ' closed ' || per.kind || ' deals so far): (' || a.w || ' + ' || th('forecast_smoothing', 0.1) || ') / (' || a.n || ' + ' || 2 * th('forecast_smoothing', 0.1) || ')'
+              else 'no closed deals yet: 0.5' end,
+         round(case when per.n >= th('forecast_min_closed', 5) then per.w::numeric / per.n when a.n > 0 then a.w::numeric / a.n else 0 end, 4)
   from per join allk a on a.stage = per.stage
   order by array_position(array['prospecting','contacted','proposal_sent','negotiating'], per.stage), per.kind
 $$;
@@ -2349,14 +2359,25 @@ create or replace function get_forecast_stages(as_of date)
 returns table (stage text, kind text, open_opportunities int, open_value_inr numeric, open_cash_value_inr numeric, close_rate numeric, rate_basis text,
                expected_deals numeric, expected_value_inr numeric, expected_cash_inr numeric)
 language sql stable as $$
-  with o as (select opportunity_id, coalesce(kind, 'warm') kind, stage, proposed_value_inr, support_type from opportunities_asof(as_of) where is_open)
-  select r.stage, r.kind, count(o.opportunity_id)::int, coalesce(sum(o.proposed_value_inr), 0),
-         coalesce(sum(o.proposed_value_inr) filter (where o.support_type = 'cash'), 0), r.close_rate, r.rate_basis,
-         round(count(o.opportunity_id) * r.close_rate, 2), round(coalesce(sum(o.proposed_value_inr), 0) * r.close_rate, 2),
-         round(coalesce(sum(o.proposed_value_inr) filter (where o.support_type = 'cash'), 0) * r.close_rate, 2)
-  from get_stage_close_rates(as_of) r left join o on o.stage = r.stage and o.kind = r.kind
-  group by r.stage, r.kind, r.close_rate, r.rate_basis
-  order by array_position(array['prospecting','contacted','proposal_sent','negotiating'], r.stage), r.kind
+  with o as (select x.opportunity_id, coalesce(x.kind, 'warm') kind, x.stage, x.proposed_value_inr, x.support_type, po.created_in_app new_opp
+             from opportunities_asof(as_of) x join partner_opportunities po on po.opportunity_id = x.opportunity_id where x.is_open),
+  cn as (select coalesce((select value from assumptions where key = 'close_rate_new'), 0.50) rate),
+  hist as (
+    select r.stage, r.kind, count(o.opportunity_id)::int n, coalesce(sum(o.proposed_value_inr), 0) v,
+           coalesce(sum(o.proposed_value_inr) filter (where o.support_type = 'cash'), 0) cv, r.close_rate rate, r.rate_basis basis, 0 sort
+    from get_stage_close_rates(as_of) r left join o on o.stage = r.stage and o.kind = r.kind and not o.new_opp
+    group by r.stage, r.kind, r.close_rate, r.rate_basis
+  ),
+  nw as (
+    select o.stage, 'new' kind, count(*)::int n, coalesce(sum(o.proposed_value_inr), 0) v,
+           coalesce(sum(o.proposed_value_inr) filter (where o.support_type = 'cash'), 0) cv, cn.rate,
+           'new opportunity (opened in the app): Plan page new-opportunity close rate ' || cn.rate || ' [A]' basis, 1 sort
+    from o, cn where o.new_opp group by o.stage, cn.rate
+  ),
+  u as (select * from hist union all select * from nw)
+  select u.stage, u.kind, u.n, u.v, u.cv, u.rate, u.basis, round(u.n * u.rate, 2), round(u.v * u.rate, 2), round(u.cv * u.rate, 2)
+  from u
+  order by u.sort, array_position(array['prospecting','contacted','proposal_sent','negotiating'], u.stage), u.kind
 $$;
 
 -- Projected cash before the event = simulated invoices already due before the event
@@ -2381,7 +2402,7 @@ language sql stable as $$
          c.due_before_event_inr, round(case when ok.can_pay then s.c else 0 end, 0), ok.can_pay,
          round(c.due_before_event_inr + case when ok.can_pay then s.c else 0 end, 0),
          pl.p25, pl.pb, pl.ps,
-         'Open deals x close rate for their stage and channel (warm / cold), from deals closed before this date only. Coverage = (signed + weighted pipeline) / target. Cash uses simulated payment terms; the Plan page is the 2026 model.',
+         'Open deals x close rate for their stage and channel (warm / cold) = (confirmed + 0.1) / (closed + 0.2) (light smoothing, editable), from deals closed before this date only; opportunities opened in the app use the Plan page new-opportunity close rate (0.50 [A]). Coverage = (signed + weighted pipeline) / target. Cash uses simulated payment terms; the Plan page is the 2026 model.',
          round((t.partnerships_actual + s.d) / nullif(t.partnerships_goal, 0), 4), round(s.d, 2), pl.plo
   from t, f, s, c, pl, ok
 $$;
