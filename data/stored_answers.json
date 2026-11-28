@@ -125,7 +125,7 @@
                         "sponsor_campaign_id": "SC02",
                         "campaign_name": "Warm Partner Introductions",
                         "owner_id": "T01",
-                        "owner_name": "Riya Kapoor",
+                        "owner_name": "Sunitha",
                         "idle_brands": 1
                       },
                       {
@@ -134,7 +134,7 @@
                         "sponsor_campaign_id": "SC04",
                         "campaign_name": "Partner Interest Form",
                         "owner_id": "T02",
-                        "owner_name": "Kabir Shah",
+                        "owner_name": "Prem",
                         "idle_brands": 5
                       },
                       {
@@ -143,7 +143,7 @@
                         "sponsor_campaign_id": "SC05",
                         "campaign_name": "Creator Network Referrals",
                         "owner_id": "T05",
-                        "owner_name": "Nisha Rao",
+                        "owner_name": "Sagar",
                         "idle_brands": 5
                       },
                       {
@@ -152,7 +152,7 @@
                         "sponsor_campaign_id": "SC01",
                         "campaign_name": "Brand Discovery Email",
                         "owner_id": "T02",
-                        "owner_name": "Kabir Shah",
+                        "owner_name": "Prem",
                         "idle_brands": 1
                       },
                       {
@@ -161,7 +161,7 @@
                         "sponsor_campaign_id": "SC03",
                         "campaign_name": "Brand Leader LinkedIn",
                         "owner_id": "T01",
-                        "owner_name": "Riya Kapoor",
+                        "owner_name": "Sunitha",
                         "idle_brands": 4
                       },
                       {
@@ -170,7 +170,7 @@
                         "sponsor_campaign_id": "SC06",
                         "campaign_name": "Past Conversation Revival",
                         "owner_id": "T02",
-                        "owner_name": "Kabir Shah",
+                        "owner_name": "Prem",
                         "idle_brands": 2
                       }
                     ],
@@ -200,7 +200,7 @@
                     "owner_workload": [
                       {
                         "owner_id": "T01",
-                        "owner_name": "Riya Kapoor",
+                        "owner_name": "Sunitha",
                         "open_opportunities": 11,
                         "open_pipeline_inr": 700000,
                         "open_pipeline_inr_text": "₹7,00,000 (₹7.0L)",
@@ -213,7 +213,7 @@
                       },
                       {
                         "owner_id": "T02",
-                        "owner_name": "Kabir Shah",
+                        "owner_name": "Prem",
                         "open_opportunities": 0,
                         "open_pipeline_inr": 0,
                         "open_pipeline_inr_text": "₹0 (₹0.0L)",
@@ -226,7 +226,7 @@
                       },
                       {
                         "owner_id": "T03",
-                        "owner_name": "Meera Iyer",
+                        "owner_name": "Russel",
                         "open_opportunities": 8,
                         "open_pipeline_inr": 505000,
                         "open_pipeline_inr_text": "₹5,05,000 (₹5.0L)",
@@ -239,7 +239,7 @@
                       },
                       {
                         "owner_id": "T05",
-                        "owner_name": "Nisha Rao",
+                        "owner_name": "Sagar",
                         "open_opportunities": 11,
                         "open_pipeline_inr": 685000,
                         "open_pipeline_inr_text": "₹6,85,000 (₹6.8L)",
@@ -307,6 +307,12 @@
                         "action": "Not enough evidence yet: needs 10 matured invoices"
                       },
                       {
+                        "bet": "Renewal check (inside Bet 3)",
+                        "metric": "0 of 24 2025 sponsors requalified (0 renewal asks so far)",
+                        "flag": "insufficient data",
+                        "action": "Not enough evidence yet: needs 12 renewal asks"
+                      },
+                      {
                         "bet": "Bet 4 Outcome add-ons",
                         "metric": "0 of 0 proposals with a 2026 tier have an add-on; average cash deal ₹94,643 (2025 data records no tiers or add-ons)",
                         "flag": "insufficient data",
@@ -336,7 +342,20 @@
             "as_of": "2025-03-15"
           },
           "rows": 1,
-          "cached": false
+          "cached": false,
+          "as_of": "2025-03-15",
+          "functions": [
+            "get_targets",
+            "get_pace",
+            "get_funnel",
+            "get_idle_qualified_summary",
+            "get_seven_day_rule",
+            "get_follow_up_summary",
+            "get_owner_workload",
+            "get_decision_flags",
+            "get_review_summary"
+          ],
+          "sample": "{\"as_of\":\"2025-03-15\",\"review_mode\":false,\"evidence\":\"all [D] except flags that use simulated payments [S]\",\"targets\":{\"as_of_date\":\"2025-03-15\",\"target_version\":\"Sponsor revised plan\",\"target_effective_at\":\"2025-03-15T03:30:00.000Z\",\"qualified_goal\":55,\"qualified_actual\":55,\"qualified_gap\":0,\"partnerships_goal\":28,\"partnerships_actual\":17,\"partnerships_gap\":11},\"pace\":{\"as_of_date\":\"2025-03-15\",\"days_to_event\":28,\"confirmed\":17,\"pace_needed\":19.04,\"pace_ratio\":0.8929,\"pace_t45\":7.84,\"pace_t30\":17.92,\"target_total\":28,\"flag\":\"change\",\"action\":\"Move add-on time to closing\"},\"warm_campaigns_SC02_SC04_SC05\":{\"prospects\":40,\"qualified_brands\":32,\"opportunities\":21,\"confirmed\":16,\"lost\":0,\"open_opportunities\":5,\"confirmed_value_inr\":1425000,\"confirmed_value_inr_text\":\"₹14,25,000 (₹14.3L)\",\"open_pipeline_inr\":470000,\"open_pipeline_inr_text\":\"₹4,70,000 (₹4.7L)\"},\"cold_campaigns_SC01_SC03_SC06\":"
         }
       ],
       "drafts": []
@@ -423,7 +442,13 @@
             "as_of": "2025-03-15"
           },
           "rows": 1,
-          "cached": false
+          "cached": false,
+          "as_of": "2025-03-15",
+          "functions": [
+            "get_targets",
+            "get_funnel"
+          ],
+          "sample": "{\"evidence\":\"[D]\",\"as_of_date\":\"2025-03-15\",\"target_version\":\"Sponsor revised plan\",\"target_effective_at\":\"2025-03-15T03:30:00.000Z\",\"qualified_goal\":55,\"qualified_actual\":55,\"qualified_gap\":0,\"partnerships_goal\":28,\"partnerships_actual\":17,\"partnerships_gap\":11,\"confirmed_value_inr\":1505000,\"confirmed_value_inr_text\":\"₹15,05,000 (₹15.1L)\",\"confirmed_cash_inr\":1325000,\"confirmed_cash_inr_text\":\"₹13,25,000 (₹13.3L)\",\"confirmed_in_kind_inr\":180000,\"confirmed_in_kind_inr_text\":\"₹1,80,000 (₹1.8L)\",\"open_opportunities\":30,\"open_pipeline_inr\":1890000,\"open_pipeline_inr_text\":\"₹18,90,000 (₹18.9L)\"}"
         }
       ],
       "drafts": []
@@ -495,7 +520,7 @@
                         "channel": "email",
                         "kind": "cold",
                         "owner_id": "T02",
-                        "owner_name": "Kabir Shah",
+                        "owner_name": "Prem",
                         "prospects": 74,
                         "replied_brands": 29,
                         "positive_reply_brands": 11,
@@ -529,7 +554,7 @@
                         "follow_up_positive": 0,
                         "proposal_sla_rate": 0,
                         "flag": "stop",
-                        "flag_reason": "Stop follow-ups after touch 2: 88 follow-up sends, 0 positive replies; 0 confirmed from 11 opportunities"
+                        "flag_reason": "Stop follow-ups after touch 2: 88 follow-up sends, 0 positive replies; 0 confirmed from 11 deals"
                       },
                       {
                         "sponsor_campaign_id": "SC02",
@@ -537,7 +562,7 @@
                         "channel": "introduction",
                         "kind": "warm",
                         "owner_id": "T01",
-                        "owner_name": "Riya Kapoor",
+                        "owner_name": "Sunitha",
                         "prospects": 8,
                         "replied_brands": 8,
                         "positive_reply_brands": 8,
@@ -565,7 +590,7 @@
                         "follow_up_positive": 0,
                         "proposal_sla_rate": 0.1429,
                         "flag": "change",
-                        "flag_reason": "Converts (6 of 7 opportunities confirmed) but 1 qualified brands have no opportunity: send proposals before adding volume"
+                        "flag_reason": "Converts (6 of 7 deals confirmed) but 1 qualified brands have no deal: send proposals before adding volume"
                       },
                       {
                         "sponsor_campaign_id": "SC03",
@@ -573,7 +598,7 @@
                         "channel": "linkedin",
                         "kind": "cold",
                         "owner_id": "T01",
-                        "owner_name": "Riya Kapoor",
+                        "owner_name": "Sunitha",
                         "prospects": 28,
                         "replied_brands": 22,
                         "positive_reply_brands": 12,
@@ -607,7 +632,7 @@
                         "follow_up_positive": 0,
                         "proposal_sla_rate": 0,
                         "flag": "change",
-                        "flag_reason": "Converts (1 of 9 opportunities confirmed) but 4 qualified brands have no opportunity: send proposals before adding volume"
+                        "flag_reason": "Converts (1 of 9 deals confirmed) but 4 qualified brands have no deal: send proposals before adding volume"
                       },
                       {
                         "sponsor_campaign_id": "SC04",
@@ -615,7 +640,7 @@
                         "channel": "web_inbound",
                         "kind": "warm",
                         "owner_id": "T02",
-                        "owner_name": "Kabir Shah",
+                        "owner_name": "Prem",
                         "prospects": 15,
                         "replied_brands": 14,
                         "positive_reply_brands": 12,
@@ -643,7 +668,7 @@
                         "follow_up_positive": 0,
                         "proposal_sla_rate": 0,
                         "flag": "change",
-                        "flag_reason": "Converts (4 of 6 opportunities confirmed) but 5 qualified brands have no opportunity: send proposals before adding volume"
+                        "flag_reason": "Converts (4 of 6 deals confirmed) but 5 qualified brands have no deal: send proposals before adding volume"
                       },
                       {
                         "sponsor_campaign_id": "SC05",
@@ -651,7 +676,7 @@
                         "channel": "introduction",
                         "kind": "warm",
                         "owner_id": "T05",
-                        "owner_name": "Nisha Rao",
+                        "owner_name": "Sagar",
                         "prospects": 17,
                         "replied_brands": 16,
                         "positive_reply_brands": 14,
@@ -679,7 +704,7 @@
                         "follow_up_positive": 0,
                         "proposal_sla_rate": 0,
                         "flag": "change",
-                        "flag_reason": "Converts (6 of 8 opportunities confirmed) but 5 qualified brands have no opportunity: send proposals before adding volume"
+                        "flag_reason": "Converts (6 of 8 deals confirmed) but 5 qualified brands have no deal: send proposals before adding volume"
                       },
                       {
                         "sponsor_campaign_id": "SC06",
@@ -687,7 +712,7 @@
                         "channel": "email",
                         "kind": "cold",
                         "owner_id": "T02",
-                        "owner_name": "Kabir Shah",
+                        "owner_name": "Prem",
                         "prospects": 18,
                         "replied_brands": 10,
                         "positive_reply_brands": 8,
@@ -721,7 +746,7 @@
                         "follow_up_positive": 0,
                         "proposal_sla_rate": 0,
                         "flag": "change",
-                        "flag_reason": "0 confirmed from 10 opportunities; 15 follow-up sends (below the 30-send stop rule), 0 positive"
+                        "flag_reason": "0 confirmed from 10 deals; 15 follow-up sends (below the 30-send stop rule), 0 positive"
                       }
                     ],
                     "cold_opportunities_for_never_qualified_brands": {
@@ -752,7 +777,14 @@
             "as_of": "2025-03-15"
           },
           "rows": 6,
-          "cached": false
+          "cached": false,
+          "as_of": "2025-03-15",
+          "functions": [
+            "compare_campaigns",
+            "get_cold_unqualified",
+            "get_funnel"
+          ],
+          "sample": "{\"evidence\":\"[D]\",\"note\":\"totals_by_kind adds the campaigns of each kind (warm = SC02, SC04, SC05; cold = SC01, SC03, SC06). Quote these totals when the question is about warm versus cold.\",\"totals_by_kind\":{\"warm\":{\"qualified_brands\":32,\"opportunities\":21,\"proposals\":19,\"confirmed\":16,\"confirmed_value_inr\":1425000,\"confirmed_value_inr_text\":\"₹14,25,000 (₹14.3L)\"},\"cold\":{\"qualified_brands\":23,\"opportunities\":30,\"proposals\":16,\"confirmed\":1,\"confirmed_value_inr\":80000,\"confirmed_value_inr_text\":\"₹80,000 (₹0.8L)\"}},\"rows\":[{\"sponsor_campaign_id\":\"SC01\",\"campaign_name\":\"Brand Discovery Email\",\"channel\":\"email\",\"kind\":\"cold\",\"owner_id\":\"T02\",\"owner_name\":\"Prem\",\"prospects\":74,\"replied_brands\":29,\"positive_reply_brands\":11,\"meeting_held_brands\":7,\"qualified_brands\":7,\"opportunities\":11,\"proposals\":5,\"confirmed\":0,\"lost\":2,\"open_opportunities\":9,\"confirmed_value_inr\":0,\"confirmed_value_inr_te"
         }
       ],
       "drafts": []
@@ -824,7 +856,7 @@
                         "channel": "email",
                         "kind": "cold",
                         "owner_id": "T02",
-                        "owner_name": "Kabir Shah",
+                        "owner_name": "Prem",
                         "prospects": 74,
                         "replied_brands": 29,
                         "positive_reply_brands": 11,
@@ -858,7 +890,7 @@
                         "follow_up_positive": 0,
                         "proposal_sla_rate": 0,
                         "flag": "stop",
-                        "flag_reason": "Stop follow-ups after touch 2: 88 follow-up sends, 0 positive replies; 0 confirmed from 11 opportunities"
+                        "flag_reason": "Stop follow-ups after touch 2: 88 follow-up sends, 0 positive replies; 0 confirmed from 11 deals"
                       },
                       {
                         "sponsor_campaign_id": "SC02",
@@ -866,7 +898,7 @@
                         "channel": "introduction",
                         "kind": "warm",
                         "owner_id": "T01",
-                        "owner_name": "Riya Kapoor",
+                        "owner_name": "Sunitha",
                         "prospects": 8,
                         "replied_brands": 8,
                         "positive_reply_brands": 8,
@@ -894,7 +926,7 @@
                         "follow_up_positive": 0,
                         "proposal_sla_rate": 0.1429,
                         "flag": "change",
-                        "flag_reason": "Converts (6 of 7 opportunities confirmed) but 1 qualified brands have no opportunity: send proposals before adding volume"
+                        "flag_reason": "Converts (6 of 7 deals confirmed) but 1 qualified brands have no deal: send proposals before adding volume"
                       },
                       {
                         "sponsor_campaign_id": "SC03",
@@ -902,7 +934,7 @@
                         "channel": "linkedin",
                         "kind": "cold",
                         "owner_id": "T01",
-                        "owner_name": "Riya Kapoor",
+                        "owner_name": "Sunitha",
                         "prospects": 28,
                         "replied_brands": 22,
                         "positive_reply_brands": 12,
@@ -936,7 +968,7 @@
                         "follow_up_positive": 0,
                         "proposal_sla_rate": 0,
                         "flag": "change",
-                        "flag_reason": "Converts (1 of 9 opportunities confirmed) but 4 qualified brands have no opportunity: send proposals before adding volume"
+                        "flag_reason": "Converts (1 of 9 deals confirmed) but 4 qualified brands have no deal: send proposals before adding volume"
                       },
                       {
                         "sponsor_campaign_id": "SC04",
@@ -944,7 +976,7 @@
                         "channel": "web_inbound",
                         "kind": "warm",
                         "owner_id": "T02",
-                        "owner_name": "Kabir Shah",
+                        "owner_name": "Prem",
                         "prospects": 15,
                         "replied_brands": 14,
                         "positive_reply_brands": 12,
@@ -972,7 +1004,7 @@
                         "follow_up_positive": 0,
                         "proposal_sla_rate": 0,
                         "flag": "change",
-                        "flag_reason": "Converts (4 of 6 opportunities confirmed) but 5 qualified brands have no opportunity: send proposals before adding volume"
+                        "flag_reason": "Converts (4 of 6 deals confirmed) but 5 qualified brands have no deal: send proposals before adding volume"
                       },
                       {
                         "sponsor_campaign_id": "SC05",
@@ -980,7 +1012,7 @@
                         "channel": "introduction",
                         "kind": "warm",
                         "owner_id": "T05",
-                        "owner_name": "Nisha Rao",
+                        "owner_name": "Sagar",
                         "prospects": 17,
                         "replied_brands": 16,
                         "positive_reply_brands": 14,
@@ -1008,7 +1040,7 @@
                         "follow_up_positive": 0,
                         "proposal_sla_rate": 0,
                         "flag": "change",
-                        "flag_reason": "Converts (6 of 8 opportunities confirmed) but 5 qualified brands have no opportunity: send proposals before adding volume"
+                        "flag_reason": "Converts (6 of 8 deals confirmed) but 5 qualified brands have no deal: send proposals before adding volume"
                       },
                       {
                         "sponsor_campaign_id": "SC06",
@@ -1016,7 +1048,7 @@
                         "channel": "email",
                         "kind": "cold",
                         "owner_id": "T02",
-                        "owner_name": "Kabir Shah",
+                        "owner_name": "Prem",
                         "prospects": 18,
                         "replied_brands": 10,
                         "positive_reply_brands": 8,
@@ -1050,7 +1082,7 @@
                         "follow_up_positive": 0,
                         "proposal_sla_rate": 0,
                         "flag": "change",
-                        "flag_reason": "0 confirmed from 10 opportunities; 15 follow-up sends (below the 30-send stop rule), 0 positive"
+                        "flag_reason": "0 confirmed from 10 deals; 15 follow-up sends (below the 30-send stop rule), 0 positive"
                       }
                     ],
                     "cold_opportunities_for_never_qualified_brands": {
@@ -1081,7 +1113,14 @@
             "as_of": "2025-03-15"
           },
           "rows": 6,
-          "cached": false
+          "cached": false,
+          "as_of": "2025-03-15",
+          "functions": [
+            "compare_campaigns",
+            "get_cold_unqualified",
+            "get_funnel"
+          ],
+          "sample": "{\"evidence\":\"[D]\",\"note\":\"totals_by_kind adds the campaigns of each kind (warm = SC02, SC04, SC05; cold = SC01, SC03, SC06). Quote these totals when the question is about warm versus cold.\",\"totals_by_kind\":{\"warm\":{\"qualified_brands\":32,\"opportunities\":21,\"proposals\":19,\"confirmed\":16,\"confirmed_value_inr\":1425000,\"confirmed_value_inr_text\":\"₹14,25,000 (₹14.3L)\"},\"cold\":{\"qualified_brands\":23,\"opportunities\":30,\"proposals\":16,\"confirmed\":1,\"confirmed_value_inr\":80000,\"confirmed_value_inr_text\":\"₹80,000 (₹0.8L)\"}},\"rows\":[{\"sponsor_campaign_id\":\"SC01\",\"campaign_name\":\"Brand Discovery Email\",\"channel\":\"email\",\"kind\":\"cold\",\"owner_id\":\"T02\",\"owner_name\":\"Prem\",\"prospects\":74,\"replied_brands\":29,\"positive_reply_brands\":11,\"meeting_held_brands\":7,\"qualified_brands\":7,\"opportunities\":11,\"proposals\":5,\"confirmed\":0,\"lost\":2,\"open_opportunities\":9,\"confirmed_value_inr\":0,\"confirmed_value_inr_te"
         }
       ],
       "drafts": []
@@ -1362,7 +1401,16 @@
             }
           },
           "rows": 1,
-          "cached": false
+          "cached": false,
+          "as_of": "2025-03-15",
+          "functions": [
+            "plan_scenarios",
+            "plan_2026",
+            "plan_bets",
+            "plan_capacity",
+            "get_payment_terms_test"
+          ],
+          "sample": "{\"evidence\":\"[A] 2026 model v5 output (assumptions table + overrides; nothing saved). Payment-terms test uses [D] 2025 signing dates and [S] simulated payment\",\"overrides\":{\"close_rate_base\":0.4},\"answer_with\":{\"2025\":{\"cash_before_fest_lakh\":14,\"cash_before_fest_lakh_text\":\"₹14.0L\",\"signed_cash_lakh\":20,\"signed_cash_lakh_text\":\"₹20.0L\",\"rule\":\"repeat-type 96%, 70% collected\"},\"Low\":{\"cash_before_fest_lakh\":6.2,\"cash_before_fest_lakh_text\":\"₹6.2L\",\"signed_cash_lakh\":10.4,\"signed_cash_lakh_text\":\"₹10.4L\",\"rule\":\"40% close, 60% collected\"},\"Base\":{\"cash_before_fest_lakh\":11,\"cash_before_fest_lakh_text\":\"₹11.0L\",\"signed_cash_lakh\":15.7,\"signed_cash_lakh_text\":\"₹15.7L\",\"rule\":\"40% close, 70% collected\"},\"Stretch\":{\"cash_before_fest_lakh\":28.3,\"cash_before_fest_lakh_text\":\"₹28.3L\",\"signed_cash_lakh\":33.3,\"signed_cash_lakh_text\":\"₹33.3L\",\"rule\":\"2025 rates repeat (96% repeat-type / 50% new), 8"
         }
       ],
       "drafts": []
@@ -1419,7 +1467,7 @@
                       "targets (source dataset)": [
                         "effective_at: This full version of the targets takes effect at this timestamp.",
                         "qualified_brands_goal: Target brands whose latest qualification is qualified.",
-                        "confirmed_partnerships_goal: Target opportunities whose latest stage is partner_confirmed.",
+                        "confirmed_partnerships_goal: Target deals whose latest stage is partner_confirmed.",
                         "target_version: Readable label for the dated target plan."
                       ],
                       "brands (source dataset)": [
@@ -1427,7 +1475,7 @@
                         "industry: Broad business category of the fictional brand.",
                         "owner_name: Readable name of the responsible festival team member.",
                         "created_at: First existence of this static source record, in ISO 8601 India time.",
-                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and opportunities.",
+                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and deals.",
                         "owner_id: Stable team identity; readable owner_name is supplied in the same row where applicable."
                       ],
                       "sponsor_contacts (source dataset)": [
@@ -1436,7 +1484,7 @@
                         "brand_name: Readable fictional brand label. Join with brand_id, since labels are not primary keys.",
                         "created_at: First existence of this static source record, in ISO 8601 India time.",
                         "contact_id: Stable person identity. One brand can have several people.",
-                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and opportunities."
+                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and deals."
                       ],
                       "sponsor_campaigns (source dataset)": [
                         "campaign_name: Readable sponsorship acquisition campaign label.",
@@ -1463,7 +1511,7 @@
                         "interaction_id: Stable event identity. Identical copies with this same ID are import retries.",
                         "attempt_id: One source touch/attempt and its follow-on events. A repeat outreach uses a new attempt ID.",
                         "origin_interaction_id: ID of the root source-touch event for a delivery/response/meeting/opt-out. Blank on the root event itself.",
-                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and opportunities.",
+                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and deals.",
                         "contact_id: Stable person identity. One brand can have several people.",
                         "sponsor_campaign_id: Stable sponsorship acquisition campaign identity (SC prefix); distinct from attendee campaign IDs.",
                         "owner_id: Stable team identity; readable owner_name is supplied in the same row where applicable."
@@ -1475,47 +1523,47 @@
                         "source_campaign_name: Readable label for the acquisition source underlying this assessment.",
                         "effective_at: When this full-state version became effective. Use latest version <= selected India end-of-day; do not sum history states.",
                         "history_id: Stable version identity. Same ID with an identical payload is an import retry.",
-                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and opportunities.",
+                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and deals.",
                         "sponsor_campaign_id: Stable sponsorship acquisition campaign identity (SC prefix); distinct from attendee campaign IDs.",
                         "recorded_by: App bookkeeping column",
                         "recorded_at: App bookkeeping column"
                       ],
                       "partner_opportunities (source dataset)": [
-                        "opportunity_name: Readable opportunity label. A brand may have several distinct opportunities.",
+                        "opportunity_name: Readable deal label. A brand may have several distinct deals.",
                         "brand_name: Readable fictional brand label. Join with brand_id, since labels are not primary keys.",
-                        "primary_contact_name: Readable label for the primary contact attached at opportunity creation.",
-                        "originating_campaign_name: Acquisition campaign recorded as the source at opportunity creation; later channel overlap does not overwrite it.",
+                        "primary_contact_name: Readable label for the primary contact attached at deal creation.",
+                        "originating_campaign_name: Acquisition campaign recorded as the source at deal creation; later channel overlap does not overwrite it.",
                         "support_type: Proposed sponsorship consideration: cash or in_kind. This is not bank-receipt evidence.",
                         "created_at: First existence of this static source record, in ISO 8601 India time.",
                         "opportunity_id: Stable identity of one potential partnership, distinct from the brand.",
-                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and opportunities.",
-                        "primary_contact_id: Stable person ID for the opportunity primary contact; joins contacts.contact_id.",
+                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and deals.",
+                        "primary_contact_id: Stable person ID for the deal primary contact; joins contacts.contact_id.",
                         "sponsor_campaign_id: Stable sponsorship acquisition campaign identity (SC prefix); distinct from attendee campaign IDs.",
                         "created_in_app: App bookkeeping column"
                       ],
                       "opportunity_history (source dataset)": [
-                        "opportunity_name: Readable opportunity label. A brand may have several distinct opportunities.",
+                        "opportunity_name: Readable deal label. A brand may have several distinct deals.",
                         "brand_name: Readable fictional brand label. Join with brand_id, since labels are not primary keys.",
-                        "stage: Full-state opportunity stage: prospecting, contacted, proposal_sent, negotiating, partner_confirmed, lost or withdrawn.",
-                        "proposed_value_inr: Optional face-value estimate in whole INR for this opportunity, including agreed in-kind value where relevant. No tax or cash receipt model.",
+                        "stage: Full-state deal stage: prospecting, contacted, proposal_sent, negotiating, partner_confirmed, lost or withdrawn.",
+                        "proposed_value_inr: Optional face-value estimate in whole INR for this deal, including agreed in-kind value where relevant. No tax or cash receipt model.",
                         "confirmed_value_inr: Optional simple confirmed partnership value at this version. Zero unless stage is partner_confirmed; not cash collected.",
                         "owner_name: Readable name of the responsible festival team member.",
                         "effective_at: When this full-state version became effective. Use latest version <= selected India end-of-day; do not sum history states.",
                         "history_id: Stable version identity. Same ID with an identical payload is an import retry.",
                         "opportunity_id: Stable identity of one potential partnership, distinct from the brand.",
-                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and opportunities.",
+                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and deals.",
                         "owner_id: Stable team identity; readable owner_name is supplied in the same row where applicable.",
                         "recorded_by: App bookkeeping column",
                         "recorded_at: App bookkeeping column"
                       ],
                       "sponsor_activations (source dataset)": [
                         "brand_name: Readable fictional brand label. Join with brand_id, since labels are not primary keys.",
-                        "opportunity_name: Readable opportunity label. A brand may have several distinct opportunities.",
+                        "opportunity_name: Readable deal label. A brand may have several distinct deals.",
                         "attendee_campaign_name: Readable attendee acquisition campaign label from the separate attendee dataset.",
                         "activation_note: Source description of the sponsor-to-attendee-campaign association and its causal limit.",
                         "linked_at: When the activation association became effective, in ISO 8601 India time.",
                         "activation_id: Stable identity of this cross-dataset association.",
-                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and opportunities.",
+                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and deals.",
                         "opportunity_id: Stable identity of one potential partnership, distinct from the brand.",
                         "attendee_campaign_id: Stable C-prefixed campaign identity to join the attendee acquisition dataset."
                       ],
@@ -1534,6 +1582,7 @@
                         "created_by: App task record",
                         "source: App task record",
                         "rule_key: App task record",
+                        "draft_key: App task record",
                         "created_at: App task record"
                       ],
                       "payments (simulated)": [
@@ -1589,7 +1638,12 @@
           "name": "describe_schema",
           "args": {},
           "rows": 1,
-          "cached": false
+          "cached": false,
+          "as_of": "2025-03-15",
+          "functions": [
+            "describe_schema"
+          ],
+          "sample": "{\"tables\":{\"event (source dataset)\":[\"event_name: Fictional event display name.\",\"history_start: First covered snapshot date.\",\"history_end: Last covered snapshot date.\",\"event_starts_at: Planned event opening timestamp in IST.\",\"event_ends_at: Planned event closing timestamp in IST.\",\"timezone: Timezone for selected-day snapshots.\",\"currency: Currency used for marketing spend and reported sponsor values.\",\"fictional: All source records are synthetic.\"],\"targets (source dataset)\":[\"effective_at: This full version of the targets takes effect at this timestamp.\",\"qualified_brands_goal: Target brands whose latest qualification is qualified.\",\"confirmed_partnerships_goal: Target deals whose latest stage is partner_confirmed.\",\"target_version: Readable label for the dated target plan.\"],\"brands (source dataset)\":[\"brand_name: Readable fictional brand label. Join with brand_id, since labels ar"
         }
       ],
       "drafts": []
@@ -1646,7 +1700,7 @@
                       "targets (source dataset)": [
                         "effective_at: This full version of the targets takes effect at this timestamp.",
                         "qualified_brands_goal: Target brands whose latest qualification is qualified.",
-                        "confirmed_partnerships_goal: Target opportunities whose latest stage is partner_confirmed.",
+                        "confirmed_partnerships_goal: Target deals whose latest stage is partner_confirmed.",
                         "target_version: Readable label for the dated target plan."
                       ],
                       "brands (source dataset)": [
@@ -1654,7 +1708,7 @@
                         "industry: Broad business category of the fictional brand.",
                         "owner_name: Readable name of the responsible festival team member.",
                         "created_at: First existence of this static source record, in ISO 8601 India time.",
-                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and opportunities.",
+                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and deals.",
                         "owner_id: Stable team identity; readable owner_name is supplied in the same row where applicable."
                       ],
                       "sponsor_contacts (source dataset)": [
@@ -1663,7 +1717,7 @@
                         "brand_name: Readable fictional brand label. Join with brand_id, since labels are not primary keys.",
                         "created_at: First existence of this static source record, in ISO 8601 India time.",
                         "contact_id: Stable person identity. One brand can have several people.",
-                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and opportunities."
+                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and deals."
                       ],
                       "sponsor_campaigns (source dataset)": [
                         "campaign_name: Readable sponsorship acquisition campaign label.",
@@ -1690,7 +1744,7 @@
                         "interaction_id: Stable event identity. Identical copies with this same ID are import retries.",
                         "attempt_id: One source touch/attempt and its follow-on events. A repeat outreach uses a new attempt ID.",
                         "origin_interaction_id: ID of the root source-touch event for a delivery/response/meeting/opt-out. Blank on the root event itself.",
-                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and opportunities.",
+                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and deals.",
                         "contact_id: Stable person identity. One brand can have several people.",
                         "sponsor_campaign_id: Stable sponsorship acquisition campaign identity (SC prefix); distinct from attendee campaign IDs.",
                         "owner_id: Stable team identity; readable owner_name is supplied in the same row where applicable."
@@ -1702,47 +1756,47 @@
                         "source_campaign_name: Readable label for the acquisition source underlying this assessment.",
                         "effective_at: When this full-state version became effective. Use latest version <= selected India end-of-day; do not sum history states.",
                         "history_id: Stable version identity. Same ID with an identical payload is an import retry.",
-                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and opportunities.",
+                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and deals.",
                         "sponsor_campaign_id: Stable sponsorship acquisition campaign identity (SC prefix); distinct from attendee campaign IDs.",
                         "recorded_by: App bookkeeping column",
                         "recorded_at: App bookkeeping column"
                       ],
                       "partner_opportunities (source dataset)": [
-                        "opportunity_name: Readable opportunity label. A brand may have several distinct opportunities.",
+                        "opportunity_name: Readable deal label. A brand may have several distinct deals.",
                         "brand_name: Readable fictional brand label. Join with brand_id, since labels are not primary keys.",
-                        "primary_contact_name: Readable label for the primary contact attached at opportunity creation.",
-                        "originating_campaign_name: Acquisition campaign recorded as the source at opportunity creation; later channel overlap does not overwrite it.",
+                        "primary_contact_name: Readable label for the primary contact attached at deal creation.",
+                        "originating_campaign_name: Acquisition campaign recorded as the source at deal creation; later channel overlap does not overwrite it.",
                         "support_type: Proposed sponsorship consideration: cash or in_kind. This is not bank-receipt evidence.",
                         "created_at: First existence of this static source record, in ISO 8601 India time.",
                         "opportunity_id: Stable identity of one potential partnership, distinct from the brand.",
-                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and opportunities.",
-                        "primary_contact_id: Stable person ID for the opportunity primary contact; joins contacts.contact_id.",
+                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and deals.",
+                        "primary_contact_id: Stable person ID for the deal primary contact; joins contacts.contact_id.",
                         "sponsor_campaign_id: Stable sponsorship acquisition campaign identity (SC prefix); distinct from attendee campaign IDs.",
                         "created_in_app: App bookkeeping column"
                       ],
                       "opportunity_history (source dataset)": [
-                        "opportunity_name: Readable opportunity label. A brand may have several distinct opportunities.",
+                        "opportunity_name: Readable deal label. A brand may have several distinct deals.",
                         "brand_name: Readable fictional brand label. Join with brand_id, since labels are not primary keys.",
-                        "stage: Full-state opportunity stage: prospecting, contacted, proposal_sent, negotiating, partner_confirmed, lost or withdrawn.",
-                        "proposed_value_inr: Optional face-value estimate in whole INR for this opportunity, including agreed in-kind value where relevant. No tax or cash receipt model.",
+                        "stage: Full-state deal stage: prospecting, contacted, proposal_sent, negotiating, partner_confirmed, lost or withdrawn.",
+                        "proposed_value_inr: Optional face-value estimate in whole INR for this deal, including agreed in-kind value where relevant. No tax or cash receipt model.",
                         "confirmed_value_inr: Optional simple confirmed partnership value at this version. Zero unless stage is partner_confirmed; not cash collected.",
                         "owner_name: Readable name of the responsible festival team member.",
                         "effective_at: When this full-state version became effective. Use latest version <= selected India end-of-day; do not sum history states.",
                         "history_id: Stable version identity. Same ID with an identical payload is an import retry.",
                         "opportunity_id: Stable identity of one potential partnership, distinct from the brand.",
-                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and opportunities.",
+                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and deals.",
                         "owner_id: Stable team identity; readable owner_name is supplied in the same row where applicable.",
                         "recorded_by: App bookkeeping column",
                         "recorded_at: App bookkeeping column"
                       ],
                       "sponsor_activations (source dataset)": [
                         "brand_name: Readable fictional brand label. Join with brand_id, since labels are not primary keys.",
-                        "opportunity_name: Readable opportunity label. A brand may have several distinct opportunities.",
+                        "opportunity_name: Readable deal label. A brand may have several distinct deals.",
                         "attendee_campaign_name: Readable attendee acquisition campaign label from the separate attendee dataset.",
                         "activation_note: Source description of the sponsor-to-attendee-campaign association and its causal limit.",
                         "linked_at: When the activation association became effective, in ISO 8601 India time.",
                         "activation_id: Stable identity of this cross-dataset association.",
-                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and opportunities.",
+                        "brand_id: Stable sponsor brand identity; shared across contacts, outreach and deals.",
                         "opportunity_id: Stable identity of one potential partnership, distinct from the brand.",
                         "attendee_campaign_id: Stable C-prefixed campaign identity to join the attendee acquisition dataset."
                       ],
@@ -1761,6 +1815,7 @@
                         "created_by: App task record",
                         "source: App task record",
                         "rule_key: App task record",
+                        "draft_key: App task record",
                         "created_at: App task record"
                       ],
                       "payments (simulated)": [
@@ -1816,11 +1871,16 @@
           "name": "describe_schema",
           "args": {},
           "rows": 1,
-          "cached": false
+          "cached": false,
+          "as_of": "2025-03-15",
+          "functions": [
+            "describe_schema"
+          ],
+          "sample": "{\"tables\":{\"event (source dataset)\":[\"event_name: Fictional event display name.\",\"history_start: First covered snapshot date.\",\"history_end: Last covered snapshot date.\",\"event_starts_at: Planned event opening timestamp in IST.\",\"event_ends_at: Planned event closing timestamp in IST.\",\"timezone: Timezone for selected-day snapshots.\",\"currency: Currency used for marketing spend and reported sponsor values.\",\"fictional: All source records are synthetic.\"],\"targets (source dataset)\":[\"effective_at: This full version of the targets takes effect at this timestamp.\",\"qualified_brands_goal: Target brands whose latest qualification is qualified.\",\"confirmed_partnerships_goal: Target deals whose latest stage is partner_confirmed.\",\"target_version: Readable label for the dated target plan.\"],\"brands (source dataset)\":[\"brand_name: Readable fictional brand label. Join with brand_id, since labels ar"
         }
       ],
       "drafts": []
     }
   ],
-  "logic_version": "c8d5aa66c392"
+  "logic_version": "c65c083a567b"
 }

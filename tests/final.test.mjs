@@ -253,3 +253,18 @@ describe('one vocabulary: deal, not opportunity', () => {
     assert.equal(displayText('partner_opportunities and opportunity_id'), 'partner_opportunities and opportunity_id');
   });
 });
+
+describe('stored answers and wording stay in step with the SQL', () => {
+  const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
+  test('stored answers carry the current logic version, and it equals the hash of the migration bundle', async () => {
+    const { createHash } = await import('node:crypto');
+    const logic = JSON.parse(read('../lib/server/logic-version.json')).logic_version;
+    assert.equal(JSON.parse(read('../data/stored_answers.json')).logic_version, logic);
+    assert.equal(createHash('sha256').update(read('../sql/supabase_migrate.sql').replace(/\r\n/g, '\n')).digest('hex').slice(0, 12), logic);
+  });
+  test('old rule wording never returns (data files, README, UI, prompts)', () => {
+    const BAD = [/back to in-kind/i, /people to in-kind/i, /under 60%/i, /3 by week 6/i, /10 proposals/i, /under 3 weeks of data/i, /3 weeks of data/i];
+    const files = ['../data/stored_answers.json', '../README.md', '../lib/server/chat.ts', '../lib/server/slim.ts', '../app/page.tsx', '../app/initiatives/page.tsx'];
+    for (const f of files) for (const re of BAD) assert.ok(!re.test(read(f)), `${f} matches ${re}`);
+  });
+});

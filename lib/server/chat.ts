@@ -11,6 +11,7 @@ import { compactSystemPrompt, toolNamesForQuestion } from './slim';
 import { devLog } from './llm';
 import { createHash } from 'node:crypto';
 import { cacheKeyParts, visitorLimitNote } from './guard';
+import { displayDeep } from '../names';
 import storedAnswers from '../../data/stored_answers.json';
 import logicVersion from './logic-version.json';
 
@@ -691,7 +692,7 @@ async function cacheGet(key: string): Promise<Cached | null> {
   return null;
 }
 async function cachePut(key: string, value: Cached, permanent = false) {
-  memCache.set(key, value);
+  memCache.set(key, displayDeep(value));   // display names and one vocabulary in everything the cache serves
   if (memCache.size > 500) memCache.delete(memCache.keys().next().value as string);
   try { await rpc('put_chat_cache', { p_key: key, p_value: value, p_permanent: permanent }); } catch (e) { devLog('cache write failed', e instanceof Error ? e.message : e); }
 }
