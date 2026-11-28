@@ -73,6 +73,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
             <div className="text-xs font-semibold uppercase tracking-wide text-accent">North star</div><SimulatedBadge />
           </div>
           <div className="mt-1 text-sm font-medium">Cash received before the fest</div>
+          <div className="text-[11px] text-muted" data-testid="north-star-def">Verified monetary receipts before the fest starts; excludes in-kind and unpaid; gross, TDS tracked separately.</div>
           <div className="num mt-1 text-4xl font-semibold tracking-tight">{lakh(c.received_before_event_inr)}<Sim /></div>
           <div className="mt-1 text-xs text-muted">
             Received by {istDate(asOf)} [S] · due before the event {lakh(c.due_before_event_inr)} [S] · plan for signed deals {lakh(c.planned_prefest_collection_inr)} (×{c.prefest_collection_rate}) [A]
@@ -166,6 +167,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         <Card title="Funnel" subtitle="Each step is its own population; they are not subsets of one another.">
           <FunnelBars steps={[
             { label: 'Prospects (brands)', value: Number(f.prospects), detail: 'Distinct brands with a root touch: outreach sent, introduction received or web inbound' },
+            { label: 'Conversations (brands)', value: Number(f.positive_reply_brands), detail: 'Distinct brands with at least one positive reply (a real conversation)' },
             { label: 'Qualified (brands)', value: Number(f.qualified_brands), detail: 'Brands whose latest qualification version is qualified on this date' },
             { label: 'Proposals (opps)', value: Number(f.proposals), detail: 'Opportunities that ever reached proposal_sent by this date' },
             { label: 'Signed (opps)', value: Number(f.confirmed), detail: 'Opportunities whose latest stage is partner_confirmed' },
@@ -240,7 +242,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         right={<Link href={withAsOf('/campaigns', asOf)} className="text-xs font-semibold text-accent">Campaign detail →</Link>}>
         <TableWrap>
           <table className="data">
-            <thead><tr><th>Source</th><th className="r">Prospects</th><th className="r">Positive replies</th><th className="r">Qualified</th>
+            <thead><tr><th>Source</th><th className="r">Prospects</th><th className="r">Conversations (positive replies)</th><th className="r">Qualified</th>
               <th className="r">Opportunities</th><th className="r">Confirmed</th><th className="r">Opp → confirmed</th><th className="r">Confirmed value</th><th className="r">Open pipeline</th></tr></thead>
             <tbody>
               {([['Warm', warm], ['Cold', cold]] as [string, R | undefined][]).map(([name, r]) => r && (

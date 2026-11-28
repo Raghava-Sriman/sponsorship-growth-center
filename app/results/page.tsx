@@ -34,8 +34,8 @@ export default async function Results({ searchParams }: { searchParams: Promise<
         <Stat label="Partnerships vs target" value={<>{rv.confirmed} <span className="text-base font-normal text-muted">/ {rv.target}</span></>} tone="bad" sub={`${Number(rv.target) - Number(rv.confirmed)} short`} />
         <Stat label="Confirmed value (reported)" value={lakh(rv.confirmed_value_inr)} sub={`Cash ${lakh(f.confirmed_cash_inr)} · in-kind ${lakh(f.confirmed_in_kind_inr)}`} />
         <Stat label="Pipeline that never closed" value={lakh(rv.never_closed_inr)} sub={`${rv.never_closed_deals} deals still open at the end`} tone="warn" />
-        <Stat label="Cash received before the fest" value={<>{lakh(rv.received_before_event_inr)}<Sim /></>}
-          sub={<>of {lakh(rv.signed_cash_inr)} signed cash; the plan model estimated {lakh(Number(est2025?.collected_lakh ?? 0) * 1e5)} [A]</>} />
+        <Stat label="Cash received before the fest (north star)" value={<>{lakh(rv.received_before_event_inr)}<Sim /></>}
+          sub={<>Verified monetary receipts before the fest starts; excludes in-kind and unpaid; gross, TDS tracked separately. Of {lakh(rv.signed_cash_inr)} signed cash; the plan model estimated {lakh(Number(est2025?.collected_lakh ?? 0) * 1e5)} [A]</>} />
       </div>
 
       {au?.has_data && (

@@ -45,7 +45,9 @@ begin
      '+15 warm brands: renewals of the 24 2025 sponsors x 2 intro asks x 30% success = about 15 (14.4)', 11),
   ('inbound_brands_stretch', 'Inbound brands (inbound sponsor page)', 8, '8', 'count', 'assumption',
      'Bet 5: the inbound sponsor page brings ~8 extra inbound brands', 12),
+  ('positive_reply_rate', 'Prospect -> conversation (positive reply)', 39.0/44, '39/44', 'ratio', 'dataset', '2025: 39 of 44 warm brands replied positively (89%); deck slide 1 "conversations"', 19),
   ('qualified_rate', 'Warm brand -> qualified', 36.0/44, '36/44', 'ratio', 'dataset', '2025: 36 of 44 warm brands qualified', 20),
+  ('on_time_payment_rate', 'Matured invoices paid on time', 0.97, '0.97', 'ratio', 'assumption', 'Payment terms bet: share of invoices paid by their due date once due (2025 has no payment records)', 103),
   ('inbound_qualify_rate', 'Inbound form brand -> qualified', 13.0/17, '13/17', 'ratio', 'dataset',
      '2025: 13 of 17 Partner Interest Form (SC04) brands qualified', 21),
   ('q_to_opp_2025', 'Qualified -> opportunity (2025)', 25.0/36, '25/36', 'ratio', 'dataset',
@@ -177,10 +179,11 @@ $$;
 create or replace function plan_scenarios(p_overrides jsonb default '{}'::jsonb)
 returns table (scenario text, label text, warm_brands numeric, inbound_brands numeric, qualified numeric, opportunities numeric,
                deals numeric, cash_deals numeric, avg_cash_deal_inr numeric, signed_cash_inr numeric, signed_cash_lakh numeric,
-               prefest_rate numeric, collected_inr numeric, collected_lakh numeric, close_rule text, proposal_to_sign numeric, note text, sort int)
+               prefest_rate numeric, collected_inr numeric, collected_lakh numeric, close_rule text, proposal_to_sign numeric, note text, sort int,
+               prospects numeric, conversations numeric)
 language sql stable as $$
   with a as (select plan_inputs(p_overrides) j),
-  v as (select j, (j->>'warm_brands_base')::numeric wb, (j->>'warm_brands_stretch')::numeric ws, (j->>'inbound_brands_stretch')::numeric ib,
+  v as (select j, (j->>'positive_reply_rate')::numeric prr, (j->>'warm_brands_base')::numeric wb, (j->>'warm_brands_stretch')::numeric ws, (j->>'inbound_brands_stretch')::numeric ib,
                (j->>'prefest_collection_low')::numeric pl, (j->>'prefest_collection_base')::numeric pb, (j->>'prefest_collection_stretch')::numeric ps,
                (j->>'close_rate_low')::numeric cl, (j->>'close_rate_base')::numeric cb, (j->>'close_rate_existing')::numeric ce,
                (j->>'close_rate_new')::numeric cn from a),
@@ -198,7 +201,8 @@ language sql stable as $$
   r as (select s.*, p.* from s, v, lateral plan_run(v.j, s.warm, s.inb, 0, s.plan_rate, s.addon, s.pf, s.cls) p)
   select scenario, label, round(warm, 2), round(inb, 2), round(qualified, 2), round(opportunities, 2), round(deals, 2), round(cash_deals, 2),
          round(avg_deal, 2), round(signed, 2), round(signed / 100000, 1), pf, round(cash, 2), round(cash / 100000, 1), rule,
-         round(deals / nullif(opportunities, 0), 4), note, sort
+         round(deals / nullif(opportunities, 0), 4), note, sort,
+         round(warm + inb, 2), round((warm + inb) * coalesce((select prr from v), 39.0 / 44), 2)
   from r order by sort
 $$;
 
@@ -699,8 +703,16 @@ begin
   ('upfront_measure_days', 'Bet 1 Payment terms', 'Measure cash received this many days before the event', 7, 'days', 'T-7', 22),
   ('upfront_stop_days_before', 'Bet 1 Payment terms', 'Stop check applies from this many days before the event', 30, 'days', 'T-30', 23),
   ('sla_days', 'Bet 2 7-day rule', 'Window: days from qualified to proposal sent', 7, 'days', 'Also the escalation day for idle brands', 30),
-  ('sla_need', 'Bet 2 7-day rule', 'Need: share of qualified brands with a proposal within the window', 0.90, 'ratio', '>= 90% scale', 31),
-  ('sla_escalate_below', 'Bet 2 7-day rule', 'Escalate if below this share two weeks running', 0.70, 'ratio', '70% to < 90% change', 32),
+  ('sla_need', 'Bet 2 7-day rule', 'Primary SLA: share of qualified brands with a proposal within 7 days', 0.80, 'ratio', '>= 80% scale', 31),
+  ('sla_escalate_below', 'Bet 2 7-day rule', 'Escalate if below this share two weeks running', 0.50, 'ratio', '50% to < 80% change', 32),
+  ('sla_coverage_need', 'Bet 2 7-day rule', 'Coverage: share of qualified brands that get a proposal', 0.90, 'ratio', '>= 90% on target; 70% to < 90% change; < 70% escalate', 33),
+  ('sla_min_cohort', 'Bet 2 7-day rule', 'Minimum evidence: qualified brands old enough to judge', 15, 'count', 'Fewer: insufficient data', 34),
+  ('terms_min_matured', 'Bet 1 Payment terms', 'Minimum evidence: matured invoices (due date passed)', 10, 'count', 'Fewer: insufficient data', 21),
+  ('warm_min_weeks', 'Bet 3 Warm-intro engine', 'Minimum evidence: weeks of data', 2, 'week', 'and 10 asks', 41),
+  ('warm_min_asks', 'Bet 3 Warm-intro engine', 'Minimum evidence: intro asks (warm brands approached)', 10, 'count', 'Fewer: insufficient data', 42),
+  ('addon_min_offers', 'Bet 4 Outcome add-ons', 'Minimum evidence: proposals that offered the add-on', 15, 'count', 'Fewer: insufficient data', 51),
+  ('inbound_min_weeks', 'Bet 5 Inbound sponsor page', 'Minimum evidence: weeks of data', 3, 'week', 'Fewer: insufficient data', 61),
+  ('pace_scale_weeks', 'Target pace', 'Scale only when ahead of pace this many weeks running', 2, 'week', 'Then re-check the target; never raised automatically', 15),
   ('warm_need_per_week', 'Bet 3 Warm-intro engine', 'Need: new warm brands per week', 2, 'count', '>= 2 for 2 weeks = scale', 40),
   ('warm_stop_below', 'Bet 3 Warm-intro engine', 'Stop if below this many per week', 1, 'count', '1 to < 2 = change', 41),
   ('warm_stop_by_week', 'Bet 3 Warm-intro engine', 'Stop check applies from season week', 4, 'week', null, 42),
@@ -741,12 +753,12 @@ begin
   insert into initiatives (id, bet_no, name, description, score_lakh, confidence, hours_budget, owner_id, owner_name, flag_key, kpi, need,
                            flag_key2, kpi2, need2, stop_rule, owner_role, mechanism) values
   ('B1', 1, 'Payment terms', 'Net-14 terms with a sign-by date of T-35; bonus deliverable for 100% paid within 7 days of the MoU; invoice the day the MoU is signed', 0, 'medium (0.7)', 0, 'T03',
-     (select owner_name from list_owners() where owner_id = 'T03'), 'payment_terms', 'Signed by T-35 -> cash RECEIVED by T-7', '85%',
-     null, null, null, 'Under 70% at T-30: drop the bonus, chase 50% advances', 'Contracts',
+     (select owner_name from list_owners() where owner_id = 'T03'), 'payment_terms', 'At T-30: value of signed cash scheduled (due) before T-7', '85%',
+     'payment_on_time', 'During collection: matured invoices paid on time', '97% [A]', 'Under 70% at T-30: drop the bonus, chase 50% advances', 'Contracts',
      '9 of 25 deals in 2025 came in the last 30 days. Net-14 on 2025 signing dates would have landed 87% of cash before the fest (21 days: 71%)'),
   ('B2', 2, '7-day rule', 'Every qualified brand gets a proposal within 7 days of qualifying', 0, 'high (1.0)', 0, 'T05',
-     (select owner_name from list_owners() where owner_id = 'T05'), 'seven_day', 'Proposal sent within 7 days of qualifying (2025: 1 of 60)', '90%',
-     'idle_qualified', 'Idle qualified brands (qualified, no opportunity)', '0', 'Under 70% two weeks running: the head clears the backlog', 'Account owners',
+     (select owner_name from list_owners() where owner_id = 'T05'), 'seven_day', 'Primary SLA: proposal within 7 days of qualifying (2025: 1 of 60)', '80%',
+     'seven_day_coverage', 'Coverage: qualified brands that get a proposal', '90%', 'Under 50% two weeks running: the head clears the backlog', 'Account owners',
      'Auto-assign each newly qualified brand to the account owner with the lowest load (open opportunities + open tasks); escalate to the head on day 7'),
   ('B3', 3, 'Warm-intro engine', 'Renewals of the 24 2025 sponsors first, then alumni and faculty intros', 0, 'high (1.0)', 0, 'T01',
      (select owner_name from list_owners() where owner_id = 'T01'), 'warm_intros', 'Warm brands per week -> decision-maker meetings', '2 per week',

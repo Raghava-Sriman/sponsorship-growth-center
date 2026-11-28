@@ -108,6 +108,7 @@ The user has selected as-of date ${asOf}. Use it for every tool call unless the 
 ${review ? `REVIEW MODE: ${asOf} is after the event (13 Apr 2025). Report results only: final partnerships vs target, confirmed value, the open pipeline that never closed (never_closed_pipeline_inr, always quote it), and cash received before the event (simulated). Do NOT recommend actions, do NOT say what the team should do, and do NOT draft tasks.
 SYSTEM INSTRUCTION (review mode): results only, no recommendations. Never use the words "should", "recommend", "next step" or "let's" anywhere in the reply, not even to say that you are not recommending; describe what happened and stop. If asked what to do, give the final results and say the event is over and the data can only report them.` : ''}
 
+NORTH STAR: cash received before the fest = Verified monetary receipts before the fest starts; excludes in-kind and unpaid; gross, TDS tracked separately. In this app it comes from simulated payments [S].
 RULES
 0. Request EVERY tool you need in your FIRST reply (several calls at once). You then get exactly one more turn, to write the answer, and cannot call tools in it.
 1. Answer only from tool results. Call tools first; never guess or use outside knowledge about brands. Prefer ONE composite tool (diagnose_partnership_gap, get_monday_brief, explain_change) over several small ones; call independent tools in the same turn.

@@ -14,6 +14,9 @@ const score = (v: unknown) => String(Number(Number(v).toPrecision(2)));
 const L = (v: unknown) => `₹${f1(v)}L`;
 const TAG: Record<string, string> = { dataset: '[D]', 'GHC experience': '[G]', assumption: '[A]' };
 
+const FUNNEL_COLS = ['2025', 'Base', 'Stretch'];
+const NORTH_STAR = 'Verified monetary receipts before the fest starts; excludes in-kind and unpaid; gross, TDS tracked separately.';
+
 export default async function Plan({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   const one = (k: string) => (Array.isArray(sp[k]) ? sp[k]?.[0] : sp[k]) as string | undefined;
@@ -44,11 +47,31 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
   const addons = Number(stretch.deals) * av('addon_attach_rate');
   const terms2026 = termsTest.find((t) => Number(t.terms_days) === av('payment_terms_2026_days'));
   const stretchAt60 = renewal60.find((s) => s.scenario === 'Stretch');
+  const byScen = (name: string) => sc(name);
   return (
     <div className="space-y-5">
       <PageHeader title="2026 plan: cash received before the fest"
         subtitle={<>Computed live in SQL (plan_scenarios, plan_2026, plan_bets, plan_capacity) from the assumptions table: an exact port of <code>sponsor_model_v5.py</code>.
           Every number is a plan figure. Tags: [D] dataset, [G] GHC experience, [A] assumption, [S] simulated.</>} />
+
+      <Card tour="plan-funnel" title="2026 funnel (deck slide 1): 2025 / base / stretch" subtitle="The same model, one row per funnel stage. Conversations = prospects x 39/44 positive replies [D]; proposals = opportunities; stretch signed = 25 x 96% + 24 x 50% x 0.96.">
+        <TableWrap>
+          <table className="data" data-testid="plan-funnel">
+            <thead><tr><th>Stage</th>{FUNNEL_COLS.map((c) => <th key={c} className="r">{c === '2025' ? '2025' : c}</th>)}</tr></thead>
+            <tbody>
+              {([
+                ['Prospects (warm + inbound brands)', 'prospects', 0], ['Conversations (positive replies)', 'conversations', 0], ['Qualified', 'qualified', 0],
+                ['Proposals', 'opportunities', 0], ['Signed', 'deals', 0],
+              ] as [string, string, number][]).map(([lbl, k]) => (
+                <tr key={k}><td>{lbl}</td>{FUNNEL_COLS.map((c) => <td key={c} className="r">{Math.round(Number(byScen(c)?.[k] ?? 0))}</td>)}</tr>
+              ))}
+              <tr><td>Signed cash</td>{FUNNEL_COLS.map((c) => <td key={c} className="r">{L(byScen(c)?.signed_cash_lakh)}</td>)}</tr>
+              <tr className="font-semibold"><td>Cash before fest</td>{FUNNEL_COLS.map((c) => <td key={c} className="r">{L(byScen(c)?.collected_lakh)}</td>)}</tr>
+            </tbody>
+          </table>
+        </TableWrap>
+        <p className="mt-2 text-[11px] text-muted">Cash before fest is the north star: {NORTH_STAR}</p>
+      </Card>
 
       <Card tour="plan-scenarios" title="Scenarios: expected cash before the fest (signed cash in brackets)" subtitle="Change any assumption below and every number on this page recalculates.">
         <TableWrap>

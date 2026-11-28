@@ -26,19 +26,22 @@ returns table (as_of_date date, days_to_event int, confirmed int, pace_needed nu
 language sql stable as $$
   with k as (select ist_date(event_start()) - as_of d),
   v as (
-    select k.d, (select partnerships_actual from get_targets(as_of)) c, pace_needed(k.d) p from k
+    select k.d, (select partnerships_actual from get_targets(as_of)) c, pace_needed(k.d) p,
+           (select partnerships_actual from get_targets(as_of - 7)) c1, pace_needed(k.d + 7) p1 from k
   )
   select as_of, v.d, v.c, round(v.p, 2), round(v.c / nullif(v.p, 0), 4), round(pace_needed(45), 2), round(pace_needed(30), 2),
          th('pace_target_total', 28),
          case when v.p = 0 then 'no data'
               when v.d <= th('pace_stop_days_before', 30) and v.c / v.p < th('pace_stop_below', 0.6) then 'stop'
               when v.c / v.p < th('pace_change_below', 0.8) then 'change'
-              when v.c / v.p >= 1 then 'scale'
+              when v.c / v.p >= 1 and (th('pace_scale_weeks', 2) < 2 or coalesce(v.c1 / nullif(v.p1, 0), 0) >= 1) then 'scale'
               else 'on target' end,
          case when v.p = 0 then 'No 2025 confirmations yet at this point in the season'
               when v.d <= th('pace_stop_days_before', 30) and v.c / v.p < th('pace_stop_below', 0.6) then 'Under 60% of pace at T-30: stop the stretch, protect the base'
               when v.c / v.p < th('pace_change_below', 0.8) then 'Under 80% of pace: change the plan: move inbound-page people to warm intros, send proposals faster'
-              when v.c / v.p >= 1 then 'Ahead of pace: open Title-tier talks'
+              when v.c / v.p >= 1 and (th('pace_scale_weeks', 2) < 2 or coalesce(v.c1 / nullif(v.p1, 0), 0) >= 1)
+                then 'Ahead 2 weeks running: re-check the target against slots, hours and the cash forecast (never raised automatically)'
+              when v.c / v.p >= 1 then 'Ahead of pace this week; scale only if it holds next week'
               else 'On pace (80% to under 100%)' end
   from v
 $$;
@@ -70,18 +73,24 @@ $$;
 
 create or replace function get_seven_day_rule(as_of date)
 returns table (cohort int, proposed_within int, never_proposed int, rate numeric, rate_prev_week numeric,
-               median_days_to_proposal numeric, idle_qualified int, idle_warm int, idle_over_7_days int, flag text, flag_idle text)
+               median_days_to_proposal numeric, idle_qualified int, idle_warm int, idle_over_7_days int, flag text, flag_idle text,
+               coverage numeric, flag_coverage text)
 language sql stable as $$
   with a as (select * from seven_day_rate(as_of)), b as (select * from seven_day_rate(as_of - 7)),
   i as (select count(*)::int n, count(*) filter (where kind = 'warm')::int w,
                count(*) filter (where days_since_qualified >= th('sla_days', 7))::int late from list_idle_qualified(as_of))
   select a.cohort, a.proposed_within, a.never_proposed, a.rate, b.rate, a.median_days, i.n, i.w, i.late,
-         case when a.cohort < th('min_sample', 10) then 'insufficient data'
-              when a.rate >= th('sla_need', 0.9) then 'scale'
-              when a.rate >= th('sla_escalate_below', 0.7) then 'change'
-              when coalesce(b.rate, 1) < th('sla_escalate_below', 0.7) then 'escalate'
+         case when a.cohort < th('sla_min_cohort', 15) then 'insufficient data'
+              when a.rate >= th('sla_need', 0.8) then 'scale'
+              when a.rate >= th('sla_escalate_below', 0.5) then 'change'
+              when coalesce(b.rate, 1) < th('sla_escalate_below', 0.5) then 'escalate'
               else 'change' end,
-         case when i.n = 0 then 'ok' when i.late > 0 then 'escalate' else 'change' end
+         case when i.n = 0 then 'ok' when i.late > 0 then 'escalate' else 'change' end,
+         round((a.cohort - a.never_proposed)::numeric / nullif(a.cohort, 0), 4),
+         case when a.cohort < th('sla_min_cohort', 15) then 'insufficient data'
+              when (a.cohort - a.never_proposed)::numeric / a.cohort >= th('sla_coverage_need', 0.9) then 'on target'
+              when (a.cohort - a.never_proposed)::numeric / a.cohort >= 0.7 then 'change'
+              else 'escalate' end
   from a, b, i
 $$;
 
@@ -140,7 +149,7 @@ language sql stable as $$
   )
   select w.total, w.lw, w.pw, round((w.lw + w.pw) / 2.0, 1), th('inbound_need_per_week', 1), season_week(as_of),
          case when season_week(as_of) >= th('inbound_stop_by_week', 6) and w.total < th('inbound_stop_below', 3) then 'stop'
-              when season_week(as_of) < th('min_weeks', 3) then 'insufficient data'
+              when season_week(as_of) < th('inbound_min_weeks', 3) then 'insufficient data'
               when (w.lw + w.pw) / 2.0 >= th('inbound_scale_per_week', 2) then 'scale'
               when (w.lw + w.pw) / 2.0 >= th('inbound_need_per_week', 1) then 'on target'
               else 'change' end
@@ -152,7 +161,7 @@ $$;
 -- Before T-7 nothing can be received yet, so the read is the share SCHEDULED (due) by T-7, labelled as a leading read.
 create or replace function get_payment_terms_kpi(as_of date)
 returns table (sign_by_date date, t7_date date, deals int, signed_cash_inr numeric, due_by_t7_inr numeric, received_by_t7_inr numeric,
-               measured boolean, share numeric, flag text)
+               measured boolean, share numeric, flag text, matured int, paid_on_time int, on_time_share numeric, flag_on_time text)
 language sql stable as $$
   with d as (select event_start() - make_interval(days => assumption_num('sign_by_days_before', 35)::int) sb,
                     event_start() - make_interval(days => th('upfront_measure_days', 7)::int) t7),
@@ -168,15 +177,25 @@ language sql stable as $$
            cutoff(as_of) > d.t7 measured
     from c, d group by d.t7
   ),
-  y as (select x.*, case when x.measured then x.rec7 else x.due7 end / nullif(x.s, 0) sh from x)
+  y as (select x.*, case when x.measured then x.rec7 else x.due7 end / nullif(x.s, 0) sh from x),
+  m as (
+    select count(*)::int n, count(*) filter (where p.received_at is not null and p.received_at < cutoff(as_of)
+                                              and ist_date(p.received_at) <= p.due_date)::int ok
+    from payments p join partner_opportunities po on po.opportunity_id = p.opportunity_id
+    where p.due_date < as_of and p.invoice_date <= as_of
+  )
   select ist_date(d.sb), ist_date(d.t7), coalesce(y.n, 0), coalesce(y.s, 0), coalesce(y.due7, 0), coalesce(y.rec7, 0),
          coalesce(y.measured, cutoff(as_of) > d.t7), round(y.sh, 4),
          case when coalesce(y.n, 0) < th('min_sample', 10) then 'insufficient data'
               when y.sh >= th('upfront_need', 0.85) then 'scale'
               when y.sh >= th('upfront_stop_below', 0.7) then 'change'
               when ist_date(event_start()) - as_of <= th('upfront_stop_days_before', 30) then 'stop'
+              else 'change' end,
+         m.n, m.ok, round(m.ok::numeric / nullif(m.n, 0), 4),
+         case when m.n < th('terms_min_matured', 10) then 'insufficient data'
+              when m.ok::numeric / m.n >= assumption_num('on_time_payment_rate', 0.97) then 'on target'
               else 'change' end
-  from d left join y on true
+  from d left join y on true cross join m
 $$;
 
 -- ---------- whole target: cash received vs the weekly plan ----------
@@ -232,7 +251,7 @@ language sql stable as $$
     select 'pace' key, 'Whole target' bet, 'Deals confirmed vs pace (2025 curve x 28/25)' rule,
            p.confirmed || ' confirmed vs ' || round(p.pace_needed, 1) || ' needed by now (' || round(coalesce(p.pace_ratio, 0) * 100) || '% of pace); milestones: '
              || round(p.pace_t45) || ' by T-45, ' || round(p.pace_t30) || ' by T-30' metric,
-           '100% of pace' need, '>= 100% scale; 80% to < 100% on target; < 80% change; < 60% at T-30 stop' threshold, p.flag, p.action,
+           '100% of pace' need, '>= 100% two weeks running scale (re-check the target, never auto-raise); 80% to < 100% on target; < 80% change; < 60% at T-30 stop' threshold, p.flag, p.action,
            case p.flag when 'stop' then 1 when 'change' then 5 else 50 end priority
     from pace p
     union all
@@ -248,7 +267,7 @@ language sql stable as $$
            case c.flag when 'stop' then 2 when 'change' then 6 else 51 end
     from cp c
     union all
-    select 'payment_terms', 'Bet 1 Payment terms', 'Signed by T-35 -> cash received by T-7 (simulated payments)',
+    select 'payment_terms', 'Bet 1 Payment terms', 'At T-30: value of signed cash scheduled (due) before T-7 (simulated payments)',
            pt.deals || ' cash deals signed by T-35 (' || to_char(pt.sign_by_date, 'DD Mon') || '), ₹' || to_char(pt.signed_cash_inr / 100000.0, 'FM990.0') || 'L; '
              || case when pt.measured then round(coalesce(pt.share, 0) * 100) || '% received by T-7 (' || to_char(pt.t7_date, 'DD Mon') || ')'
                      else round(coalesce(pt.share, 0) * 100) || '% scheduled (due) by T-7 (' || to_char(pt.t7_date, 'DD Mon') || '), leading read until T-7' end,
@@ -262,14 +281,33 @@ language sql stable as $$
            case pt.flag when 'stop' then 2 when 'change' then 7 else 45 end
     from pt
     union all
+    select 'payment_on_time', 'Bet 1 Payment terms', 'During collection: matured invoices paid on time (simulated payments)',
+           pt.paid_on_time || ' of ' || pt.matured || ' matured invoices paid by their due date'
+             || case when pt.matured > 0 then ' (' || round(coalesce(pt.on_time_share, 0) * 100) || '%)' else '' end,
+           round(assumption_num('on_time_payment_rate', 0.97) * 100) || '% [A]',
+           '>= 97% on target; < 97% change; insufficient data under ' || th('terms_min_matured', 10) || ' matured invoices', pt.flag_on_time,
+           case pt.flag_on_time when 'insufficient data' then 'Fewer than ' || th('terms_min_matured', 10) || ' invoices have matured: no verdict yet'
+                                when 'on target' then 'Collection on time: keep invoicing the day the MoU is signed'
+                                else 'Chase every invoice past its due date; call the sponsor finance contact' end,
+           case pt.flag_on_time when 'change' then 7 else 47 end
+    from pt
+    union all
     select 'seven_day', 'Bet 2 7-day rule', 'Proposal sent within 7 days of qualifying',
            s.proposed_within || ' of ' || s.cohort || ' (' || round(coalesce(s.rate, 0) * 100) || '%); median ' || coalesce(s.median_days_to_proposal::text, '-')
              || ' days to proposal; ' || s.never_proposed || ' never got one',
-           round(th('sla_need', 0.9) * 100) || '%', '>= 90% scale; 70% to < 90% change; < 70% two weeks running escalate', s.flag,
+           round(th('sla_need', 0.8) * 100) || '%', '>= 80% scale; 50% to < 80% change; < 50% two weeks running escalate; insufficient data under ' || th('sla_min_cohort', 15) || ' qualified brands', s.flag,
            case s.flag when 'scale' then 'Give owners more brands' when 'change' then 'Proposal templates; draft within 2 days of qualifying'
                        when 'escalate' then 'Head clears the backlog: every qualified brand gets a proposal this week'
-                       else 'Fewer than 10 qualified brands old enough to judge' end,
+                       else 'Fewer than ' || th('sla_min_cohort', 15) || ' qualified brands old enough to judge' end,
            case s.flag when 'escalate' then 3 when 'change' then 6 else 42 end
+    from sd s
+    union all
+    select 'seven_day_coverage', 'Bet 2 7-day rule', 'Coverage: qualified brands that get a proposal (any time)',
+           (s.cohort - s.never_proposed) || ' of ' || s.cohort || ' (' || round(coalesce(s.coverage, 0) * 100) || '%)',
+           round(th('sla_coverage_need', 0.9) * 100) || '%', '>= 90% on target; 70% to < 90% change; < 70% escalate', s.flag_coverage,
+           case s.flag_coverage when 'on target' then 'Coverage on target' when 'change' then 'Every idle qualified brand gets an owner and a proposal date'
+                                when 'escalate' then 'Head reviews every qualified brand without a proposal this week' else 'Not enough qualified brands yet' end,
+           case s.flag_coverage when 'escalate' then 4 when 'change' then 7 else 44 end
     from sd s
     union all
     select 'idle_qualified', 'Bet 2 7-day rule', 'Idle qualified brands (qualified, no opportunity); target 0',
@@ -285,11 +323,11 @@ language sql stable as $$
            w.txt || '; ' || mt.m || ' of ' || mt.p || ' warm brands had a meeting',
            th('warm_need_per_week', 2) || ' per week',
            '>= 2 a week for 2 weeks scale; 1 to < 2 change; < 1 from week ' || th('warm_stop_by_week', 4) || ' stop',
-           case when season_week(as_of) < th('min_weeks', 3) then 'insufficient data'
+           case when season_week(as_of) < th('warm_min_weeks', 2) or mt.p < th('warm_min_asks', 10) then 'insufficient data'
                 when w.mn >= th('warm_need_per_week', 2) then 'scale'
                 when w.latest < th('warm_stop_below', 1) and season_week(as_of) >= th('warm_stop_by_week', 4) then 'stop'
                 else 'change' end,
-           case when season_week(as_of) < th('min_weeks', 3) then 'Under 3 weeks of data'
+           case when season_week(as_of) < th('warm_min_weeks', 2) or mt.p < th('warm_min_asks', 10) then 'Under 2 weeks of data or fewer than 10 intro asks: no verdict yet'
                 when w.mn >= th('warm_need_per_week', 2) then 'Move 2 more people into warm intros'
                 when w.latest < th('warm_stop_below', 1) and season_week(as_of) >= th('warm_stop_by_week', 4) then 'Under 1 new warm brand a week: move people back to in-kind'
                 else 'Switch source: renewals of 2025 sponsors, alumni, faculty' end,
@@ -299,18 +337,18 @@ language sql stable as $$
     select 'addons', 'Bet 4 Outcome add-ons', 'Share of proposals with a +₹50,000 outcome add-on; guardrail: average cash deal >= ₹1.0L',
            a.addons || ' of ' || a.tiered || ' proposals with a 2026 tier have an add-on; average cash deal ₹' || to_char(coalesce(a.avg_deal, 0), 'FM99,99,999')
              || case when a.tiered = 0 then ' (2025 data records no tiers or add-ons)' else '' end,
-           round(th('addon_need', 0.25) * 100) || '%', '>= 25% scale; 10% to < 25% change; < 10% stop; average deal < ₹1.0L = change',
-           case when a.tiered < th('min_sample', 10) then 'insufficient data'
+           round(th('addon_need', 0.25) * 100) || '%', '>= 25% scale; 10% to < 25% change; < 10% stop; average deal < ₹1.0L = change; insufficient data under 15 offers',
+           case when a.tiered < th('addon_min_offers', 15) then 'insufficient data'
                 when coalesce(a.avg_deal, 0) < th('addon_avg_deal_floor', 100000) then 'change'
                 when a.addons::numeric / a.tiered >= th('addon_need', 0.25) then 'scale'
                 when a.addons::numeric / a.tiered >= th('addon_stop_below', 0.1) then 'change'
                 else 'stop' end,
-           case when a.tiered < th('min_sample', 10) then 'Record the tier and add-on on every 2026 proposal'
+           case when a.tiered < th('addon_min_offers', 15) then 'Fewer than 15 offers: record the tier and add-on on every 2026 proposal'
                 when coalesce(a.avg_deal, 0) < th('addon_avg_deal_floor', 100000) then 'Average deal under ₹1.0L: stop discounting the base package'
                 when a.addons::numeric / a.tiered >= th('addon_need', 0.25) then 'Keep the add-on in every proposal'
                 when a.addons::numeric / a.tiered >= th('addon_stop_below', 0.1) then 'Tie the add-on to one sponsor goal, price it upfront'
                 else 'Drop the add-on' end,
-           case when a.tiered < th('min_sample', 10) then 70 else 20 end
+           case when a.tiered < th('addon_min_offers', 15) then 70 else 20 end
     from ad a
     union all
     select 'inbound_page', 'Bet 5 Inbound sponsor page', 'New inbound brands per week -> meeting rate',
@@ -322,7 +360,7 @@ language sql stable as $$
            case n.flag when 'scale' then 'Link the page from every fest channel'
                        when 'on target' then 'Keep the page live; route every form lead to an owner within 2 days'
                        when 'stop' then 'Stop promoting the page; move its people to warm intros'
-                       when 'insufficient data' then 'Under 3 weeks of data'
+                       when 'insufficient data' then 'Under 3 weeks of data: no verdict yet'
                        else 'Add the rate card to every outreach mail' end,
            case n.flag when 'stop' then 9 when 'change' then 10 else 46 end
     from inb n

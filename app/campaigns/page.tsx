@@ -63,7 +63,7 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
           <table className="data">
             <thead>
               <tr>
-                <th>Campaign</th><th>Kind</th><th className="r">Prospects</th><th className="r">Replied</th><th className="r">Positive</th>
+                <th>Campaign</th><th>Kind</th><th className="r">Prospects</th><th className="r">Replied</th><th className="r" title="Brands with a positive reply">Conversations<br/>(positive)</th>
                 <th className="r">Meetings</th><th className="r">Qualified</th><th className="r">Idle qual.</th><th className="r">Opps</th>
                 <th className="r">Proposals</th><th className="r">Confirmed</th><th className="r">Lost</th><th className="r">Open</th>
                 <th className="r">Confirmed value</th><th className="r">Cash</th><th>Flag</th>
@@ -139,7 +139,7 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
         </Card>
         <Card title="By channel">
           <table className="data">
-            <thead><tr><th>Channel</th><th className="r">Prospects</th><th className="r">Positive</th><th className="r">Qualified</th><th className="r">Opps</th><th className="r">Confirmed</th><th className="r">Prospect → confirmed</th></tr></thead>
+            <thead><tr><th>Channel</th><th className="r">Prospects</th><th className="r">Conversations (positive)</th><th className="r">Qualified</th><th className="r">Opps</th><th className="r">Confirmed</th><th className="r">Prospect → confirmed</th></tr></thead>
             <tbody>
               {channels.map((c, i) => c && (
                 <tr key={CHANNELS[i]}><td>{CHANNELS[i]}</td><td className="r">{c.prospects}</td><td className="r">{c.positive_reply_brands}</td>

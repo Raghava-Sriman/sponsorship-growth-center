@@ -398,7 +398,7 @@ describe('group A: credibility fixes', () => {
   });
   test('slide-3 flags: one row per KPI, non-overlapping bands, insufficient data under 10 cases', async () => {
     const rows = await all(`select * from get_decision_flags('2025-03-15')`);
-    assert.deepEqual(rows.map((r) => r.key).sort(), ['addons', 'cash_plan', 'idle_qualified', 'inbound_page', 'pace', 'payment_terms', 'seven_day', 'warm_intros']);
+    assert.deepEqual(rows.map((r) => r.key).sort(), ['addons', 'cash_plan', 'idle_qualified', 'inbound_page', 'pace', 'payment_on_time', 'payment_terms', 'seven_day', 'seven_day_coverage', 'warm_intros']);
     const by = Object.fromEntries(rows.map((r) => [r.key, r]));
     assert.equal(by.addons.flag, 'insufficient data'); // no tiers recorded in 2025
     assert.match(by.payment_terms.threshold, />= 85% scale; 70% to < 85% change; < 70% at T-30 stop/);
@@ -578,6 +578,67 @@ describe('group E: copilot outreach context', () => {
   });
 });
 
+describe('deck sync (H)', () => {
+  test('Plan funnel = deck slide 1: 2025 / base / stretch', async () => {
+    const rows = await all('select * from plan_scenarios()');
+    const by = Object.fromEntries(rows.map((r) => [r.scenario, r]));
+    const line = (k, digits = 0) => ['2025', 'Base', 'Stretch'].map((sc) => Number(Number(by[sc][k]).toFixed(digits)));
+    assert.deepEqual(line('prospects'), [44, 67, 67]);
+    assert.deepEqual(line('conversations'), [39, 59, 59]); // 89% positive replies (39/44 [D])
+    assert.deepEqual(line('qualified'), [36, 54, 54]);
+    assert.deepEqual(line('opportunities'), [25, 49, 49]); // proposals
+    assert.deepEqual(line('deals'), [24, 28, 36]); // stretch = 25 x 96% + 24 x 50% x 0.96 = 35.5
+    assert.deepEqual(['2025', 'Base', 'Stretch'].map((sc) => num(by[sc].signed_cash_lakh)), [20.0, 23.5, 33.3]);
+    assert.deepEqual(['2025', 'Base', 'Stretch'].map((sc) => num(by[sc].collected_lakh)), [14.0, 16.4, 28.3]);
+  });
+  test('payment terms: two metrics; on time needs 10 matured invoices and 97% [A]', async () => {
+    const k = await one(`select * from get_payment_terms_kpi('2025-04-20')`);
+    assert.ok(num(k.matured) >= 10);
+    assert.equal(num(k.on_time_share), 1); // simulated: every invoice is received on its due date
+    assert.equal(k.flag_on_time, 'on target');
+    const early = await one(`select * from get_payment_terms_kpi('2025-02-15')`);
+    assert.ok(num(early.matured) < 10);
+    assert.equal(early.flag_on_time, 'insufficient data');
+    assert.equal(num((await one(`select value from assumptions where key = 'on_time_payment_rate'`)).value), 0.97);
+    const f = await one(`select * from get_decision_flags('2025-04-12') where key = 'payment_on_time'`);
+    assert.match(f.need, /97% \[A\]/);
+  });
+  test('7-day rule: primary SLA 80%, coverage 90%; no verdict under 15 qualified brands', async () => {
+    const f = Object.fromEntries((await all(`select * from get_decision_flags('2025-03-15')`)).map((r) => [r.key, r]));
+    assert.equal(f.seven_day.need, '80%');
+    assert.match(f.seven_day.threshold, /50% to < 80% change/);
+    assert.equal(f.seven_day_coverage.need, '90%');
+    assert.match(f.seven_day_coverage.metric, /\d+ of \d+/);
+    const early = await one(`select flag, flag_coverage, cohort from get_seven_day_rule('2025-02-10')`);
+    assert.ok(num(early.cohort) < 15);
+    assert.equal(early.flag, 'insufficient data');
+    assert.equal(early.flag_coverage, 'insufficient data');
+  });
+  test('minimum evidence: warm intros 2 weeks and 10 asks, add-ons 15 offers, inbound 3 weeks', async () => {
+    const flags = async (d) => Object.fromEntries((await all(`select key, flag from get_decision_flags($1)`, [d])).map((r) => [r.key, r.flag]));
+    const jan = await flags('2025-01-20'); // season week 1
+    assert.equal(jan.warm_intros, 'insufficient data');
+    assert.equal(jan.inbound_page, 'insufficient data');
+    const mar = await flags('2025-03-15');
+    assert.notEqual(mar.warm_intros, 'insufficient data');
+    assert.equal(mar.addons, 'insufficient data'); // no offers recorded in 2025
+    const th = Object.fromEntries((await all('select key, value from flag_thresholds')).map((r) => [r.key, num(r.value)]));
+    assert.deepEqual([th.warm_min_weeks, th.warm_min_asks, th.terms_min_matured, th.sla_min_cohort, th.addon_min_offers, th.inbound_min_weeks], [2, 10, 10, 15, 15, 3]);
+  });
+  test('whole target: scale only when ahead 2 weeks running, and the action is a re-check, never an automatic raise', async () => {
+    await db.query('begin');
+    try {
+      await db.query(`select update_flag_threshold('pace_target_total', 10)`); // make the team well ahead of pace
+      const p = await one(`select * from get_pace('2025-03-15')`);
+      assert.equal(p.flag, 'scale');
+      assert.match(p.action, /Ahead 2 weeks running: re-check the target against slots, hours and the cash forecast \(never raised automatically\)/);
+      assert.equal(num((await one(`select value from flag_thresholds where key = 'pace_target_total'`)).value), 10); // target unchanged by the flag
+    } finally {
+      await db.query('rollback');
+    }
+  });
+});
+
 describe('chatbot cache support: data version', () => {
   test('every write bumps the data version; the chat cache itself does not', async () => {
     const v = async () => num((await one('select get_data_version() v')).v);
@@ -625,10 +686,11 @@ describe('group B: forecast, initiatives, owners, campaigns, edit log, reset', (
     assert.deepEqual(bets.map((r) => r.owner_role), ['Contracts', 'Account owners', 'Intro lead', 'Offer lead', 'Offer lead']);
     assert.ok(rows.every((r) => r.flag));
     assert.equal(rows.find((r) => r.id === 'B4').flag, 'insufficient data');
-    assert.match(rows.find((r) => r.id === 'B1').kpi, /T-35 -> cash RECEIVED by T-7/);
+    assert.match(rows.find((r) => r.id === 'B1').kpi, /At T-30: value of signed cash scheduled \(due\) before T-7/);
+    assert.match(rows.find((r) => r.id === 'B1').kpi2, /matured invoices paid on time/);
     const b2 = rows.find((r) => r.id === 'B2');
     assert.match(b2.kpi, /1 of 60/);
-    assert.equal(b2.need2, '0');
+    assert.equal(b2.need, '80%'); assert.equal(b2.need2, '90%'); assert.match(b2.kpi2, /Coverage/);
     assert.ok(b2.current_value2 && b2.flag2);
     assert.match(b2.mechanism, /lowest load/);
     assert.match(rows.find((r) => r.id === 'B3').mechanism, /24 sponsors x 2 intro asks x 30%/);
@@ -789,7 +851,7 @@ describe('group D: data checks, replay, what changed, budgets, reload, Monday br
     const cold = bt.find((b) => b.rule_key === 'cold_follow_ups');
     assert.equal(cold.first_fired, '2025-02-10');
     assert.ok(num(cold.hours_saved) > 0);
-    assert.equal(bt.find((b) => b.rule_key === 'seven_day').first_fired, '2025-02-10');
+    assert.equal(bt.find((b) => b.rule_key === 'seven_day').first_fired, '2025-02-17'); // needs 15 qualified brands before a verdict
     assert.equal(bt.find((b) => b.rule_key === 'idle_qualified').first_fired, '2025-01-27');
   });
   test('budgets: cost per ₹ raised by campaign; campaign rows simulated; bet budgets are [A] (acquisition ₹15,000)', async () => {

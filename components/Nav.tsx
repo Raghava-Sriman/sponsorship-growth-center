@@ -163,7 +163,7 @@ function ViewStrip({ pathname }: { pathname: string }) {
 
 // "?" popover text per page: what it is for and the first thing to do.
 const HELP: Record<string, { purpose: string; first: string }> = {
-  '/': { purpose: 'The command center: where you are against the 28-partnership target and the north star (verified cash received before the fest).', first: 'Read the four KPI cards, then open the top action this week.' },
+  '/': { purpose: 'The command center: where you are against the 28-partnership target and the north star: cash received before the fest (verified monetary receipts before the fest starts; excludes in-kind and unpaid; gross, TDS tracked separately).', first: 'Read the four KPI cards, then open the top action this week.' },
   '/plan': { purpose: 'The 2026 model: the funnel, scenarios, bets and capacity behind the deck, recalculated from editable assumptions.', first: 'Check the Base and Stretch cash before the fest, then try the weeks input (8 weeks = over capacity).' },
   '/replay': { purpose: 'Replays 2025 week by week to test whether the flags would have warned in time.', first: 'Slide to 10 Feb and see which flags fired.' },
   '/data': { purpose: 'Every trap in the dataset and a live pass / fail against the expected values.', first: 'Confirm every row passes; upload a changed workbook to see what moves.' },

@@ -116,6 +116,47 @@ flowchart LR
 
 For the reasoning behind the rules and every judgment call, see [DECISIONS.md](DECISIONS.md).
 
+## Guided tour
+Click **Guided tour** in the header (or **Start the tour** on the welcome card shown on the first visit). A docked panel opens at the bottom right; it never covers the navigation, collapses to its header, and moves left when the analyst panel is open. Each step shows **Why this matters**, **Do this** (with a button that performs the action or puts the question in the chat input), **You should see** (values computed from the live data by `/api/tour`, so they stay right after edits), a spotlight outline on the target, and Step N of M with Back, Skip and Exit. Steps that need you advance by themselves when the action happens (an answer arrives, tasks are confirmed, a stage is saved, a payment is marked, a deal is added). Tour state lives in the browser only. Every page also has a **?** button (what the page is for, the decision it supports, the first thing to do).
+
+| Journey | Steps |
+|---|---|
+| **Head's Monday review** (15 Mar 2025, head role) | 1 Command center: 17 of 28, pace 89%, ₹3,15,000 [S] received → 2 ask "Why are we behind on partnerships?" → 3 Team page: Kabir owns 126 of 180 brands and 0 open opportunities (brands stall at the handoff) → 4 Pipeline: rebalance to Meera 6 / Nisha 3 / Riya 2 → 5 "Create tasks for them", Confirm → 6 the Tasks page → 7 the 7-day rate moves only when proposals go out (send one proposal) → 8 move O032 to confirmed: 17 → 18 and the forecast updates → 9 "How much cash is in hand?" ([S]) → 10 "Which sponsor has the biggest marketing budget?" (the data can't answer) → 11 Plan page: 14.0 / 16.4 / 28.3 as in the deck |
+| **An owner's day** | Kabir: accept a handoff to-do → Meera: her red deadlines and alerts → mark a payment received (cash updates) → add a new deal (the funnel counts it) |
+| **Test the analyst** | a number (17 of 28), a comparison (warm vs cold), a follow-up ("and by value?" = the total ₹15.1L), a what-if (close rate 40%: Base ₹11.0L), a question the data can't answer, and an injection attempt (refused; tasks unchanged). Each step shows what a correct answer looks like |
+
+`node scripts/tour-test.mjs <url>` runs all three journeys in headless Edge and checks every "You should see" value, the analyst's answer on chat steps, the spotlight and the step-change time; results in `tests/results/tour-test.md`.
+
+## Speed (production)
+Measured with `node scripts/perf.mjs <url> <label>` (each page loaded 3 times from the client: the first is "cold" and may include a function cold start; "warm" is the faster of the next two) and `/api/perf` (every read RPC timed from inside the Vercel function, with a `Server-Timing` header).
+
+- **Regions:** Supabase runs in AWS **ap-southeast-2 (Sydney)** (the database address is in AWS's `2406:da1c::/35` range). Vercel functions ran in **iad1 (Washington, D.C.)**, so every query crossed the Pacific: the round trip to the database was **605 ms**. `vercel.json` now pins the functions to **syd1 (Sydney)**: **108 ms**.
+- **Changes:** functions next to the database; read results cached per (function, arguments, data version) in `rpc()`, so pages stop re-running the same SQL; the home page's queries run as one parallel batch; read-only lists cached; a loading skeleton on every route (never a frozen screen); the tour prefetches the next step's page.
+- **Result:** median warm page 411 ms → **282 ms**; slowest warm page 5,717 ms → **591 ms**; median cold 1,306 ms → **516 ms**; pages under 2 s warm 18 → **20 of 20**. All 72 read RPCs: 56,979 ms → 17,079 ms run one after another. A cold start of a page function can still take 2 to 3 s the first time.
+
+| Page | Before, iad1: cold / warm ms | After, syd1: cold / warm ms |
+|---|---|---|
+| `/` | 5,556 / 5,717 | 2,673 / 309 |
+| `/plan` | 4,516 / 289 | 1,455 / 591 |
+| `/pipeline` | 1,868 / 836 | 712 / 491 |
+| `/deadlines` | 1,485 / 497 | 516 / 282 |
+| `/tasks` | 1,235 / 314 | 727 / 232 |
+| `/initiatives` | 898 / 530 | 324 / 450 |
+| `/campaigns` | 1,306 / 304 | 826 / 307 |
+| `/owners` | 880 / 375 | 240 / 353 |
+| `/brief` | 899 / 411 | 305 / 241 |
+| `/payments` | 613 / 303 | 397 / 247 |
+| `/budgets` | 776 / 331 | 292 / 232 |
+| `/replay` | 5,317 / 5,238 | 3,232 / 304 |
+| `/changes` | 1,869 / 309 | 1,230 / 236 |
+| `/data` | 1,532 / 1,004 | 1,941 / 395 |
+| `/results` | 1,493 / 308 | 1,971 / 226 |
+| `/renewals` | 328 / 405 | 252 / 245 |
+| `/report` | 852 / 1,579 | 351 / 240 |
+| `/deliverables` | 1,689 / 305 | 315 / 250 |
+| `/log` | 836 / 812 | 351 / 330 |
+| `/about` | 573 / 770 | 238 / 227 |
+
 ## Setup
 
 Requires Node 20+ (tested on Node 22). Python 3 is optional (cross-check tests; pandas and openpyxl for the analysis script).
@@ -210,14 +251,16 @@ Every metric is a SQL function taking `as_of` (end of that day, IST) in `sql/02_
 | Tiers | `get_tier_inventory`, `assign_tier` | Slots per pool, used, exclusivity by industry |
 
 ## Decision flags (slide 3; every threshold is an editable row in `flag_thresholds`)
-Bands never overlap. A rate on fewer than 10 cases, or a weekly KPI before week 3, shows **insufficient data**.
+Bands never overlap. **Minimum evidence before a verdict** (until then the flag says **insufficient data**): warm intros 2 weeks and 10 asks; payment terms 10 matured invoices (on-time metric); 7-day rule 15 qualified brands old enough to judge; add-ons 15 offers; inbound page 3 weeks. Every minimum is an editable threshold.
 
 | Bet | KPI | Bands | 15 Mar 2025 |
 |---|---|---|---|
-| Whole target | Deals vs pace (8 by T-45, 18 by T-30) | ≥ 100% scale; 80% to < 100% on target; < 80% change; < 60% at T-30 stop | 17 vs 19.0 (89%): on target |
+| Whole target | Deals vs pace (8 by T-45, 18 by T-30) | ≥ 100% **two weeks running** scale, action: "re-check the target against slots, hours and the cash forecast" (the target is never raised automatically); 80% to < 100% on target; < 80% change; < 60% at T-30 stop | 17 vs 19.0 (89%): on target |
 | Whole target | Cash received vs weekly plan [S] | same bands | ₹3.2L vs ₹3.6L (86%): on target |
-| 1 Payment terms | Signed by T-35 → cash received by T-7 (need 85%) [S] | ≥ 85% scale; 70% to < 85% change; < 70% at T-30 stop. Before T-7 the read is the share scheduled by T-7 | 11 deals, 92% scheduled: scale |
-| 2 7-day rule | Proposal within 7 days of qualifying (need 90%) | ≥ 90% scale; 70% to < 90% change; < 70% two weeks running escalate | 1 of 48 (2%): escalate |
+| 1 Payment terms (a) | At T-30: value of signed cash scheduled (due) before T-7 (need 85%) [S] | ≥ 85% scale; 70% to < 85% change; < 70% at T-30 stop | 11 deals signed by T-35, 92% scheduled: scale |
+| 1 Payment terms (b) | During collection: matured invoices paid on time (need 97% [A]) [S] | ≥ 97% on target; < 97% change; under 10 matured invoices insufficient data | 4 of 4 matured: insufficient data |
+| 2 7-day rule (primary SLA) | Proposal within 7 days of qualifying (need 80%) | ≥ 80% scale; 50% to < 80% change; < 50% two weeks running escalate | 1 of 48 (2%): escalate |
+| 2 7-day rule (coverage) | Qualified brands that get a proposal (need 90%) | ≥ 90% on target; 70% to < 90% change; < 70% escalate | 33 of 48 (69%): escalate |
 | 2 7-day rule | Idle qualified brands (target 0) | 0 ok; any = change; any waiting 7+ days = escalate | 18 (11 warm), 12 waiting 7+ days: escalate |
 | 3 Warm-intro engine | Warm brands per week (need 2) → meetings | ≥ 2 for 2 weeks scale; 1 to < 2 change; < 1 from week 4 stop | 6 and 6: scale |
 | 4 Outcome add-ons | Attach rate (need 25%); guardrail average cash deal ≥ ₹1.0L | ≥ 25% scale; 10% to < 25% change; < 10% stop; guardrail broken = change | no tiers in 2025: insufficient data |
@@ -242,6 +285,20 @@ signed cash     = deals × 20/24 × avg cash deal;  cash before fest = signed ca
 | Low | 40% close, 60% collected | **₹6.2L** (₹10.4L) |
 | Base | 60% close, 70% collected | **₹16.4L** (₹23.5L) |
 | Stretch | 2025 rates repeat (96% repeat-type / 50% new), 85% collected, add-ons | **₹28.3L** (₹33.3L) |
+
+**Plan funnel = deck slide 1** (the Plan page's first table, from the same model; conversations = prospects × 39/44 positive replies [D]):
+
+| Stage | 2025 | Base | Stretch |
+|---|---|---|---|
+| Prospects (warm + inbound brands) | 44 | 67 | 67 |
+| Conversations (positive replies, 89%) | 39 | 59 | 59 |
+| Qualified | 36 | 54 | 54 |
+| Proposals | 25 | 49 | 49 |
+| Signed | 24 | 28 | 36 (= 25 × 96% + 24 × 50% × 0.96) |
+| Signed cash | ₹20.0L | ₹23.5L | ₹33.3L |
+| Cash before fest | ₹14.0L | ₹16.4L | ₹28.3L |
+
+**North star = cash received before the fest:** verified monetary receipts before the fest starts; excludes in-kind and unpaid; gross, TDS tracked separately. (In this app it comes from simulated payments [S].) "Conversations" (brands with a positive reply) is a stage in every funnel: home, campaigns and the Plan page.
 
 - **Renewal-rate assumption:** the stretch depends on the first 25 opportunities (renewals and repeat-type warm deals) closing at 96%. At 60% the stretch falls to ₹21.1L. The Plan page says so next to the table.
 - **Stacked contributions:** 7-day +2.1, warm intros +3.1, inbound +1.5, add-ons +2.6, payment terms +5.0.
