@@ -1,0 +1,2 @@
+-- 06_deals.sql: New deal (user-created brands and opportunities, U-prefixed ids), mark lost / withdrawn with reason.
+-- Loaded after 05_insights.sql and before 04_security.sql.

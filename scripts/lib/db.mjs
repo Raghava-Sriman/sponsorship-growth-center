@@ -65,6 +65,8 @@ export async function seedDatabase(db, { log = () => {} } = {}) {
   await db.exec(sqlFile('02_metrics.sql'));
   await db.exec(sqlFile('03_app.sql'));
   await db.exec(sqlFile('05_insights.sql'));
+  await db.exec(sqlFile('06_deals.sql'));
+  await db.exec(sqlFile('07_todos.sql'));
   for (const t of LOAD_ORDER) {
     const { columns, rows } = tables[t];
     const cols = columns.map((c) => `"${c}"`).join(', ');

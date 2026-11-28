@@ -1,0 +1,2 @@
+-- 07_todos.sql: My to-dos (rule-suggested items, accept / dismiss), completion progress for the head view.
+-- Loaded after 06_deals.sql and before 04_security.sql.

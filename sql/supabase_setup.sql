@@ -3057,6 +3057,16 @@ $$;
 
 
 
+-- ===== 06_deals.sql =====
+-- 06_deals.sql: New deal (user-created brands and opportunities, U-prefixed ids), mark lost / withdrawn with reason.
+-- Loaded after 05_insights.sql and before 04_security.sql.
+
+
+-- ===== 07_todos.sql =====
+-- 07_todos.sql: My to-dos (rule-suggested items, accept / dismiss), completion progress for the head view.
+-- Loaded after 06_deals.sql and before 04_security.sql.
+
+
 -- ===== 04_security.sql =====
 -- Supabase only. All writes go through Next.js server routes that use the service-role key (server-side only).
 -- RLS is on for every table. anon / authenticated keys may only READ (select policy); they cannot write.
