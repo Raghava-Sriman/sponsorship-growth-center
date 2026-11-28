@@ -12,18 +12,19 @@ export default async function Payments({ searchParams }: { searchParams: Promise
   const asOf = parseAsOf((await searchParams).asof);
   let d;
   try {
-    const [payments, cash, receipts, fc, settings] = await Promise.all([
+    const [payments, cash, receipts, fc, settings, ct] = await Promise.all([
       rpc<R>('list_payments', { as_of: asOf }),
       rpcOne<R>('get_cash_position', { as_of: asOf }),
       rpc<R>('list_receipts', { as_of: asOf }),
       rpcOne<R>('get_forecast', { as_of: asOf }),
       rpc<R>('get_settings'),
+      rpcOne<R>('get_cash_target', { as_of: asOf }),
     ]);
-    d = { payments, cash, receipts, fc, settings };
+    d = { payments, cash, receipts, fc, settings, ct };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
-  const { payments, cash: c, receipts, fc, settings } = d;
+  const { payments, cash: c, receipts, fc, settings, ct } = d;
   const sv = (k: string, def: number) => { const x = settings.find((s) => s.key === k); return x && x.value !== null ? Number(x.value) : def; };
   return (
     <div className="space-y-5">
@@ -52,6 +53,16 @@ export default async function Payments({ searchParams }: { searchParams: Promise
           <Stat label="Invoiced, unpaid" value={<>{inr(c.invoiced_unpaid_inr)}<Sim /></>} tone="warn" />
           <Stat label="Overdue" value={<>{inr(c.overdue_unpaid_inr)}<Sim /></>} tone="bad" />
         </div>
+      )}
+      {ct && (
+        <Card title="Cash target before the fest [A]" subtitle="Edit the target and attainment and the gap recalculate. The Copilot can test a what-if target (for example Rs 25L) without saving it.">
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span>Target (₹):</span>
+            <NumberEdit action="update_setting" keyName="cash_target_inr" value={Number(ct.target_inr)} width="w-32" />
+            <span className="text-xs text-muted">{ct.target_source}</span>
+          </div>
+          <p className="mt-2 text-sm">Cash received <b>{inr(ct.received_before_event_inr)}</b> [S] is <b>{pct(ct.attainment_received)}</b> of the target; forecast cash <b>{inr(ct.forecast_cash_inr)}</b> [A] is <b>{pct(ct.attainment_forecast)}</b>; gap to the target <b>{inr(ct.gap_to_target_inr)}</b>.</p>
+        </Card>
       )}
       {fc && !isReviewMode(asOf) && (
         <PayScenario saved={{ on_time: sv('pay_on_time_prob', 1), late: sv('pay_late_share', 0), delay: sv('pay_late_delay_days', 7), partial: sv('pay_partial_share', 0), fraction: sv('pay_partial_fraction', 0.5), nonpay: sv('pay_nonpay_share', 0) }}

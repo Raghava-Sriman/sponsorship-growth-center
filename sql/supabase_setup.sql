@@ -847,6 +847,7 @@ begin
   ('default_as_of', 'Default as-of date', null, '2025-03-15', 'Start of the revised target plan (55 qualified / 28 partnerships)', 20),
   ('season_start', 'Season start (week 1)', null, '2025-01-15', '"By week N" rules count weeks from this date', 30),
   ('review_after', 'Review mode after', null, '2025-04-13', 'Event end date. Later dates show results only, no recommendations', 40),
+  ('cash_target_inr', 'Cash target before the fest (Rs) [A]', 2830000, null, 'Default: the 2026 Stretch Rs 28.3L (deck). Edit it on the Collections page; what-ifs on the target never save', 60),
   ('pay_on_time_prob', 'Payment scenario [A]: share of invoices paid on time', 1, null, 'Default 1.0 = the 2025 replay (paid on the due date). The 2026 what-if uses 0.97 [A]; change it on the Collections page and Save as default', 50),
   ('pay_late_share', 'Payment scenario [A]: share paid late', 0, null, 'Late payers miss the event in the forecast (conservative)', 51),
   ('pay_late_delay_days', 'Payment scenario [A]: average delay of late payers (days)', 7, null, 'Shown for planning; late payments count after the event', 52),
@@ -930,6 +931,7 @@ begin
   ('team_people', 'Sponsorship team size', 10, '10', 'count', 'assumption',
      '3 account owners, 4 on warm intros, 1 on inbound and add-ons, 1 on contracts, 1 head', 120),
   ('team_hours_per_week', 'Hours per person per week', 10, '10 h', 'hours', 'assumption', 'Student team, part time', 121),
+  ('handoff_hours', 'Hours per handoff (a qualified brand waiting for a deal)', 1, '1 h', 'hours', 'assumption', 'Team view: waiting handoffs x this = hours; the label turns to near capacity at 80% of the weekly hours and over capacity above them', 123),
   ('plan_weeks', 'Weeks of selling before the fest', 12, '12', 'count', 'assumption', '12 weeks = 1,200 h; at 8 weeks (800 h) the 818 h plan is over capacity', 122),
   ('inventory_slots', 'Sponsor inventory (slots)', 40, '40', 'count', 'assumption',
      '1 Title, 8 Gold, 31 Partner/Associate slots incl. stalls and stage branding', 130),
@@ -2031,7 +2033,7 @@ create or replace function clear_all_data() returns void language plpgsql as $$
 begin
   perform skip_edit_log();
   delete from deliverables where true; delete from renewals where true; delete from opportunity_tiers where true;
-  delete from tasks where true; delete from payments where true; delete from costs where true; delete from budgets where true;
+  delete from edit_snapshots where true; delete from tasks where true; delete from payments where true; delete from costs where true; delete from budgets where true;
   delete from initiatives where true; delete from sponsor_activations where true; delete from opportunity_history where true;
   delete from partner_opportunities where true; delete from brand_qualification where true; delete from sponsor_interactions where true;
   delete from sponsor_contacts where true; delete from sponsor_campaigns_original where true; delete from sponsor_campaigns where true;
@@ -2153,6 +2155,7 @@ create or replace function reset_demo_data() returns int language plpgsql as $$
 declare n int; v_actor text := edit_actor(); v_asof date := edit_as_of();
 begin
   perform skip_edit_log();
+  delete from edit_snapshots where true;
   delete from tasks where true;
   delete from todo_dismissals where true;
   delete from loop_progress where true;
@@ -2780,6 +2783,20 @@ language sql stable as $$
          case when e.ev - as_of <= 0 then 'not applicable: the event has started'
               when b.base - c.received_before_event_inr <= 0 then 'not applicable: Base already reached' else 'ok' end
   from e, c, b, w
+$$;
+
+-- Cash target: attainment and gap against the saved target (setting, default Stretch Rs 28.3L) or a what-if target that is never saved.
+create or replace function get_cash_target(as_of date, p_target numeric default null)
+returns table (as_of_date date, target_inr numeric, target_source text, received_before_event_inr numeric, forecast_cash_inr numeric,
+               attainment_received numeric, attainment_forecast numeric, gap_to_target_inr numeric, still_needed_from_receipts_inr numeric)
+language sql stable as $$
+  with c as (select * from get_cash_position(as_of)), f as (select * from get_forecast(as_of)),
+  t as (select coalesce(p_target, setting_num('cash_target_inr', 2830000)) v,
+               case when p_target is not null then 'what-if target (not saved)' when exists (select 1 from settings where key = 'cash_target_inr') then 'saved target [A]' else 'default: Stretch [A]' end src)
+  select as_of, t.v, t.src, c.received_before_event_inr, f.projected_cash_before_event_inr,
+         round(c.received_before_event_inr / nullif(t.v, 0), 4), round(f.projected_cash_before_event_inr / nullif(t.v, 0), 4),
+         greatest(t.v - f.projected_cash_before_event_inr, 0), greatest(t.v - c.received_before_event_inr, 0)
+  from c, f, t
 $$;
 
 -- ---------- review mode summary (after the event) ----------
@@ -3550,7 +3567,7 @@ language sql stable as $$
   idle as (select owner_id, count(*) n from list_idle_qualified(as_of) group by 1),
   meet as (select owner_id, sum(case stage when 'prospecting' then 2.5 when 'contacted' then 2.5 when 'proposal_sent' then 2 when 'negotiating' then 1 else 0 end) h
            from opportunities_asof(as_of) where is_open group by 1),
-  t as (select w.*, coalesce((select n from idle where idle.owner_id = w.owner_id), 0) * 1.0
+  t as (select w.*, coalesce((select n from idle where idle.owner_id = w.owner_id), 0) * assumption_num('handoff_hours', 1)
                     + coalesce((select h from meet where meet.owner_id = w.owner_id), 0) + w.open_tasks * 1.0 hrs,
                assumption_num('team_hours_per_week', 10) cap
         from get_owner_workload(as_of) w)
@@ -3561,11 +3578,11 @@ language sql stable as $$
          round(t.hrs, 1), t.cap, t.hrs > t.cap,
          coalesce((select n from idle where idle.owner_id = t.owner_id), 0)::int,
          (t.overdue_tasks + (select count(*) from list_stale_opportunities(as_of, 14) s where s.owner_id = t.owner_id))::int,
-         coalesce((select n from idle where idle.owner_id = t.owner_id), 0) * 1.0,
-         case when t.hrs > t.cap then 'overloaded'
+         coalesce((select n from idle where idle.owner_id = t.owner_id), 0) * assumption_num('handoff_hours', 1),
+         case when t.hrs > t.cap then 'over capacity'
               when t.hrs >= 0.8 * t.cap then 'near capacity'
               else 'has room' end
-           || case when coalesce((select n from idle where idle.owner_id = t.owner_id), 0) * 2 >= t.hrs and t.hrs > 0 then ' (mostly handoffs)' else '' end
+           || case when coalesce((select n from idle where idle.owner_id = t.owner_id), 0) * assumption_num('handoff_hours', 1) * 2 >= t.hrs and t.hrs > 0 then ' (mostly handoffs)' else '' end
   from t
   order by t.open_opportunities desc, t.owner_name
 $$;
@@ -3914,18 +3931,50 @@ create sequence if not exists data_version_seq;
 create table if not exists data_state (id int primary key default 1 check (id = 1), clean boolean not null default false);
 insert into data_state (id, clean) values (1, false) on conflict (id) do nothing;
 
+-- Per-table versions: the same statement trigger also bumps a counter for the table that was written, so a cached read result can be
+-- keyed by the versions of the tables its function actually reads (get_rpc_deps) instead of by one global number. A write to tasks then
+-- leaves the funnel, forecast and cash results cached; a stage change still refreshes everything that reads the deal history.
+create table if not exists table_versions (tbl text primary key, v bigint not null default 0);
+
 create or replace function bump_data_version() returns trigger language plpgsql as $$
 begin
   perform nextval('data_version_seq');
+  insert into table_versions (tbl, v) values (TG_TABLE_NAME, 1) on conflict (tbl) do update set v = table_versions.v + 1;
   update data_state set clean = false where clean;  -- any write leaves the clean seeded state (see sql/09_ops.sql)
   return null;
 end $$;
+
+create or replace function get_table_versions() returns table (tbl text, v bigint) language sql stable as $$ select tbl, v from table_versions $$;
+
+-- Which tables each public function reads, found by static analysis of the function bodies: a table name that appears as a word in the
+-- body, plus everything reachable through the functions it calls. A function that builds SQL dynamically (execute / format) is marked
+-- all_tables, which makes the app fall back to the global data version for it. Over-matching only causes extra refreshes, never stale data.
+create or replace function get_rpc_deps() returns table (fn text, tables text[], all_tables boolean) language sql stable as $$
+  with recursive t as (
+    select tablename::text tbl from pg_tables where schemaname = 'public'
+      and tablename not in ('chat_cache', 'edit_log', 'import_log', '_migration_chunks', 'data_state', 'llm_usage', 'visitor_usage', 'replay_store', 'loop_progress', 'edit_snapshots', 'table_versions')
+  ),
+  f as (select p.proname::text name, lower(p.prosrc) src from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'public' and p.prokind = 'f'),
+  direct as (select f.name, t.tbl from f join t on f.src ~ ('\m' || t.tbl || '\M')),
+  calls as (select f.name caller, g.name callee from f join (select distinct name from f) g on f.src ~ ('\m' || g.name || '\s*\(') and f.name <> g.name),
+  closure(name, tbl) as (
+    select name, tbl from direct
+    union
+    select c.caller, cl.tbl from calls c join closure cl on cl.name = c.callee
+  ),
+  dyn as (select f.name, true d from f where f.src ~ '\mexecute\M' or f.src ~ '\mformat\s*\(' )
+  select f.name, coalesce((select array_agg(distinct cl.tbl order by cl.tbl) from closure cl where cl.name = f.name), '{}'::text[]),
+         coalesce((select bool_or(d) from dyn where dyn.name = f.name), false)
+         or exists (select 1 from calls c join dyn on dyn.name = c.callee where c.caller = f.name)
+  from (select distinct name from f) f
+$$;
 
 do $$
 declare t text;
 begin
   for t in select tablename from pg_tables where schemaname = 'public'
-           and tablename not in ('chat_cache', 'edit_log', 'import_log', '_migration_chunks', 'data_state', 'llm_usage', 'visitor_usage', 'replay_store', 'loop_progress') loop
+           and tablename not in ('chat_cache', 'edit_log', 'import_log', '_migration_chunks', 'data_state', 'llm_usage', 'visitor_usage', 'replay_store', 'loop_progress', 'edit_snapshots', 'table_versions') loop
     execute format('drop trigger if exists zz_data_version on %I', t);
     execute format('create trigger zz_data_version after insert or update or delete or truncate on %I for each statement execute function bump_data_version()', t);
   end loop;
@@ -3966,6 +4015,25 @@ end $$;
 
 create table if not exists data_state (id int primary key default 1 check (id = 1), clean boolean not null default false);
 insert into data_state (id, clean) values (1, false) on conflict (id) do nothing;
+-- Headline numbers before and after each UI edit, so the Copilot can say what an edit changed (explain_edit). A log table: it never bumps a version.
+create table if not exists edit_snapshots (
+  id bigint generated always as identity primary key, at timestamptz not null default now(), as_of date not null,
+  action text not null, summary text, before jsonb, after jsonb
+);
+create or replace function record_edit_snapshot(p_as_of date, p_action text, p_summary text, p_before jsonb, p_after jsonb) returns bigint language sql volatile as $$
+  insert into edit_snapshots (as_of, action, summary, before, after) values (p_as_of, p_action, p_summary, p_before, p_after) returning id
+$$;
+create or replace function get_edit_snapshots(p_limit int default 5) returns table (id bigint, at timestamptz, as_of date, action text, summary text, before jsonb, after jsonb)
+language sql stable as $$ select id, at, as_of, action, summary, before, after from edit_snapshots order by id desc limit greatest(1, least(coalesce(p_limit, 5), 50)) $$;
+-- The headline numbers the snapshots compare (one cheap call).
+create or replace function get_headline(as_of date) returns table (confirmed int, qualified int, open_deals int, projected_deals numeric, forecast_cash_inr numeric,
+  received_before_event_inr numeric, invoiced_unpaid_inr numeric, confirmed_value_inr numeric)
+language sql stable as $$
+  select t.partnerships_actual::int, t.qualified_actual::int, f.open_opportunities::int, fc.projected_confirmed, fc.projected_cash_before_event_inr,
+         c.received_before_event_inr, c.invoiced_unpaid_inr, f.confirmed_value_inr
+  from get_targets(as_of) t, get_funnel(as_of) f, get_forecast(as_of) fc, get_cash_position(as_of) c
+$$;
+
 create table if not exists llm_usage (day date not null, provider text not null, model text not null, calls int not null default 0,
   exhausted boolean not null default false, updated_at timestamptz not null default now(), primary key (day, provider, model));
 create table if not exists visitor_usage (sid text not null, hour timestamptz not null, n int not null default 0, primary key (sid, hour));

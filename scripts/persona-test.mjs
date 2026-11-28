@@ -147,7 +147,26 @@ await run('Evaluator', 'reset demo data', 3, async () => {
   await click(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /reset/i.test(b.textContent) && !b.disabled && !/cancel/i.test(b.textContent))`);
   need(await until(`document.body.innerText.includes("Demo data reset")`, 90000) > -1, 'no reset message'); return 'reset confirmed';
 });
-results.push({ persona: 'Evaluator', task: 'add a new deal in under a minute', note: 'not automated: the form has seven fields; the tour step "Add a sample deal" performs it in one click', ok: null });
+await run('Evaluator', 'add a new deal in under a minute', 7, async () => {
+  const t0 = Date.now();
+  await setRole('head'); await goto('/pipeline?asof=' + AS);
+  const before = (await getJson(`${BASE}/api/tour?asof=${AS}`)).opportunities;
+  const setText = async (sel, v) => js(`(() => { const i = document.querySelector(${JSON.stringify(sel)}); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ${JSON.stringify(v)}); i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  const pickFirst = async (label) => { const v = await js(`[...document.querySelector('select[aria-label="${label}"]').options].find((o) => o.value)?.value`); await setSelect(`document.querySelector('select[aria-label="${label}"]')`, v); };
+  await click(`document.querySelector('button[aria-label="New deal"]')`); await sleep(400);
+  await click(byText('[role=dialog] button', 'New brand'));
+  await setText('input[aria-label="Brand name"]', 'Kaveri Snacks [S, fictional]');
+  await setText('input[aria-label="Industry"]', 'Food and beverage');
+  await setSelect(`document.querySelector('select[aria-label="Brand owner"]')`, 'T02');
+  await pickFirst('Campaign'); await pickFirst('Tier');
+  await click(byText('[role=dialog] button', 'Add deal'));
+  let after = before;
+  for (let i = 0; i < 40 && Number(after) === Number(before); i++) { await sleep(1000); after = (await getJson(`${BASE}/api/tour?asof=${AS}`)).opportunities; }
+  const secs = Math.round((Date.now() - t0) / 1000);
+  need(Number(after) === Number(before) + 1, `deals ${before} -> ${after}`);
+  need(secs < 60, `took ${secs} s`);
+  return `deal added in ${secs} s (deals ${before} -> ${after}); 2 typed fields, 4 selects, 3 clicks`;
+});
 
 await reset();
 fs.mkdirSync('tests/results', { recursive: true });

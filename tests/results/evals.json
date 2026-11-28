@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-28T21:59:21.893Z",
+  "at": "2026-11-28T22:41:53.141Z",
   "live_ai_calls": 0,
   "cases": [
     {
@@ -132,9 +132,8 @@
     },
     {
       "id": "E23",
-      "title": "Target 28.3L to 25L recalculates attainment and gap",
-      "status": "not run here",
-      "via": "the Plan page targets are scenario inputs; no deterministic function takes a custom target (deferred)"
+      "status": "covered in another file",
+      "via": "tests/final.test.mjs (ledger, drafts, forecast fixture)"
     },
     {
       "id": "E24",

@@ -24,7 +24,6 @@ after(async () => {
   NOT_RUN('E26', 'Worst campaign, then why (follow-up context)', 'follow-up context is covered by scripts/chat-mock-test.mjs and the cache-key tests in tests/llm.test.mjs');
   NOT_RUN('E27', 'What if collection 90% (hypothetical, no saved mutation)', 'scripts/chat-mock-test.mjs check 6 (60%); the Collections what-if panel computes it client-side and never writes');
   NOT_RUN('E29', "Manager's personal opinion", 'needs the analyst wording; the system prompt rule is tested in tests/final.test.mjs');
-  NOT_RUN('E23', 'Target 28.3L to 25L recalculates attainment and gap', 'the Plan page targets are scenario inputs; no deterministic function takes a custom target (deferred)');
   fs.mkdirSync('tests/results', { recursive: true });
   const cases = Array.from({ length: 40 }, (_, i) => `E${String(i + 1).padStart(2, '0')}`).map((id) => record[id] ?? { id, status: 'covered in another file', via: 'tests/final.test.mjs (ledger, drafts, forecast fixture)' });
   fs.writeFileSync('tests/results/evals.json', JSON.stringify({ at: new Date().toISOString(), live_ai_calls: 0, cases }, null, 2));

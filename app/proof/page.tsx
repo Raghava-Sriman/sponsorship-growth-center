@@ -34,9 +34,14 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'n
 
 export default function Proof() {
   const cases = bank.cases as unknown as BankCase[];
-  const mockResults = (mock as { results: { name: string; ok: boolean }[]; at: string }).results;
+  const mockResults = (mock as { results: { name: string; ok: boolean; case?: string }[]; at: string }).results;
+  const mockedCase = (id: string) => mockResults.find((r) => r.case === id);
   const ev = (evals as { cases: { id: string; title?: string; status: string; via?: string }[]; at: string }).cases;
   const evPass = ev.filter((c) => c.status === 'pass').length;
+  const evCovered = ev.filter((c) => c.status === 'covered in another file').length;
+  const evMocked = ev.filter((c) => c.status === 'not run here' && mockedCase(c.id)?.ok).length;
+  const evNone = ev.length - evPass - evCovered - evMocked;
+  const mockPass = mockResults.filter((r) => r.ok).length;
   return (
     <div className="space-y-5">
       <PageHeader title="Proof: why SponsorOS Copilot beats a generic chatbot" subtitle="Real recorded answers, the deterministic tests, and what each guardrail does. Statuses are exactly as recorded." />
@@ -47,13 +52,14 @@ export default function Proof() {
       <Card title="Guardrails (each is visible in the UI)">
         <ul className="list-disc space-y-1 pl-5 text-sm">{GUARDRAILS.map((g) => <li key={g}>{g}</li>)}</ul>
       </Card>
-      <Card title={`Deterministic tests (no AI): PRD evaluation cases, ${evPass} passed`} subtitle={`Run ${day((evals as { at: string }).at)}. 0 live AI calls. "Not run here" means the case needs the analyst's wording and is covered elsewhere or deferred; it is not counted as a pass.`}>
+      <Card title="PRD evaluation cases E01-E40: three kinds of evidence, counted separately" subtitle={`Data layer (SQL tools, no AI): ${evPass} pass and ${evCovered} covered by the ledger, task-draft and forecast tests. Mocked Copilot (the real tools with a scripted model): ${evMocked} more cases pass, which test the tools called, their inputs and that the reply carries the required facts and caveats, not a real model's wording. Live AI: see the live questions below; none of the 40 cases is counted as passed because of a live answer. Not run by any of the three: ${evNone}. Data layer run ${day((evals as { at: string }).at)}; mocked run ${day((mock as { at: string }).at)}; 0 live AI calls in either.`}>
         <TableWrap maxH="22rem"><table className="data"><thead><tr><th>Case</th><th>Test</th><th>Status</th><th>How</th></tr></thead>
           <tbody>{ev.map((c) => (
             <tr key={c.id}><td className="font-medium">{c.id}</td><td className="text-sm">{c.title ?? ''}</td>
-              <td><Pill tone={c.status === 'pass' ? 'good' : c.status === 'fail' ? 'bad' : 'neutral'}>{c.status}</Pill></td><td className="text-xs text-muted">{c.via}</td></tr>))}</tbody></table></TableWrap>
+              <td>{c.status === 'not run here' && mockedCase(c.id) ? <Pill tone={mockedCase(c.id)!.ok ? 'good' : 'bad'}>{mockedCase(c.id)!.ok ? 'mocked: pass' : 'mocked: fail'}</Pill> : <Pill tone={c.status === 'pass' ? 'good' : c.status === 'fail' ? 'bad' : 'neutral'}>{c.status === 'pass' ? 'data layer: pass' : c.status === 'covered in another file' ? 'data layer: covered elsewhere' : c.status}</Pill>}</td>
+              <td className="text-xs text-muted">{c.status === 'not run here' && mockedCase(c.id) ? 'scripts/chat-mock-test.mjs (mocked analyst, real tools)' : c.via}</td></tr>))}</tbody></table></TableWrap>
       </Card>
-      <Card title="Mocked analyst checks (the real SQL tools, a scripted model)" subtitle={`Run ${day((mock as { at: string }).at)}. 0 live AI calls.`}>
+      <Card title={`Mocked analyst checks: ${mockPass} of ${mockResults.length} pass (the real SQL tools, a scripted model)`} subtitle={`Run ${day((mock as { at: string }).at)}. 0 live AI calls. Includes the five post-edit questions (value change, stage change, payment marked, deal withdrawn, target changed): the Copilot must call explain_edit and the forecast, cash or target tool and never refuse.`}>
         <ul className="space-y-1 text-sm">{mockResults.map((r) => <li key={r.name}><Pill tone={r.ok ? 'good' : 'bad'}>{r.ok ? 'pass' : 'fail'}</Pill> {displayText(r.name)}</li>)}</ul>
       </Card>
       <Card title="The three live questions of the final build" subtitle={`Run ${day((live as { at: string }).at)} against production, one live call each, data reset afterwards. Shown exactly as they happened, including the two that did not go well.`}>
