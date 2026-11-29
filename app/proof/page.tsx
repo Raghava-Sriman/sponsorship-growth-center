@@ -3,6 +3,7 @@ import mock from '../../tests/results/chat-mock.json';
 import evals from '../../tests/results/evals.json';
 import live from '../../tests/results/live-proof.json';
 import live2 from '../../tests/results/live-proof-2.json';
+import live3 from '../../tests/results/live-proof-3.json';
 import { Card, Note, PageHeader, Pill, TableWrap } from '@/components/ui';
 import { displayText } from '@/lib/names';
 
@@ -79,6 +80,11 @@ export default function Proof() {
         <p className="mt-1 text-xs"><b>Tools called:</b> {live2.tools.map((t) => t.name).join(', ')}. <b>Refused or said the data cannot answer:</b> {live2.refused ? 'yes (fail)' : 'no'}. <Pill tone={!live2.refused && live2.tools.some((t) => t.name === 'explain_edit') && live2.tools.some((t) => t.name === 'get_forecast') ? 'good' : 'bad'}>{!live2.refused && live2.tools.some((t) => t.name === 'explain_edit') && live2.tools.some((t) => t.name === 'get_forecast') ? 'pass: right tools, no refusal, numbers from the tool results' : 'fail'}</Pill></p>
         <p className="mt-1 text-xs text-muted">Assessment: on 28 Nov the same question got &ldquo;the data can&rsquo;t answer&rdquo;. Now the Copilot calls get_forecast and explain_edit and quotes the before and after headline numbers. Note: the +₹34,200 is the difference between those two app numbers; the edit also resets the deal&rsquo;s stage age, which changes its chance, so it is more than the value change alone.</p>
         <details className="mt-1 text-xs"><summary className="cursor-pointer">Reply as recorded</summary><p className="mt-1 whitespace-pre-wrap text-muted">{displayText(live2.reply ?? '')}</p></details>
+      </Card>
+      <Card title="Gemini key 2: one live call to confirm generation (not confirmed)" subtitle={`Run ${day(live3.at)} against production. One live call, forced onto key 2 (alias gemini-2). Counted as neither pass nor fail.`}>
+        <p className="text-sm"><b>Question:</b> {live3.question}</p>
+        <p className="mt-1 text-xs"><b>Result:</b> {live3.status === 'ok' ? `answered by ${live3.provider} ${live3.model}` : 'no answer: both Gemini models timed out at 20 s on key 2 (not a 429 and not an auth error), so the Copilot showed the unavailable message.'} <Pill tone={live3.status === 'ok' ? 'good' : 'warn'}>{live3.status === 'ok' ? 'generation works' : 'generation not confirmed'}</Pill></p>
+        <p className="mt-1 text-xs text-muted">The key itself is valid: the models-list endpoint returned 65 models on the same key (no generation quota spent). Whether key 2 has its own quota or shares key 1&rsquo;s project is not known; the server records it if both keys return a quota error together.</p>
       </Card>
       <Card title={`Recorded live answers: ${bank.summary.passed} passed, ${bank.summary.failed} failed, ${bank.summary.data_only} data-only of ${bank.summary.total}`}
         subtitle={`Test bank run ${day(bank.summary.run_at)} against production. Provider shown per answer. "Data-only" means every AI provider was out of quota that day: counted as neither pass nor fail. This bank ran before the display names (Prem, Russel, Sunitha, Sagar) and the stage-factor forecast, so names are mapped on display and numbers reflect that older build.`}>

@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-29T14:24:55.716Z",
+  "base": "https://sponsorship-growth-center.vercel.app",
+  "as_of": "2025-03-15",
+  "question": "Which campaign has confirmed the most value so far, and how much?",
+  "forced_provider": "gemini2",
+  "status": "model_error",
+  "provider": null,
+  "model": null,
+  "tools": [],
+  "reply": "SponsorOS Copilot is unavailable right now; the dashboard numbers are unaffected."
+}

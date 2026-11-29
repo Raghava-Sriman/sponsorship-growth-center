@@ -11,6 +11,7 @@ Test names below are from `tests/metrics.test.mjs` unless stated. `npm test`: 18
 |---|---|---|
 | Deck sync: bet 3, 4, 5 wording, inbound stop action, payment-terms policy test (100% due; 87% flat net-14; 71% at 21 days) | done | DECISIONS 160; test "payment policy"; Plan page |
 | Second Gemini key as a fallback: chain key 1 -> key 2 -> OpenRouter -> Groq -> data-only; per-alias budgets; footer shows the key | done | README "Chatbot on free tiers"; `tests/llm.test.mjs`, `tests/metrics.test.mjs` (alias budgets), `scripts/chat-mock-test.mjs` (5 chain checks) |
+| Gemini key 2 validation | partly | models-list 200 (65 models); the one live call timed out on both models, so generation is not confirmed; own quota vs shared project unknown (README, `/proof`, DECISIONS 161) |
 | Plan funnel = deck slide 1 with a Low column (proposals 25 / 32 / 49 / 49, signed 24 / 12 / 28 / 36) and the formulas | done | Plan page `plan-funnel`, `funnel-formulas` |
 | Cash definition (deck wording) on home, Collections, Plan, Results, About, README, Copilot prompt; north star gross = receipts + TDS - refunds; TDS its own line | done | `CASH_DEFINITION` in `lib/format.ts`; test "unverified receipts ... gross" |
 | Payment terms: 85% received is the plan although 100% falls due | done | Plan page, bet 1 mechanism, README |
