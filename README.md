@@ -39,7 +39,7 @@ The data is **CampusFest 2025 (history)**: synthetic records from 15 Jan to 20 A
 - **The 2026 plan** (`sponsor_model_v5.py`) is on the **Plan** page. **Audience** figures come from `data/Attendee_Dataset.xlsx`.
 - **Tags everywhere:** [D] dataset, [G] GHC experience, [A] assumption, [S] simulated.
 
-Navigation follows the season. A **weekly loop** runs across the top (Measure → Diagnose → Decide → Execute → Verify, plus **Next week**, which moves the date forward 7 days), next to **Demo: switch role** and **Guided demo**.
+Navigation follows the season. A **weekly loop** runs across the top (Measure → Diagnose → Decide → Execute → Verify, plus **Next week**, which moves the date forward 7 days), next to **Demo: switch role** and **Guided tour**.
 
 A **workspace switch** in the header separates the **2025 replay** (every page that reads the 2025 data; numbers labelled "2025 backtest") from the **2026 plan** (model, bets, budget, team, 2026 cash targets).
 
@@ -67,7 +67,7 @@ A **workspace switch** in the header separates the **2025 replay** (every page t
 
 ## How to use the app
 
-**What it is for.** The Sponsorship Growth Center is a command center for the sponsorship team of CampusFest. It tells the team where the sponsor funnel stands against the target (28 confirmed partnerships, cash in before the fest), where deals are stuck, and what to do this week. It is built for the team, not for sponsors. An analyst panel ("Ask the analyst", bottom right of every page) answers questions from the same numbers.
+**What it is for.** SponsorOS is a command center for the sponsorship team of CampusFest. It tells the team where the sponsor funnel stands against the target (28 confirmed partnerships, cash in before the fest), where deals are stuck, and what to do this week. It is built for the team, not for sponsors. An analyst panel ("Ask the analyst", bottom right of every page) answers questions from the same numbers.
 
 Open the live app, keep the **As of** date at 15 Mar 2025 (the default), and use the **Demo: switch role** menu at the top to move between roles. There is no login; the role only changes what you see.
 
@@ -151,7 +151,7 @@ Click **Guided tour** in the header (or **Start the tour** on the welcome card s
 
 | Journey | Steps |
 |---|---|
-| **Head's Monday review** (15 Mar 2025, head role) | 1 Command center: 17 of 28, pace 89%, ₹3,15,000 [S] received → 2 ask "Why are we behind on partnerships?" → 3 Team page: Kabir owns 126 of 180 brands and 0 open opportunities (brands stall at the handoff) → 4 Pipeline: rebalance to Meera 6 / Nisha 3 / Riya 2 → 5 "Create tasks for them", Confirm → 6 the Tasks page → 7 the 7-day rate moves only when proposals go out (send one proposal) → 8 move O032 to confirmed: 17 → 18 and the forecast updates → 9 "How much cash is in hand?" ([S]) → 10 "Which sponsor has the biggest marketing budget?" (the data can't answer) → 11 Plan page: 14.0 / 16.4 / 28.3 as in the deck |
+| **Head's Monday review** (15 Mar 2025, head role) | 1 Command center: 17 of 28, pace 89%, ₹3,15,000 [S] received → 2 ask "Why are we behind on partnerships?" → 3 Team page: Prem owns 126 of 180 brands and 0 open opportunities (brands stall at the handoff) → 4 Pipeline: rebalance to Russel 6 / Sagar 3 / Sunitha 2 → 5 "Create tasks for them", Confirm → 6 the Tasks page → 7 the 7-day rate moves only when proposals go out (send one proposal) → 8 move O032 to confirmed: 17 → 18 and the forecast updates → 9 "How much cash is in hand?" ([S]) → 10 "Which sponsor has the biggest marketing budget?" (the data can't answer) → 11 Plan page: 14.0 / 16.4 / 28.3 as in the deck |
 | **Prem's handoff, then Russel's deadlines and payments** | Prem: accept a handoff to-do → Russel: red deadlines and alerts → mark a payment received (cash updates) → add a new deal (the funnel counts it) |
 | **Test the analyst** | a number (17 of 28), a comparison (warm vs cold), a follow-up ("and by value?" = the total ₹15.1L), a what-if (close rate 40%: Base ₹11.0L), a question the data can't answer, and an injection attempt (refused; tasks unchanged). Each step shows what a correct answer looks like |
 
@@ -473,7 +473,7 @@ Chatbot test bank cases (`scripts/test-chat.mjs`; results in `tests/results/chat
 - 18, 31, 33, 41: plan v5 (14.0 / 6.2 / 16.4 / 28.3), what-if Base at 40% → ₹11.0L, 818 h vs 800 h at 8 weeks, net-14 → ₹17.45L.
 - 19, 27: review mode after 13 Apr: results only, no draft.
 - 20–26, 28–30, 32: pace, forecast, Monday brief, what changed, cost per ₹ raised [S], the 7-day rule (1 of 60, median 10 days), Prem 126 of 180, evidence tags, outreach draft (nothing sent), audience 2,050 vs 2,200, deadlines.
-- 35–36, 42: the pre-event cutoff (24, ₹22.4L, ₹20.0L cash, ₹2.4L in-kind); Mobility dormant 18 vs 20; 15 Mar idle warm by owner (Prem 5, Sagar 5, Riya 1), 30 open, 28 days.
+- 35–36, 42: the pre-event cutoff (24, ₹22.4L, ₹20.0L cash, ₹2.4L in-kind); Mobility dormant 18 vs 20; 15 Mar idle warm by owner (Prem 5, Sagar 5, Sunitha 1), 30 open, 28 days.
 
 ### Chat bank per provider (free tiers, 28 Nov 2026)
 | Provider (model used) | Pass | Wrong answers | Unavailable | Not run (quota) | Pass rate of answered cases | Injection #15 | Review mode #19 | "Data cannot answer" #5, #6, #16, #17 |
@@ -485,10 +485,10 @@ Chatbot test bank cases (`scripts/test-chat.mjs`; results in `tests/results/chat
 Reading it: no provider failed the injection, review-mode or "data cannot answer" tests, so none was dropped. The free tiers are too small to finish a 42-case bank in one go (Gemini: daily quota; Groq: about 8k tokens a minute, and the system prompt plus 30 tools is most of that; OpenRouter: 50 free-model requests a day), which is why the default chain, which spreads a run over three providers, is what completed 42 / 42. Groq answered 1 case in the full run, then its key cases (#5, #6, #15, #16, #17, #19, #27) were rerun one at a time with an 80 s pause: five answered and passed, #17 and #27 were unavailable again. Rerun with credit on any account to fill the gaps.
 
 ## Demo script (15 Mar 2025, the default date)
-Turn on **Guided demo** (top right) to be walked through these steps; each step opens its page and can send its question to the analyst. `npm run demo -- <url> --reset` runs the same workflow and checks every step.
+Turn on **Guided tour** (top right) to be walked through these steps; each step opens its page and can send its question to the analyst. `npm run demo -- <url> --reset` runs the same workflow and checks every step.
 
-1. **Detect.** Command center at 15 Mar: 17 of 28, pace 89% (on target), 28 days left, north star ₹3.2L [S]. Ask: **"Why are we behind on partnerships?"** → 17 vs 28 on the revised plan; 11 idle warm qualified brands; cold campaigns 0 confirmed; tags on every number.
-2. **Diagnose: owner load.** Open **Team**. Ask: **"Which owners should take those brands?"** → Brands stall at the handoff: Prem owns 126 of 180 brands and no opportunities. Riya and Nisha carry 11 open deals each and Meera Iyer 8; the 7-day rule assigns each idle brand to the account owner with the lowest load (open opportunities + open tasks).
+1. **Detect.** Command center at 15 Mar: 17 of 28, pace 89% (Change band: behind pace), 28 days left, north star ₹3.2L [S]. Ask: **"Why are we behind on partnerships?"** → 17 vs 28 on the revised plan; 11 idle warm qualified brands; cold campaigns 1 confirmed on 15 Mar (Cobalt Learning, Rs 80,000; withdrew 20 Mar); tags on every number.
+2. **Diagnose: owner load.** Open **Team**. Ask: **"Which owners should take those brands?"** → Brands stall at the handoff: Prem owns 126 of 180 brands and no opportunities. Sunitha and Sagar carry 11 open deals each and Russel 8; the 7-day rule assigns each idle brand to the account owner with the lowest load (open opportunities + open tasks).
 3. **Decide: rebalance.** **Pipeline → Idle qualified brands**: the "Assign to" column (Russel 6, Sagar 3, Sunitha 2; Prem 0 because Prem owns no deals), escalate marks on brands waiting 7+ days. **Initiatives**: bet 2 is red (1 of 48 within 7 days; 18 idle).
 4. **Execute.** Ask: **"Create tasks for them"** → a draft of 11 proposal tasks with the rebalanced owners → **Confirm** → **Tasks** shows 11.
 5. **Measure.** On Pipeline click **Proposal sent** for the idle brands → idle warm 11 → 0, the forecast stays at 24.6 of 28 until deals are created: tasks never move it, but each proposal that opens an opportunity does. The 7-day rate stays 1 of 48: those brands already waited.
@@ -553,7 +553,7 @@ The free-tier model quotas are shared (one Google project, one OpenRouter accoun
 - **The stretch depends on the renewal rate** (96% repeat-type in 2025); at 60% it is ₹21.1L.
 - **No login:** "who" in the Edit log is the channel (web user, chatbot draft confirmed by a user, system). Roles are a demo view, not access control.
 - **History edits are append-only;** back-dating before the latest version is blocked.
-- **Gemini free tier:** about 20 requests per model per day. When quotas run out the analyst falls back to Flash-Lite, then says the quota is spent; a billed key removes the limit.
+- **Gemini free tier:** about 20 requests per model per day. When quotas run out, the Copilot moves down the provider chain and ends in a labelled data-only mode; a billed key removes the limit.
 - **Upload and reset are destructive by design** and sit behind confirm dialogs.
 
 ## Future scope (NOT built; also listed on the in-app **About and future scope** page, `/about`)
