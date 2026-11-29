@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { rpc, rpcOne } from '@/lib/server/db';
-import { parseAsOf, inr, lakh, pct, istDate, withAsOf, n, label, isReviewMode } from '@/lib/format';
+import { parseAsOf, inr, lakh, pct, istDate, withAsOf, n, label, isReviewMode, CASH_DEFINITION } from '@/lib/format';
 import RuleActions from '@/components/RuleActions';
 import { AskButton } from '@/components/AskButton';
 import { BacktestFlag, Card, ErrorBox, Flag, Note, PageHeader, Sim, SimulatedBadge, Stat, TableWrap } from '@/components/ui';
@@ -82,7 +82,8 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           <div className="flex items-center justify-between gap-2"><div className="text-xs font-semibold uppercase tracking-wide text-accent">North star [S]</div><SimulatedBadge /></div>
           <div className="mt-0.5 text-sm font-medium">Verified cash received before the fest</div>
           <div className="num mt-1 text-3xl font-semibold tracking-tight" title="get_cash_position: verified receipts dated up to 12 Apr 2025 10:00 IST. How the numbers are made: /about#numbers">{lakh(c.received_before_event_inr)}<Sim /></div>
-          <div className="mt-1 text-[11px] text-muted" data-testid="north-star-def">Verified monetary receipts before the fest starts; excludes in-kind, unpaid and pending; net cash, TDS tracked separately.</div>
+          <div className="mt-1 text-[11px] text-muted" data-testid="north-star-def">{CASH_DEFINITION}</div>
+          <div className="mt-0.5 text-[11px] text-muted" data-testid="north-star-tds">of which TDS withheld: <b>{lakh(c.tds_withheld_inr)}</b> (verified receipts + TDS withheld - refunds)</div>
         </section>
         <Stat label="Forecast cash before the fest [A]" value={<span title="get_forecast: verified receipts + unpaid signed balance x p(paid on time) + open value x p(close in time) x p(paid on time)">{lakh(fc.projected_cash_before_event_inr)}</span>}
           sub={<>receipts + signed unpaid {lakh(fc.cash_due_before_event_inr)} [S] + open deals {lakh(fc.expected_new_cash_inr)} [A]</>} />

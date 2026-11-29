@@ -20,3 +20,11 @@ scripts/_stage.mjs
 scripts/_fc.mjs
 scripts/_livesetup.mjs
 scripts/_export_answers.mjs
+# keys and credentials never go in the repo
+*.pem
+*.key
+service-account*.json
+.mcp.json
+# old deck versions and working copies (the current deck PDF is the one tracked)
+*.pptx
+RISA*Sponsorship Growth.pdf

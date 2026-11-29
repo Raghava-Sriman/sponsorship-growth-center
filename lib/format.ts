@@ -1,5 +1,7 @@
 // Display formatting only. No metric arithmetic happens here: values arrive computed from SQL functions.
 
+// The cash definition (deck), word for word, used on home, Collections, Plan, Results, About, the README and the Copilot prompt.
+export const CASH_DEFINITION = 'Money received before the fest starts. Excludes in-kind and unpaid; gross, with TDS tracked separately.';
 export const DEFAULT_AS_OF = '2025-03-15'; // start of the revised target plan (settings.default_as_of)
 export const REVIEW_AFTER = '2025-04-13'; // event end: later dates are review mode (results only)
 export const isReviewMode = (asOf: string) => asOf > REVIEW_AFTER;

@@ -12,7 +12,7 @@ type Receipt = {
 type Invoice = { id: number; name: string; amount: number };
 
 // Payment ledger: record a payment (partial payments leave the balance open), record a refund (its own flow), verify a pending receipt.
-// Only verified receipts dated up to the event start count toward the north star; TDS is kept apart from net cash.
+// Only verified receipts dated up to the event start count toward the north star. It is gross: receipts + TDS withheld - refunds.
 export function LedgerPanel({ invoices, receipts, asOf, tds, unverified, afterFest }: {
   invoices: Invoice[]; receipts: Receipt[]; asOf: string; tds: number; unverified: number; afterFest: number;
 }) {
@@ -36,9 +36,9 @@ export function LedgerPanel({ invoices, receipts, asOf, tds, unverified, afterFe
   };
   const verify = async (id: number) => { try { await act('verify_payment', { receipt_id: id }); router.refresh(); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } };
   return (
-    <Card tour="ledger" title="Payment ledger" subtitle="Only verified receipts dated up to the event start count toward the north star. A payment after the fest stays on record but is excluded. TDS withheld settles the invoice but is not cash.">
+    <Card tour="ledger" title="Payment ledger" subtitle="Only verified receipts dated up to the event start count toward the north star. A payment after the fest stays on record but is excluded. The north star is gross: received in the bank + TDS withheld - refunds, with TDS shown as its own line.">
       <div className="mb-3 grid grid-cols-3 gap-2 text-center text-xs">
-        <div className="rounded-lg bg-surface-2 p-2"><div className="num text-base font-semibold">{inr(tds)}<Sim /></div>TDS withheld (not cash)</div>
+        <div className="rounded-lg bg-surface-2 p-2"><div className="num text-base font-semibold">{inr(tds)}<Sim /></div>TDS withheld (counted in the gross north star, shown separately)</div>
         <div className="rounded-lg bg-surface-2 p-2"><div className="num text-base font-semibold">{inr(unverified)}</div>pending verification (not counted)</div>
         <div className="rounded-lg bg-surface-2 p-2"><div className="num text-base font-semibold">{inr(afterFest)}</div>received after the fest (kept, not counted)</div>
       </div>
@@ -60,13 +60,13 @@ export function LedgerPanel({ invoices, receipts, asOf, tds, unverified, afterFe
       {err && <p role="alert" className="mb-2 text-xs text-bad">{err}</p>}
       <TableWrap maxH="16rem">
         <table className="data">
-          <thead><tr><th>Date</th><th>Invoice</th><th>Type</th><th className="r">Net (₹)</th><th className="r">TDS (₹)</th><th>Reference</th><th>Status</th><th>Source</th><th>Counts toward north star</th><th></th></tr></thead>
+          <thead><tr><th>Date</th><th>Invoice</th><th>Type</th><th className="r">Received (₹)</th><th className="r">TDS withheld (₹)</th><th className="r">Gross (₹)</th><th>Reference</th><th>Status</th><th>Source</th><th>Counts toward north star</th><th></th></tr></thead>
           <tbody>
-            {receipts.length === 0 && <tr><td colSpan={10} className="text-muted">No receipts yet. Record a payment above.</td></tr>}
+            {receipts.length === 0 && <tr><td colSpan={11} className="text-muted">No receipts yet. Record a payment above.</td></tr>}
             {receipts.map((r) => (
               <tr key={r.id}>
                 <td>{istDate(r.received_at)}</td><td>{r.opportunity_id}</td><td>{r.kind}</td>
-                <td className="r">{inr(r.amount_inr)}</td><td className="r">{Number(r.tds_inr) ? inr(r.tds_inr) : '–'}</td>
+                <td className="r">{inr(r.amount_inr)}</td><td className="r">{Number(r.tds_inr) ? inr(r.tds_inr) : '–'}</td><td className="r">{inr(r.kind === 'refund' ? -Number(r.amount_inr) : Number(r.amount_inr) + Number(r.tds_inr))}</td>
                 <td className="font-mono text-[11px]">{r.reference}</td>
                 <td><Pill tone={r.verification === 'verified' ? 'good' : 'warn'}>{r.verification}</Pill></td>
                 <td title="[D] dataset, [S] simulated, user = entered here">{r.provenance === 'user' ? 'user-entered' : r.provenance}</td>

@@ -164,8 +164,8 @@ create table payment_receipts (
   id bigint generated always as identity primary key,
   payment_id bigint not null references payments(id) on delete cascade,
   kind text not null default 'receipt' check (kind in ('receipt', 'refund')),
-  amount_inr numeric not null check (amount_inr > 0),          -- net cash received (or refunded); never negative: refunds are their own kind
-  tds_inr numeric not null default 0 check (tds_inr >= 0),     -- tax withheld by the sponsor: settles the invoice but is not cash
+  amount_inr numeric not null check (amount_inr > 0),          -- cash received in the bank (or refunded), excluding TDS; never negative: refunds are their own kind
+  tds_inr numeric not null default 0 check (tds_inr >= 0),     -- tax withheld by the sponsor: settles the invoice and counts in the gross north star, shown as its own line
   received_at timestamptz not null,
   reference text not null unique,                              -- bank or UTR reference; the same reference imported twice is one payment
   verification text not null default 'verified' check (verification in ('verified', 'pending')),

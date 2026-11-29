@@ -317,16 +317,18 @@ language sql stable as $$
 $$;
 
 -- ---------- cash (payments are SIMULATED) ----------
--- Ledger helpers (payment_receipts): verified net receipts and TDS up to an as-of date (and optionally a cut-off time).
-create or replace function rcpt_net(p_id bigint, as_of date, until timestamptz default null) returns numeric
+-- Ledger helpers (payment_receipts). Cash definition (deck): money received before the fest starts; excludes in-kind and unpaid; GROSS, with TDS tracked separately.
+-- rcpt_gross = verified receipts + the TDS withheld on those receipts - refunds, up to an as-of date (and optionally a cut-off time).
+create or replace function rcpt_gross(p_id bigint, as_of date, until timestamptz default null) returns numeric
 language sql stable as $$
-  select coalesce(sum(case when kind = 'refund' then -amount_inr else amount_inr end), 0)
+  select coalesce(sum(case when kind = 'refund' then -amount_inr else amount_inr + tds_inr end), 0)
   from payment_receipts where payment_id = p_id and verification = 'verified' and received_at < cutoff(as_of) and (until is null or received_at <= until)
 $$;
-create or replace function rcpt_tds(p_id bigint, as_of date) returns numeric
+-- TDS withheld on the verified receipts of that period (a line of its own; it is already inside rcpt_gross).
+create or replace function rcpt_tds(p_id bigint, as_of date, until timestamptz default null) returns numeric
 language sql stable as $$
   select coalesce(sum(tds_inr), 0) from payment_receipts
-  where payment_id = p_id and kind = 'receipt' and verification = 'verified' and received_at < cutoff(as_of)
+  where payment_id = p_id and kind = 'receipt' and verification = 'verified' and received_at < cutoff(as_of) and (until is null or received_at <= until)
 $$;
 
 create or replace function get_cash_position(as_of date)
@@ -343,8 +345,8 @@ language sql stable as $$
   r as (select coalesce((select value from assumptions where key = 'prefest_collection_base'), 0.70) v),
   t as (select event_start() - make_interval(days => coalesce((select value from flag_thresholds where key = 'upfront_measure_days'), 7)::int) t7),
   -- Receipts come from the ledger (payment_receipts): verified only, by receipt date, so partial and late payments land in the right period.
-  p as (select pp.*, rcpt_net(pp.id, as_of) pa, rcpt_net(pp.id, as_of, event_start()) pb, rcpt_net(pp.id, as_of, (select t7 from t)) p7,
-               rcpt_tds(pp.id, as_of) ptds
+  p as (select pp.*, rcpt_gross(pp.id, as_of) pa, rcpt_gross(pp.id, as_of, event_start()) pb, rcpt_gross(pp.id, as_of, (select t7 from t)) p7,
+               rcpt_tds(pp.id, as_of, event_start()) ptds
         from payments pp where pp.invoice_date <= as_of),
   x as (
     select
@@ -354,8 +356,8 @@ language sql stable as $$
       (select coalesce(sum(invoice_amount_inr),0) from p) inv,
       (select coalesce(sum(pa),0) from p) rec,
       (select coalesce(sum(pb),0) from p) recb,
-      (select coalesce(sum(greatest(invoice_amount_inr - pa - ptds, 0)),0) from p) unpaid,
-      (select coalesce(sum(greatest(invoice_amount_inr - pa - ptds, 0)),0) from p where due_date < as_of) overdue,
+      (select coalesce(sum(greatest(invoice_amount_inr - pa, 0)),0) from p) unpaid,
+      (select coalesce(sum(greatest(invoice_amount_inr - pa, 0)),0) from p where due_date < as_of) overdue,
       (select count(*) from p where pa > 0)::int npaid,
       (select count(*) from p where pb > 0)::int npaidb,
       (select coalesce(sum(ptds),0) from p) tds,
@@ -367,7 +369,7 @@ language sql stable as $$
   )
   select as_of, true, sc, sk, n, inv, rec, recb, unpaid, overdue, npaid, npaidb, r.v, round(sc * r.v, 2),
          round(recb / nullif(sc * r.v, 0), 4), dueb, rec7, due7, t.t7, setting_num('payment_terms_days', 21)::int,
-         'Payments are SIMULATED (invoice on confirmation, due after the payment terms, received on the due date), not source data. confirmed_value_inr is a reported value, not cash received. Only verified receipts dated up to the event start count toward the north star; TDS is tracked separately from net cash.',
+         'Payments are SIMULATED (invoice on confirmation, due after the payment terms, received on the due date), not source data. confirmed_value_inr is a reported value, not cash received. North star = money received before the fest starts: verified receipts plus the TDS withheld on them, minus refunds; excludes in-kind and unpaid; gross, with TDS shown as its own line.',
          tds, pending, rec - recb
   from x, r, t
 $$;

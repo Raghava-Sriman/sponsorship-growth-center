@@ -108,7 +108,7 @@ Judgment calls made while building, with the reason for each. Corrections from t
    - Capacity takes a weeks input (default 12). At 8 weeks the 818 h plan exceeds 800 h and shows "over capacity". When over capacity the ceiling card says there is no room, instead of showing a ceiling below the stretch.
    - In `hrs()`, v4 uses a fixed 0.5 for new-deal wins. The port reads `close_rate_new` (0.5), so the default output is identical.
 60. **Bet budgets are [A]:** the initiative rows in `budgets` have `source = 'assumption'` (warm ₹10,000, upfront ₹0, 7-day ₹0, tiers ₹80,000, inbound ₹5,000 = ₹95,000). Campaign budgets and all cost lines stay simulated. The simulated cost lines were cut to fit the new budgets: B1 travel ₹6,000, B2 none, B5 landing page ₹3,000.
-61. **Bet 5 = inbound sponsor page.**
+61. **Bet 5 = inbound data room.**
    - KPI: new inbound brands per week, the average of the last 2 weeks, need 1. Stop if fewer than 3 inbound brands in total by season week 6. All three numbers are editable thresholds.
    - "Inbound" = a brand's first `web_inbound` touch (the 2025 Partner Interest Form). At 15 Mar: 15 inbound brands, 2 a week → scale.
    - Initiative scores and hours are now computed from `plan_bets()` at seed time instead of typed in: 3.1/2.4/2.1/0.8/0.8 and 170/30/84/25/85 h.

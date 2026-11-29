@@ -5,7 +5,7 @@ import { addDays } from '../dates';
 import { DEFAULT_AS_OF, isReviewMode } from '../format';
 import {
   PROVIDER_ORDER, UNAVAILABLE_MESSAGE, CALL_TIMEOUT_MS, ProviderError, allQuota, fromOpenAIMessage, openAIComplete, pickGroqModels, pickOpenRouterModels,
-  runFallback, toOpenAIMessages, toOpenAITools, GROQ_FALLBACK_MODELS, OPENROUTER_FALLBACK_MODELS, type Provider,
+  runFallback, toOpenAIMessages, toOpenAITools, GROQ_FALLBACK_MODELS, OPENROUTER_FALLBACK_MODELS, type Provider, isGemini, budgetAlias, geminiKeyEnv,
 } from './llm';
 import { compactSystemPrompt, toolNamesForQuestion } from './slim';
 import { devLog } from './llm';
@@ -31,18 +31,19 @@ export type DraftTask = {
 export type Draft = { draft_id: string; tasks: DraftTask[] };
 
 // ---------- model selection from the live model list ----------
-let modelCache: { at: number; models: string[] } | null = null;
+const modelCache = new Map<string, { at: number; models: string[] }>();
 const versionOf = (m: string) => Number((m.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]);
 
-export async function candidateModels(): Promise<string[]> {
+export async function candidateModels(provider: Provider = 'gemini'): Promise<string[]> {
   if (process.env.GEMINI_MODEL) {
     return [process.env.GEMINI_MODEL, ...(process.env.GEMINI_FALLBACK_MODELS || '').split(',').map((s) => s.trim()).filter(Boolean)];
   }
-  if (modelCache && Date.now() - modelCache.at < 3600_000) return modelCache.models;
+  const hit = modelCache.get(provider);
+  if (hit && Date.now() - hit.at < 3600_000) return hit.models;
   let names: string[] = [];
   try {
     const res = await fetch(`${API}/models?pageSize=200`, {
-      headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY || '' }, signal: AbortSignal.timeout(10000),
+      headers: { 'x-goog-api-key': process.env[geminiKeyEnv(provider)] || '' }, signal: AbortSignal.timeout(10000),
     });
     const j = await res.json();
     names = (j.models || [])
@@ -54,8 +55,9 @@ export async function candidateModels(): Promise<string[]> {
   const aliases = ['gemini-flash-latest', 'gemini-flash-lite-latest'].filter((a) => names.includes(a));
   const ordered = [...stableFlash.slice(0, 1), ...aliases.slice(0, 1), ...stableFlash.slice(1, 3), ...aliases.slice(1), ...stableLite.slice(0, 2)];
   const models = [...new Set(ordered)];
-  modelCache = { at: Date.now(), models: models.length ? models : ['gemini-flash-latest', 'gemini-flash-lite-latest'] };
-  return modelCache.models;
+  const entry = { at: Date.now(), models: models.length ? models : ['gemini-flash-latest', 'gemini-flash-lite-latest'] };
+  modelCache.set(provider, entry);
+  return entry.models;
 }
 
 // ---------- tools ----------
@@ -101,7 +103,7 @@ const DECLARATIONS = [
         items: obj({
           title: S('STRING'), description: S('STRING'), owner_id: S('STRING', 'e.g. T01'),
           related_brand_id: S('STRING'), related_opportunity_id: S('STRING'), related_campaign_id: S('STRING'),
-          initiative_id: S('STRING', 'B1 payment terms, B2 7-day rule, B3 warm intros, B4 add-ons, B5 inbound page, TARGET whole target'), due_date: S('STRING', 'YYYY-MM-DD; default as-of + 7 days'),
+          initiative_id: S('STRING', 'B1 payment terms, B2 7-day rule, B3 warm intros, B4 add-ons, B5 inbound data room, TARGET whole target'), due_date: S('STRING', 'YYYY-MM-DD; default as-of + 7 days'),
         }, ['title']),
       }),
     }, ['tasks']) },
@@ -115,7 +117,7 @@ The user has selected as-of date ${asOf}. Use it for every tool call unless the 
 ${review ? `REVIEW MODE: ${asOf} is after the event (13 Apr 2025). Report results only: final partnerships vs target, confirmed value, the open pipeline that never closed (never_closed_pipeline_inr, always quote it), and cash received before the event (simulated). Do NOT recommend actions, do NOT say what the team should do, and do NOT draft tasks.
 SYSTEM INSTRUCTION (review mode): results only, no recommendations. Never use the words "should", "recommend", "next step" or "let's" anywhere in the reply, not even to say that you are not recommending; describe what happened and stop. If asked what to do, give the final results and say the event is over and the data can only report them.` : ''}
 
-NORTH STAR: cash received before the fest = Verified monetary receipts before the fest starts; excludes in-kind and unpaid; gross, TDS tracked separately. In this app it comes from simulated payments [S].
+NORTH STAR: cash received before the fest = Money received before the fest starts. Excludes in-kind and unpaid; gross, with TDS tracked separately. The number is verified receipts plus the TDS withheld on those receipts, minus refunds; quote TDS withheld as its own line, and never call the north star "net". In this app it comes from simulated payments [S].
 RULES
 0. Request EVERY tool you need in your FIRST reply (several calls at once). You then get exactly one more turn, to write the answer, and cannot call tools in it.
 1. Answer only from tool results. Call tools first; never guess or use outside knowledge about brands. Prefer ONE composite tool (diagnose_partnership_gap, get_monday_brief, explain_change) over several small ones; call independent tools in the same turn.
@@ -318,7 +320,7 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
     }
     case 'get_monday_brief': return { evidence: '[D]; cash flags [S]', review_mode: isReviewMode(asOf), ...compact(await q('get_monday_brief', { as_of: asOf })) };
     case 'get_initiatives': return { evidence: 'scores (standalone x confidence), hours and budgets [A] (sponsor_model_v5); KPIs [D]; payment KPIs [S]; owner_role is the 2026 team role; considered_not_chosen lists options left out', ...compact(await q('get_initiatives', { as_of: asOf })), considered_not_chosen: await q('get_considered_bets') };
-    case 'get_budgets': return { evidence: 'campaign budgets and all costs [S] simulated; bet (initiative) budgets [A] from the deck: acquisition ₹15,000 (warm intros ₹10,000, inbound page ₹5,000); add-on delivery is charged against add-on revenue', ...compact(await q('get_budget_summary', { as_of: asOf })) };
+    case 'get_budgets': return { evidence: 'campaign budgets and all costs [S] simulated; bet (initiative) budgets [A] from the deck: acquisition ₹15,000 (warm intros ₹10,000, inbound data room ₹5,000); add-on delivery is charged against add-on revenue', ...compact(await q('get_budget_summary', { as_of: asOf })) };
     case 'get_owner_workload': {
       return { evidence: '[D] (tasks are app data)', ...compact(await q('get_owner_workload', { as_of: asOf })) };
     }
@@ -387,7 +389,7 @@ class RetryableError extends Error {}
 class QuotaError extends RetryableError {}
 const exhaustedUntil = new Map<string, number>();
 const geminiCalls = new Map<string, number>();
-const isExhausted = (m: string) => (exhaustedUntil.get(m) ?? 0) > Date.now();
+const isExhausted = (alias: string, m: string) => (exhaustedUntil.get(`${alias}:${m}`) ?? 0) > Date.now();
 
 // Daily AI budget (sql/09_ops.sql): a call is made only if the provider/model is under 90% of its known free limit today.
 async function reserve(provider: string, model: string): Promise<boolean> {
@@ -396,10 +398,11 @@ async function reserve(provider: string, model: string): Promise<boolean> {
 }
 async function markExhausted(provider: string, model: string) { try { await rpc('llm_mark_exhausted', { p_provider: provider, p_model: model }); } catch { /* ignore */ } }
 
-async function callGemini(model: string, body: Record<string, unknown>) {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new Error('GEMINI_API_KEY is not set');
-  if (!(await reserve('gemini', model))) { exhaustedUntil.set(model, Date.now() + 3600_000); throw new QuotaError(`${model}: daily budget reached (90% of the free limit)`); }
+async function callGemini(provider: Provider, model: string, body: Record<string, unknown>) {
+  const alias = budgetAlias(provider); // gemini-1 or gemini-2: the counter and the log use the alias, never the key
+  const key = process.env[geminiKeyEnv(provider)];
+  if (!key) throw new Error(`${geminiKeyEnv(provider)} is not set`);
+  if (!(await reserve(alias, model))) { exhaustedUntil.set(`${alias}:${model}`, Date.now() + 3600_000); throw new QuotaError(`${alias} ${model}: daily budget reached (90% of the free limit)`); }
   let last = '';
   let payload = body;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -411,24 +414,24 @@ async function callGemini(model: string, body: Record<string, unknown>) {
         signal: AbortSignal.timeout(Number(process.env.GEMINI_TIMEOUT_MS) || CALL_TIMEOUT_MS),
       });
     } catch (e) {
-      console.log(`[chat] ${model} timeout/network after ${Date.now() - t0}ms`);
-      exhaustedUntil.set(model, Date.now() + 300_000); // a model that hangs is skipped for 5 minutes instead of costing 20 s per question
-      throw new RetryableError(`${model}: ${e instanceof Error ? e.name : 'network error'}`);
+      console.log(`[chat] ${alias} ${model} timeout/network after ${Date.now() - t0}ms`);
+      exhaustedUntil.set(`${alias}:${model}`, Date.now() + 300_000); // a model that hangs is skipped for 5 minutes instead of costing 20 s per question
+      throw new RetryableError(`${alias} ${model}: ${e instanceof Error ? e.name : 'network error'}`);
     }
-    console.log(`[chat] ${model} ${res.status} ${Date.now() - t0}ms`);
-    const dayKey = `${new Date().toISOString().slice(0, 10)} ${model}`;
+    console.log(`[chat] ${alias} ${model} ${res.status} ${Date.now() - t0}ms`);
+    const dayKey = `${new Date().toISOString().slice(0, 10)} ${alias} ${model}`;
     geminiCalls.set(dayKey, (geminiCalls.get(dayKey) ?? 0) + 1);
     devLog(`gemini ${model} quota: ${geminiCalls.get(dayKey)} calls today from this server instance (free tier is about 20 requests per model per day)`);
     if (res.ok) return res.json();
     const text = await res.text();
-    last = `${model} ${res.status}: ${text.slice(0, 200)}`;
+    last = `${alias} ${model} ${res.status}: ${text.slice(0, 200)}`;
     const gc = payload.generationConfig as Record<string, unknown> | undefined;
     if (res.status === 400 && /thinking/i.test(text) && gc?.thinkingConfig) {
       payload = { ...payload, generationConfig: { ...gc, thinkingConfig: undefined } };
       attempt--;
       continue;
     }
-    if (res.status === 429 && /PerDay|quota/i.test(text)) { exhaustedUntil.set(model, Date.now() + 3600_000); await markExhausted('gemini', model); throw new QuotaError(last); }
+    if (res.status === 429 && /PerDay|quota/i.test(text)) { exhaustedUntil.set(`${alias}:${model}`, Date.now() + 3600_000); await markExhausted(alias, model); throw new QuotaError(last); }
     if (res.status === 404) throw new RetryableError(last);
     if (res.status === 429 || res.status >= 500) {
       if (attempt === 0) { await new Promise((r) => setTimeout(r, 1200)); continue; }
@@ -460,10 +463,12 @@ const withSignatures = (history: Content[]): Content[] => history.map((c) => ({
   ...c, parts: c.parts.map((p) => (p.functionCall && !p.thoughtSignature ? { ...p, thoughtSignature: 'skip_thought_signature_validator' } : p)),
 }));
 
-async function geminiSession(day: string, toolCount: () => number, turnStartOf: () => number): Promise<Session> {
+async function geminiSession(provider: Provider, day: string, toolCount: () => number, turnStartOf: () => number): Promise<Session> {
+  const alias = budgetAlias(provider);
   // Two Gemini models from the live list, each with its own free daily quota; exhausted ones are skipped.
-  const candidates = (await candidateModels()).filter((m) => !isExhausted(m)).slice(0, 2);
-  if (!candidates.length) throw new ProviderError('quota', 'gemini: both free-tier models are out of quota for today', 429);
+  if (!process.env[geminiKeyEnv(provider)]) throw new ProviderError('config', `${geminiKeyEnv(provider)} is not set`);
+  const candidates = (await candidateModels(provider)).filter((m) => !isExhausted(alias, m)).slice(0, 2);
+  if (!candidates.length) throw new ProviderError('quota', `${alias}: both free-tier models are out of quota for today`, 429);
   let modelIdx = 0;
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const callAny = async (history: Content[], round: number) => {
@@ -478,11 +483,11 @@ async function geminiSession(day: string, toolCount: () => number, turnStartOf: 
     });
     let midTurnRetries = 0;
     for (;;) {
-      try { return await callGemini(candidates[modelIdx], makeBody()); }
+      try { return await callGemini(provider, candidates[modelIdx], makeBody()); }
       catch (e) {
         if (!(e instanceof RetryableError)) throw e;
         if (!(e instanceof QuotaError) && toolCount() > 0 && midTurnRetries < 2) { midTurnRetries++; await sleep(2000 * midTurnRetries); continue; }
-        do { modelIdx++; } while (modelIdx < candidates.length && isExhausted(candidates[modelIdx]));
+        do { modelIdx++; } while (modelIdx < candidates.length && isExhausted(alias, candidates[modelIdx]));
         if (modelIdx >= candidates.length) throw e;
         midTurnRetries = 0;
         if (toolCount() > 0) {
@@ -524,7 +529,7 @@ async function liveModels(p: 'groq' | 'openrouter'): Promise<string[]> {
   return models;
 }
 
-export async function providerModels(p: Provider): Promise<string[]> { return p === 'gemini' ? candidateModels() : liveModels(p); }
+export async function providerModels(p: Provider): Promise<string[]> { return isGemini(p) ? candidateModels(p) : liveModels(p as 'groq' | 'openrouter'); }
 
 async function openAISession(p: 'groq' | 'openrouter', day: string): Promise<Session> {
   const key = process.env[p === 'groq' ? 'GROQ_API_KEY' : 'OPENROUTER_API_KEY'];
@@ -575,7 +580,7 @@ async function attempt(provider: Provider, base: Content[], message: string, day
   const turnStart = history.length - 1;
   const ctx: Ctx = { asOf: day, drafts: [], cache: new Map(), userText: message };
   const toolCalls: ToolCallLog[] = [];
-  const session = mockEnabled() ? (mockSession(day) as unknown as Session) : provider === 'gemini' ? await geminiSession(day, () => toolCalls.length, () => turnStart) : await openAISession(provider, day);
+  const session = mockEnabled() ? (mockSession(day) as unknown as Session) : isGemini(provider) ? await geminiSession(provider, day, () => toolCalls.length, () => turnStart) : await openAISession(provider as 'groq' | 'openrouter', day);
   let model = session.model();
   // At most 2 LLM calls per question: round 0 requests all the tools at once, round 1 writes the answer.
   for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -613,6 +618,15 @@ async function attempt(provider: Provider, base: Content[], message: string, day
   return { history, toolCalls, ctx, model, reply };
 }
 
+// Two Gemini keys from the same Google project share one quota. If both answered with Google's own quota error in the same question,
+// say so in the log and in get_llm_usage (a row on gemini-2), so the second key is not counted as extra capacity.
+async function noteSharedProject(failures: { provider: Provider; kind: string; message: string }[]) {
+  const own = (p: Provider) => failures.some((f) => f.provider === p && f.kind === 'quota' && /429/.test(f.message) && !/daily budget reached/.test(f.message));
+  if (!own('gemini') || !own('gemini2')) return;
+  console.log('[chat] gemini-1 and gemini-2 returned quota errors together: the two keys probably share one Google project and one quota');
+  await markExhausted('gemini-2', 'shares-quota-with-gemini-1');
+}
+
 export type ChatResult = {
   reply: string; contents: Content[]; toolCalls: ToolCallLog[]; drafts: Draft[]; model: string | null; provider: Provider | null; asOf: string;
   status: 'ok' | 'quota' | 'model_error' | 'data_only'; cached?: boolean; data_version?: number;
@@ -620,7 +634,7 @@ export type ChatResult = {
 
 const GEMINI_QUOTA_MESSAGE = 'SponsorOS Copilot has used up its free Gemini quota for today (Google allows 20 requests per model per day on the free tier). Every dashboard, flag and page still works. Try again after the daily reset (about 13:30 IST), or add a billed Gemini key to lift the limit.';
 
-export async function chat({ contents, message, asOf, provider, sid }: { contents: Content[]; message: string; asOf?: string; provider?: string; sid?: string }): Promise<ChatResult> {
+export async function chat({ contents, message, asOf, provider, sid, mockFail }: { contents: Content[]; message: string; asOf?: string; provider?: string; sid?: string; mockFail?: string[] }): Promise<ChatResult> {
   const day = isDate(asOf) ? String(asOf) : DEFAULT_AS_OF;
   const base: Content[] = Array.isArray(contents) ? contents.slice(-80) : [];
   while (base.length && !(base[0].role === 'user' && base[0].parts?.some((p) => typeof p.text === 'string'))) base.shift();
@@ -648,12 +662,15 @@ export async function chat({ contents, message, asOf, provider, sid }: { content
     if (note) return dataOnly(message, base, day, note);
   }
 
-  const run = await runFallback(order, (p) => attempt(p, base, message, day),
-    (f) => console.log(`[chat] provider ${f.provider} failed (${f.kind}): ${f.message.slice(0, 160)}`));
+  // Tests only (LLM_MOCK=1, never on Vercel): the listed providers answer 429, to prove the chain gemini -> gemini2 -> openrouter -> groq -> data-only.
+  const failing = mock && Array.isArray(mockFail) ? mockFail : [];
+  const run = await runFallback(order, (p) => { if (failing.includes(p)) throw new ProviderError('quota', `${budgetAlias(p)} 429 (mock)`, 429); return attempt(p, base, message, day); },
+    (f) => console.log(`[chat] provider ${budgetAlias(f.provider)} failed (${f.kind}): ${f.message.slice(0, 160)}`));
+  await noteSharedProject(run.failures);
   if (!run.provider) {
     if (forced) {
       const quota = allQuota(run.failures);
-      const reply = forced === 'gemini' && quota ? GEMINI_QUOTA_MESSAGE : UNAVAILABLE_MESSAGE;
+      const reply = forced && isGemini(forced) && quota ? GEMINI_QUOTA_MESSAGE : UNAVAILABLE_MESSAGE;
       return { reply, contents: base, toolCalls: [], drafts: [], model: null, provider: null, asOf: day, status: quota ? 'quota' : 'model_error' };
     }
     // Every provider failed: data-only mode. The same SQL tools run, and code (not a model) writes a short summary.

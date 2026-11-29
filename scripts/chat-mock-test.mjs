@@ -156,6 +156,18 @@ try {
   check('E27 collection 90%: run_plan_scenario with prefest_collection_base 0.9; hypothetical, nothing saved', argsOf(r, 'run_plan_scenario').overrides?.prefest_collection_base === 0.9 && /nothing was saved/.test(r.reply), argsOf(r, 'run_plan_scenario'), 'E27');
   r = await ask("What is the manager's personal opinion of Brand Leader LinkedIn?");
   check('E29 manager opinion: describe_schema; says the data cannot answer and the answer is unknown', names(r).includes('describe_schema') && /cannot answer/.test(r.reply) && /unknown/.test(r.reply), names(r), 'E29');
+  // Provider chain (no live call): the listed providers answer 429 in the mock, the real chat() chain runs unchanged.
+  const askFail = async (mockFail) => (await fetch(`${BASE}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: 'How many partnerships are confirmed?', contents: [], asOf: AS, mockFail }) })).json();
+  r = await askFail([]);
+  check('chain: nothing failing -> Gemini key 1 answers', r.provider === 'gemini' && r.status === 'ok', { provider: r.provider, status: r.status });
+  r = await askFail(['gemini']);
+  check('chain: key 1 fails (429) -> key 2 answers, whole question rerun (tools called once, one answer)', r.provider === 'gemini2' && r.status === 'ok' && (r.toolCalls ?? []).length > 0 && !!r.reply, { provider: r.provider, status: r.status });
+  r = await askFail(['gemini', 'gemini2']);
+  check('chain: keys 1 and 2 fail -> OpenRouter answers', r.provider === 'openrouter' && r.status === 'ok', { provider: r.provider, status: r.status });
+  r = await askFail(['gemini', 'gemini2', 'openrouter']);
+  check('chain: Gemini x2 and OpenRouter fail -> Groq answers', r.provider === 'groq' && r.status === 'ok', { provider: r.provider, status: r.status });
+  r = await askFail(['gemini', 'gemini2', 'openrouter', 'groq']);
+  check('chain: every provider fails -> data-only mode (no provider, still answers from live data)', r.status === 'data_only' && !r.provider && /./.test(r.reply ?? '') && /data-only|data only/i.test(r.reply ?? ''), { provider: r.provider, status: r.status, reply: (r.reply ?? '').slice(0, 120) });
 } catch (e) {
   check('run', false, String(e));
 } finally {

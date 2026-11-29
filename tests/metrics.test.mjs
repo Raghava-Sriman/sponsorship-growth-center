@@ -265,7 +265,7 @@ describe('2026 plan (exact port of sponsor_model_v5.py)', () => {
     const b = await all('select * from plan_bets()');
     const by = Object.fromEntries(b.map((r) => [r.id, r]));
     const ids = ['B1', 'B2', 'B3', 'B4', 'B5'];
-    assert.deepEqual(ids.map((k) => by[k].name), ['Payment terms', '7-day rule', 'Warm-intro engine', 'Outcome add-ons', 'Inbound sponsor page']);
+    assert.deepEqual(ids.map((k) => by[k].name), ['Payment terms', '7-day rule', 'Warm-intro engine', 'Outcome add-ons', 'Inbound data room']);
     assert.deepEqual(ids.map((k) => num(by[k].adds_lakh)), [3.4, 2.1, 3.1, 2.0, 1.5]);
     assert.deepEqual(ids.map((k) => Math.round(num(by[k].hours))), [30, 84, 170, 25, 85]);
     assert.deepEqual(ids.map((k) => num(by[k].confidence)), [0.7, 1.0, 1.0, 0.4, 0.5]);
@@ -681,6 +681,17 @@ describe('closing pass: guardrails, replay store, weekly loop', () => {
     assert.deepEqual([num(u.calls), num(u.daily_limit), num(u.stop_at)], [18, 20, 18]);
     assert.equal(await v(), 0); // counters never change the data version
   });
+  test('AI budget per key alias: gemini-1 and gemini-2 have separate counters, each stops at 18 of 20; exhausting one leaves the other', async () => {
+    const take = async (alias) => { let n = 0; for (let i = 0; i < 25; i++) if ((await one(`select llm_reserve($1, 'gemini-alias-model') ok`, [alias])).ok) n++; return n; };
+    assert.equal(await take('gemini-1'), 18);
+    assert.equal(await take('gemini-2'), 18);
+    await db.query(`select llm_mark_exhausted('gemini-1', 'other-model')`);
+    assert.equal((await one(`select llm_reserve('gemini-1', 'other-model') ok`)).ok, false);
+    assert.equal((await one(`select llm_reserve('gemini-2', 'other-model') ok`)).ok, true);
+    const rows = await all(`select provider, calls, stop_at from get_llm_usage() where model = 'gemini-alias-model' order by provider`);
+    assert.deepEqual(rows.map((x) => [x.provider, num(x.calls), num(x.stop_at)]), [['gemini-1', 18, 18], ['gemini-2', 18, 18]]);
+    assert.equal(await v(), 0);
+  });
   test('per-visitor counter (20 AI questions per hour is enforced by the chat server)', async () => {
     const n = [];
     for (let i = 0; i < 3; i++) n.push(num((await one(`select visitor_take('sid-a') n`)).n));
@@ -862,7 +873,7 @@ describe('group B: forecast, initiatives, owners, campaigns, edit log, reset', (
     const rows = await all(`select * from get_initiatives('2025-03-15')`);
     assert.deepEqual(rows.map((r) => r.id), ['TARGET', 'B1', 'B2', 'B3', 'B4', 'B5']);
     const bets = rows.filter((r) => r.id !== 'TARGET');
-    assert.deepEqual(bets.map((r) => r.name), ['Payment terms', '7-day rule', 'Warm-intro engine', 'Outcome add-ons', 'Inbound sponsor page']);
+    assert.deepEqual(bets.map((r) => r.name), ['Payment terms', '7-day rule', 'Warm-intro engine', 'Outcome add-ons', 'Inbound data room']);
     assert.deepEqual(bets.map((r) => num(r.score_lakh)), [2.38, 2.1, 3.1, 0.8, 0.75]);
     assert.deepEqual(bets.map((r) => num(r.hours_budget)), [30, 84, 170, 25, 85]);
     assert.deepEqual(bets.map((r) => r.owner_role), ['Contracts', 'Account owners', 'Intro lead', 'Offer lead', 'Offer lead']);

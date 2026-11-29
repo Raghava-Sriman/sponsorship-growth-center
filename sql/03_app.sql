@@ -50,8 +50,8 @@ begin
      '2025 distinct brands touched by warm campaigns SC02, SC04, SC05', 10),
   ('warm_brands_stretch', 'Warm brands worked (warm-intro engine)', 59, '59', 'count', 'assumption',
      '+15 warm brands: renewals of the 24 2025 sponsors x 2 intro asks x 30% success = about 15 (14.4)', 11),
-  ('inbound_brands_stretch', 'Inbound brands (inbound sponsor page)', 8, '8', 'count', 'assumption',
-     'Bet 5: the inbound sponsor page brings ~8 extra inbound brands', 12),
+  ('inbound_brands_stretch', 'Inbound brands (inbound data room)', 8, '8', 'count', 'assumption',
+     'Bet 5: the inbound data room brings ~8 extra inbound brands', 12),
   ('positive_reply_rate', 'Prospect -> conversation (positive reply)', 39.0/44, '39/44', 'ratio', 'dataset', '2025: 39 of 44 warm brands replied positively (89%); deck slide 1 "conversations"', 19),
   ('qualified_rate', 'Warm brand -> qualified', 36.0/44, '36/44', 'ratio', 'dataset', '2025: 36 of 44 warm brands qualified', 20),
   ('on_time_payment_rate', 'Matured invoices paid on time', 0.97, '0.97', 'ratio', 'assumption', 'Payment terms bet: share of invoices paid by their due date once due (2025 has no payment records)', 103),
@@ -107,7 +107,7 @@ begin
   ('sign_by_days_before', '2026 sign-by date (days before the event)', 35, 'T-35', 'days', 'assumption',
      'Sign by T-35 + net-14 = due by T-21, two weeks before the T-7 cash check', 141),
   ('acquisition_budget', 'Acquisition budget (INR)', 15000, '₹15,000', 'inr', 'assumption',
-     'Warm intros ₹10,000 (travel) + inbound page ₹5,000. Add-on delivery is charged to add-on revenue', 150);
+     'Warm intros ₹10,000 (travel) + inbound data room ₹5,000. Add-on delivery is charged to add-on revenue', 150);
   perform set_config('sgc.skip_log', 'off', true);
 end $$;
 
@@ -201,7 +201,7 @@ language sql stable as $$
     union all select 2, 'Low', 'Low', wb, 0, true, false, pl, cl,
            round(cl * 100) || '% close, ' || round(pl * 100) || '% collected', '7-day rule only; every opportunity closes at the Low rate' from v
     union all select 3, 'Base', 'Base', ws, ib, true, false, pb, cb,
-           round(cb * 100) || '% close, ' || round(pb * 100) || '% collected', 'Warm-intro engine and inbound page; every opportunity closes at the Base rate' from v
+           round(cb * 100) || '% close, ' || round(pb * 100) || '% collected', 'Warm-intro engine and inbound data room; every opportunity closes at the Base rate' from v
     union all select 4, 'Stretch', 'Stretch', ws, ib, true, true, ps, null,
            '2025 rates repeat (' || round(ce * 100) || '% repeat-type / ' || round(cn * 100) || '% new), ' || round(ps * 100) || '% collected, add-ons',
            'Depends on the renewal-rate assumption: the first 25 opportunities close at the 2025 repeat-type rate' from v
@@ -230,7 +230,7 @@ language sql stable as $$
            'warm_brands_base, qualified_rate, q_to_opp_2025, close_rate_existing, cash_share, avg_cash_deal, prefest_collection_base' from v
     union all select 2, '+ 7-day rule', wb, 0, true, false, pb, '+ q_to_opp_plan, close_rate_new, withdrawal_rate' from v
     union all select 3, '+ warm-intro engine', ws, 0, true, false, pb, '+ warm_brands_stretch' from v
-    union all select 4, '+ inbound sponsor page', ws, ib, true, false, pb, '+ inbound_brands_stretch, inbound_qualify_rate' from v
+    union all select 4, '+ inbound data room', ws, ib, true, false, pb, '+ inbound_brands_stretch, inbound_qualify_rate' from v
     union all select 5, '+ outcome add-ons', ws, ib, true, true, pb, '+ addon_attach_rate, addon_price' from v
     union all select 6, 'Stretch: + payment terms', ws, ib, true, true, ps, '+ prefest_collection_stretch' from v
   ),
@@ -244,7 +244,7 @@ $$;
 -- Standalone value of each bet (each alone vs the base pipeline with the 7-day rule; the 7-day rule vs 2025), hours, confidence, score.
 -- Score = standalone ₹ lakh (1 decimal, as shown) x confidence: high 1.0, medium 0.7, low-medium 0.5, low 0.4.
 -- Hours (GHC effort model): warm engine 2 h ask + 1 h touch per extra warm brand + deal work; payment terms 30 h; add-ons 25 h;
--- inbound page 15 h build + 1 h per inbound brand + deal work; F&B 8 h + 1 h per engaged F&B brand + deal work.
+-- inbound data room 15 h build + 1 h per inbound brand + deal work; F&B 8 h + 1 h per engaged F&B brand + deal work.
 -- Budgets [A]: acquisition ₹15,000 = warm intros ₹10,000 + inbound ₹5,000. Add-on delivery is charged to add-on revenue.
 create or replace function plan_bets(p_overrides jsonb default '{}'::jsonb)
 returns table (id text, name text, chosen boolean, adds_inr numeric, adds_lakh numeric, hours numeric, confidence numeric, confidence_label text,
@@ -261,7 +261,7 @@ language sql stable as $$
     union all select 'B2', '7-day rule', true, 2, wb, 0, 0, false, pb, 1.0, 'high', 0, 0, null, '2025', 0 from v
     union all select 'B3', 'Warm-intro engine', true, 3, ws, 0, 0, false, pb, 1.0, 'high', (ws - wb) * 2, (ws - wb), null, 'base', 10000 from v
     union all select 'B4', 'Outcome add-ons', true, 4, wb, 0, 0, true, pb, 0.4, 'low', 0, 0, 25, 'base', 0 from v
-    union all select 'B5', 'Inbound sponsor page', true, 5, wb, ib, 0, false, pb, 0.5, 'low-medium', 15, ib, null, 'base', 5000 from v
+    union all select 'B5', 'Inbound data room', true, 5, wb, ib, 0, false, pb, 0.5, 'low-medium', 15, ib, null, 'base', 5000 from v
     union all select 'X1', 'F&B package (not chosen)', false, 6, wb, 0, fe, false, pb, 0.4, 'low', 8, fe, null, 'base', 20000 from v
   ),
   r as (
@@ -440,7 +440,7 @@ begin
   ('Head', 1, 'Whole target: cash vs weekly plan, deal pace, Monday review', 'TARGET', 1),
   ('Account owners', 3, 'Pipeline: qualified brands, proposals within 7 days, MoUs', 'B2', 2),
   ('Warm intros (intro lead + 3)', 4, 'Renewal and referral asks, alumni and faculty intros', 'B3', 3),
-  ('Offer lead (inbound and add-ons)', 1, 'Inbound sponsor page, outcome add-ons, tier inventory', 'B4,B5', 4),
+  ('Offer lead (inbound and add-ons)', 1, 'Inbound data room, outcome add-ons, tier inventory', 'B4,B5', 4),
   ('Contracts', 1, 'MoUs, invoices on signing, payment terms, cash chase', 'B1', 5);
   perform set_config('sgc.skip_log', 'off', true);
 end $$;
@@ -471,7 +471,7 @@ begin
   ('addons', 'Bet 4 Outcome add-ons', 'Add-on attach rate; guardrail average deal ₹1.0L+', '25%',
      '25%+ with the average holding', 'offer to all', '10% to under 25%', 'change the add-on', 'under 10% or the average falls', 'drop',
      'hold', '15 offers', 5),
-  ('inbound_page', 'Bet 5 Inbound sponsor page', 'Inbound brands per week', '1 a week',
+  ('inbound_page', 'Bet 5 Inbound data room', 'Inbound brands per week', '1 a week',
      '2+', 'promote via partner colleges', '1 to under 2', 'promote via sponsors', 'under 1 for 3 weeks', 'stop, and move the offer lead to a co-sponsored zone pilot (e.g. mobility + F&B)',
      'hold', '3 weeks', 6),
   ('renewal_check', 'Renewal check (inside Bet 3, not a sixth bet)', 'Share of the 24 sponsors from 2025 who requalified (in talks or renewed)', '50%',
@@ -526,12 +526,12 @@ end $$;
 
 -- ---------- payment ledger (receipts, TDS, refunds, references) ----------
 -- Only VERIFIED receipts count toward the north star. A receipt after the event is kept but never counts toward it.
--- TDS withheld settles the invoice but is not cash. Refunds are a separate kind; a negative payment is rejected.
+-- North star is gross: receipts + the TDS withheld on them - refunds, shown with TDS as its own line. Refunds are a separate kind; a negative payment is rejected.
 -- The same reference imported twice is one payment (idempotent). payments.received_* is a rollup of verified receipts.
 create or replace function sync_payment_rollup() returns trigger language plpgsql as $$
 declare v_id bigint := coalesce(new.payment_id, old.payment_id); v_net numeric; v_at timestamptz; v_prev text := current_setting('sgc.skip_log', true);
 begin
-  select sum(case when kind = 'refund' then -amount_inr else amount_inr end), max(received_at) into v_net, v_at
+  select sum(case when kind = 'refund' then -amount_inr else amount_inr + tds_inr end), max(received_at) into v_net, v_at   -- gross: receipts + TDS withheld - refunds
   from payment_receipts where payment_id = v_id and verification = 'verified';
   perform set_config('sgc.skip_log', 'on', true);
   update payments set received_amount_inr = v_net, received_at = case when v_net is null then null else v_at end where id = v_id;
@@ -895,8 +895,8 @@ begin
   ('warm_min_weeks', 'Bet 3 Warm-intro engine', 'Minimum evidence: weeks of data', 2, 'week', 'and 10 asks', 41),
   ('warm_min_asks', 'Bet 3 Warm-intro engine', 'Minimum evidence: intro asks (warm brands approached)', 10, 'count', 'Fewer: insufficient data', 42),
   ('addon_min_offers', 'Bet 4 Outcome add-ons', 'Minimum evidence: proposals that offered the add-on', 15, 'count', 'Fewer: insufficient data', 51),
-  ('inbound_stop_weeks', 'Bet 5 Inbound sponsor page', 'Stop if under 1 a week for this many weeks running', 3, 'week', 'deck slide 3', 63),
-  ('inbound_min_weeks', 'Bet 5 Inbound sponsor page', 'Minimum evidence: weeks of data', 3, 'week', 'Fewer: insufficient data', 61),
+  ('inbound_stop_weeks', 'Bet 5 Inbound data room', 'Stop if under 1 a week for this many weeks running', 3, 'week', 'deck slide 3', 63),
+  ('inbound_min_weeks', 'Bet 5 Inbound data room', 'Minimum evidence: weeks of data', 3, 'week', 'Fewer: insufficient data', 61),
   ('pace_scale_weeks', 'Target pace', 'Scale only when ahead of pace this many weeks running', 2, 'week', 'Then re-check the target; never raised automatically', 15),
   ('warm_need_per_week', 'Bet 3 Warm-intro engine', 'Need: new warm brands per week', 2, 'count', '>= 2 for 2 weeks = scale', 40),
   ('warm_stop_below', 'Bet 3 Warm-intro engine', 'Stop if below this many per week', 1, 'count', '1 to < 2 = change', 41),
@@ -904,8 +904,8 @@ begin
   ('addon_need', 'Bet 4 Outcome add-ons', 'Need: share of proposals with an add-on (attach rate)', 0.25, 'ratio', '>= 25% scale', 50),
   ('addon_stop_below', 'Bet 4 Outcome add-ons', 'Stop if the attach rate is below this', 0.10, 'ratio', '10% to < 25% change', 51),
   ('addon_avg_deal_floor', 'Bet 4 Outcome add-ons', 'Guardrail: average cash deal at least (INR)', 100000, 'inr', 'Below it = change', 52),
-  ('inbound_need_per_week', 'Bet 5 Inbound sponsor page', 'Need: new inbound brands per week', 1, 'count', 'average of the last 2 weeks; 1 to < 2 on target', 60),
-  ('inbound_scale_per_week', 'Bet 5 Inbound sponsor page', 'Scale at this many inbound brands per week', 2, 'count', '>= 2 scale', 61),
+  ('inbound_need_per_week', 'Bet 5 Inbound data room', 'Need: new inbound brands per week', 1, 'count', 'average of the last 2 weeks; 1 to < 2 on target', 60),
+  ('inbound_scale_per_week', 'Bet 5 Inbound data room', 'Scale at this many inbound brands per week', 2, 'count', '>= 2 scale', 61),
   ('deadline_last_proposal_days', 'Deadlines', 'Last proposal date: days before the event (T-40)', 40, 'days', 'Red if still prospecting or contacted', 70),
   ('deadline_sign_by_days', 'Deadlines', 'Sign-by date for payment terms: days before the event (T-35)', 35, 'days', 'Red if not confirmed (net-14 must fall due before T-7)', 71),
   ('deadline_mou_lock_days', 'Deadlines', 'MoU lock: days before the event (T-30)', 30, 'days', 'Red if not confirmed', 72),
@@ -938,7 +938,7 @@ begin
   ('B1', 1, 'Payment terms', 'Sign-by target of T-35; invoice on signing; net-14, and deals signed after T-35 move to net-7; bonus deliverable for 100% paid within 7 days of the MoU', 0, 'medium (0.7)', 0, 'T03',
      (select owner_name from list_owners() where owner_id = 'T03'), 'payment_terms', 'At T-30: value of signed cash scheduled (due) before T-7', '85%',
      'payment_on_time', 'During collection: matured invoices paid on time', '85% (plan assumes 97% [A])', 'Under 70% scheduled at T-30: ask 50% upfront', 'Contracts',
-     '9 of 25 deals in 2025 came in the last 30 days. Net-14 on 2025 signing dates would have landed 87% of cash before the fest (21 days: 71%)'),
+     '9 of 25 deals in 2025 came in the last 30 days. Net-14 on 2025 signing dates would have landed 87% of cash before the fest (21 days: 71%). With net-7 after T-35, 100% falls due, but 85% received is the plan: some sponsors refuse net-7 or pay late'),
   ('B2', 2, '7-day rule', 'Every qualified brand gets a proposal within 7 days of qualifying', 0, 'high (1.0)', 0, 'T05',
      (select owner_name from list_owners() where owner_id = 'T05'), 'seven_day', 'Primary SLA: proposal within 7 days of qualifying (2025: 1 of 60)', '80%',
      'seven_day_coverage', 'Coverage: qualified brands that get a proposal', '90%', 'Under 50% for 2 weeks: the head takes the backlog', 'Account owners',
@@ -951,7 +951,7 @@ begin
      (select owner_name from list_owners() where owner_id = 'T02'), 'addons', 'Attach rate (proposals with an add-on)', '25%',
      null, 'Guardrail: average cash deal', '>= ₹1.0L', 'Under 10% or the average falls: drop the add-on', 'Offer lead',
      'Delivery ~₹10,000 per add-on [A], charged against add-on revenue. Untested: 2025''s one upsell (Beardo''s add-on) was lost'),
-  ('B5', 5, 'Inbound sponsor page', 'Inbound data room: "from" prices, a form, and verified audience counts by day (2,050 visitors, 2,775 visitor-days)', 0, 'low-medium (0.5)', 0, 'T02',
+  ('B5', 5, 'Inbound data room', 'Inbound data room: "from" prices, a form, and verified audience counts by day (2,050 visitors, 2,775 visitor-days)', 0, 'low-medium (0.5)', 0, 'T02',
      (select owner_name from list_owners() where owner_id = 'T02'), 'inbound_page', 'Inbound brands per week -> meeting rate', '1 per week',
      null, null, null, '<1 a week for 3 weeks: stop, and move the offer lead to a co-sponsored zone pilot (e.g. mobility + F&B)', 'Offer lead',
      'Leads qualified within 7 days, as bet 2'),
@@ -970,7 +970,7 @@ begin
      'Not scored: nothing in the data or GHC deals to size it. Revisit if a 2026 brand asks for CSR terms', 3),
   ('X4', 'F&B package', (select score from plan_bets() where id = 'X1'),
      '[D] 16 engaged F&B brands; [A] 4 of 16 would qualify',
-     'Lowest score (0.40): +₹1.0L at low (0.4) confidence for 65 h and ₹20,000, about half of the inbound page', 4),
+     'Lowest score (0.40): +₹1.0L at low (0.4) confidence for 65 h and ₹20,000, about half of the inbound data room', 4),
   ('X5', 'In-kind counted as cash', null, '[D] 4 of 24 2025 deals were in-kind (₹2.4L reported value)',
      'Never: in-kind does not count toward the cash target. Move 5 of the ~10 in-kind people to warm sourcing [G]', 5);
   perform set_config('sgc.skip_log', 'off', true);
@@ -996,7 +996,7 @@ begin
 end $$;
 
 -- ---------- budgets and costs ----------
--- Bet budgets are [A] from the deck: acquisition ₹15,000 = warm intros ₹10,000 + inbound page ₹5,000; payment terms, 7-day rule and
+-- Bet budgets are [A] from the deck: acquisition ₹15,000 = warm intros ₹10,000 + inbound data room ₹5,000; payment terms, 7-day rule and
 -- add-ons ₹0 (add-on delivery, ~₹10,000 each, is charged against add-on revenue). Campaign budgets and cost lines are SIMULATED.
 create or replace function seed_budgets_costs() returns void language plpgsql as $$
 begin

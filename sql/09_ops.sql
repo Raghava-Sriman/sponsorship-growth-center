@@ -60,10 +60,10 @@ create or replace function mark_data_clean() returns void language sql as $$ upd
 -- Known free limits: Gemini 20 requests per model per day (Pacific day); OpenRouter free models 50 requests per day for the account;
 -- Groq 1,000 requests per model per day. A provider is skipped at 90% of its limit, or once it has answered 429 today.
 create or replace function llm_limit(p_provider text) returns int language sql immutable as $$
-  select case p_provider when 'gemini' then 20 when 'openrouter' then 50 when 'groq' then 1000 else 50 end
+  select case when p_provider like 'gemini%' then 20 when p_provider = 'openrouter' then 50 when p_provider = 'groq' then 1000 else 50 end
 $$;
 create or replace function llm_day(p_provider text) returns date language sql stable as $$
-  select case when p_provider = 'gemini' then (now() at time zone 'America/Los_Angeles')::date else (now() at time zone 'UTC')::date end
+  select case when p_provider like 'gemini%' then (now() at time zone 'America/Los_Angeles')::date else (now() at time zone 'UTC')::date end
 $$;
 -- Reserve one call: true (and counted) if under 90% of the limit and not exhausted; false = use the next model or provider.
 create or replace function llm_reserve(p_provider text, p_model text) returns boolean language plpgsql as $$

@@ -52,7 +52,7 @@ export default async function Budgets({ searchParams }: { searchParams: Promise<
       <Note tone="warn">The dataset has no costs or budgets. Seeded amounts are <b>simulated placeholders</b> and labelled so; replace them with real figures below. An edited or added row becomes &ldquo;entered&rdquo;.</Note>
       <Card title="By campaign" subtitle={`Cost per ₹ confirmed = total cost ÷ confirmed value; cost per ₹ collected = total cost ÷ verified cash received before the fest (simulated payments). Net cash contribution = cash collected minus total cost. ${coldRaised}`}>{table(camps, true)}
         <p className="mt-2 text-xs text-muted">Historical ROI: <b>unknown</b>. The dataset has no historical spend, so no 2025 return can be computed. The costs above are simulated [S] placeholders you can replace.</p></Card>
-      <Card title="By initiative (2026 bets)" subtitle="Bet budgets are assumptions [A] from the deck: acquisition ₹15,000 = warm intros ₹10,000 + inbound page ₹5,000; payment terms, 7-day rule and add-ons ₹0. Add-on delivery (~₹10,000 each [A]) is charged against add-on revenue, not this budget.">{table(inits, false)}</Card>
+      <Card title="By initiative (2026 bets)" subtitle="Bet budgets are assumptions [A] from the deck: acquisition ₹15,000 = warm intros ₹10,000 + inbound data room ₹5,000; payment terms, 7-day rule and add-ons ₹0. Add-on delivery (~₹10,000 each [A]) is charged against add-on revenue, not this budget.">{table(inits, false)}</Card>
       <Card title="Cost lines" subtitle="Categories: collateral, activation delivery, stall, travel.">
         <TableWrap>
           <table className="data">

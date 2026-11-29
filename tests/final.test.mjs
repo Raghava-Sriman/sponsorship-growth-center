@@ -79,7 +79,7 @@ describe('payment ledger: E09 E12 E14 E22 E34 E35, TDS, verification, refunds', 
     await clearInvoice(id, 100000);
     await db.query(`select record_payment($1, 30000, '2025-03-01T12:00:00+05:30', 'UTR-A')`, [id]);
     await db.query(`select record_payment($1, 30000, '2025-03-02T12:00:00+05:30', 'UTR-B')`, [id]);
-    const o = (await all(`select p.invoice_amount_inr - rcpt_net(p.id, date '2025-04-20') - rcpt_tds(p.id, date '2025-04-20') open from payments p where p.id = $1`, [id]))[0];
+    const o = (await all(`select p.invoice_amount_inr - rcpt_gross(p.id, date '2025-04-20') open from payments p where p.id = $1`, [id]))[0];
     assert.equal(Number(o.open), 40000);
   }));
   test('E22: a verified Rs 1L-style payment adds to receipts and lowers the open balance by the same amount', async () => tx(async () => {
@@ -120,7 +120,7 @@ describe('payment ledger: E09 E12 E14 E22 E34 E35, TDS, verification, refunds', 
     assert.equal(Number((await all(`select count(*)::int n from payment_receipts where reference = 'UTR-DUP'`))[0].n), 1);
     assert.equal(Number((await cash()).received_before_event_inr), Number(c1.received_before_event_inr));
   }));
-  test('unverified receipts do not count until verified; TDS settles the invoice but is not cash', async () => tx(async () => {
+  test('unverified receipts do not count until verified; the north star is gross: verified receipts plus TDS withheld, TDS shown as its own line', async () => tx(async () => {
     const id = await firstInvoice();
     await clearInvoice(id, 100000);
     const c0 = await cash();
@@ -130,9 +130,11 @@ describe('payment ledger: E09 E12 E14 E22 E34 E35, TDS, verification, refunds', 
     assert.equal(Number(c1.unverified_inr), 45000);
     await db.query(`select verify_payment($1)`, [r.id]);
     const c2 = await cash();
-    assert.equal(Number(c2.received_before_event_inr) - Number(c0.received_before_event_inr), 45000);   // net cash only
-    assert.equal(Number(c2.tds_withheld_inr), 5000);
-    assert.equal(Number(c0.invoiced_unpaid_inr) - Number(c2.invoiced_unpaid_inr), 50000);               // net + TDS settle the invoice
+    assert.equal(Number(c2.received_before_event_inr) - Number(c0.received_before_event_inr), 50000);   // gross: Rs 45,000 in the bank + Rs 5,000 TDS withheld
+    assert.equal(Number(c2.tds_withheld_inr) - Number(c0.tds_withheld_inr), 5000);                      // TDS is its own line
+    assert.equal(Number(c0.invoiced_unpaid_inr) - Number(c2.invoiced_unpaid_inr), 50000);               // the same Rs 50,000 settles the invoice
+    await db.query(`select record_refund($1, 10000, '2025-03-05T12:00:00+05:30', 'UTR-RF-TDS')`, [id]);
+    assert.equal(Number((await cash()).received_before_event_inr) - Number(c0.received_before_event_inr), 40000);   // minus refunds
   }));
   test('the ledger sums to the same north star as before the ledger existed (seed: 20 Apr, 14 paid cash invoices)', async () => {
     const c = await cash('2025-04-20');

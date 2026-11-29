@@ -1,5 +1,5 @@
 import { rpc } from '@/lib/server/db';
-import { inr, pct } from '@/lib/format';
+import { inr, pct, CASH_DEFINITION } from '@/lib/format';
 import { Card, ErrorBox, Note, PageHeader, Pill, SimulatedBadge, TableWrap } from '@/components/ui';
 import { ScenarioBars } from '@/components/charts';
 import { AssumptionRow } from '@/components/editors';
@@ -14,8 +14,8 @@ const score = (v: unknown) => String(Number(Number(v).toPrecision(2)));
 const L = (v: unknown) => `₹${f1(v)}L`;
 const TAG: Record<string, string> = { dataset: '[D]', 'GHC experience': '[G]', assumption: '[A]' };
 
-const FUNNEL_COLS = ['2025', 'Base', 'Stretch'];
-const NORTH_STAR = 'Verified monetary receipts before the fest starts; excludes in-kind and unpaid; gross, TDS tracked separately.';
+const FUNNEL_COLS = ['2025', 'Low', 'Base', 'Stretch'];
+const NORTH_STAR = CASH_DEFINITION;
 
 export default async function Plan({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
@@ -55,23 +55,24 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
         subtitle={<>Computed live in SQL (plan_scenarios, plan_2026, plan_bets, plan_capacity) from the assumptions table: an exact port of <code>sponsor_model_v5.py</code>.
           Every number is a plan figure. Tags: [D] dataset, [G] GHC experience, [A] assumption, [S] simulated.</>} />
 
-      <Card tour="plan-funnel" title="2026 funnel (deck slide 1): 2025 / base / stretch" subtitle="The same model, one row per funnel stage. Conversations = prospects x 39/44 positive replies [D]; proposals = deals; stretch signed = 25 x 96% + 24 x 50% x 0.96.">
+      <Card tour="plan-funnel" title="2026 funnel (deck slide 1): 2025 / low / base / stretch" subtitle="The same model, one row per funnel stage; counts are rounded and the unrounded deals are shown under Signed. Conversations = prospects x 39/44 positive replies [D]; proposals = the model's opportunities.">
         <TableWrap>
           <table className="data" data-testid="plan-funnel">
             <thead><tr><th>Stage</th>{FUNNEL_COLS.map((c) => <th key={c} className="r">{c === '2025' ? '2025' : c}</th>)}</tr></thead>
             <tbody>
               {([
                 ['Prospects (warm + inbound brands)', 'prospects', 0], ['Conversations (positive replies)', 'conversations', 0], ['Qualified', 'qualified', 0],
-                ['Proposals', 'deals', 0], ['Signed', 'deals', 0],
+                ['Proposals', 'opportunities', 0], ['Signed', 'deals', 0],
               ] as [string, string, number][]).map(([lbl, k]) => (
-                <tr key={k}><td>{lbl}</td>{FUNNEL_COLS.map((c) => <td key={c} className="r">{Math.round(Number(byScen(c)?.[k] ?? 0))}</td>)}</tr>
+                <tr key={lbl}><td>{lbl}</td>{FUNNEL_COLS.map((c) => <td key={c} className="r">{Math.round(Number(byScen(c)?.[k] ?? 0))}{lbl === 'Signed' && <span className="ml-1 text-[10px] font-normal text-muted" title="unrounded">({f1(byScen(c)?.deals)})</span>}</td>)}</tr>
               ))}
               <tr><td>Signed cash</td>{FUNNEL_COLS.map((c) => <td key={c} className="r">{L(byScen(c)?.signed_cash_lakh)}</td>)}</tr>
               <tr className="font-semibold"><td>Cash before fest</td>{FUNNEL_COLS.map((c) => <td key={c} className="r">{L(byScen(c)?.collected_lakh)}</td>)}</tr>
             </tbody>
           </table>
         </TableWrap>
-        <p className="mt-2 text-[11px] text-muted">Cash before fest is the north star: {NORTH_STAR}</p>
+        <p className="mt-2 text-xs text-muted" data-testid="funnel-formulas"><b>Signed:</b> low = {f1(byScen('Low').opportunities)} proposals × 40% × 0.96 = {f1(byScen('Low').deals)}; base = {Math.round(Number(byScen('Base').opportunities))} × 60% × 0.96 = {f1(byScen('Base').deals)}; stretch = 25 × 96% + 24 × 50% × 0.96 = {f1(byScen('Stretch').deals)} (the 0.96 is 1 less the 1-in-25 withdrawal rate [D]).</p>
+        <p className="mt-1 text-[11px] text-muted">Cash before fest is the north star: {NORTH_STAR}</p>
       </Card>
 
       <Card tour="plan-scenarios" title="Scenarios: expected cash before the fest (signed cash in brackets)" subtitle="Change any assumption below and every number on this page recalculates.">
@@ -180,7 +181,7 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
           <table className="data">
             <tbody>
               <tr><td>Warm-intro engine (travel)</td><td className="r">{inr(chosen.find((b) => b.id === 'B3')?.budget_inr)}</td></tr>
-              <tr><td>Inbound sponsor page</td><td className="r">{inr(chosen.find((b) => b.id === 'B5')?.budget_inr)}</td></tr>
+              <tr><td>Inbound data room</td><td className="r">{inr(chosen.find((b) => b.id === 'B5')?.budget_inr)}</td></tr>
               <tr><td>Payment terms, 7-day rule, add-ons</td><td className="r">₹0</td></tr>
               <tr className="font-semibold"><td>Acquisition budget</td><td className="r">{inr(chosen.reduce((s, b) => s + Number(b.budget_inr), 0))}</td></tr>
             </tbody>
@@ -220,7 +221,7 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
           </form>
           <p className="mt-2 text-xs text-muted">At net-{av('payment_terms_2026_days')}, {pct(terms2026?.share)} of 2025 cash would have arrived before the fest. {terms2026?.signed_by_sign_by} of 20 cash deals were signed by T-35 in 2025.
             Change the 2026 terms or sign-by date in the assumptions table.</p>
-          {policy && <p className="mt-2 text-xs text-muted"><b>Policy test:</b> sign-by target T-35, invoice on signing, net-14, and deals signed after T-35 move to net-7. On the 2025 signing dates {pct(policy.share)} of cash value falls due before the fest (flat net-14: {pct(policy.flat14_share)}; flat 21 days: {pct(policy.flat21_share)}). {policy.late_deals} of {policy.deals} cash deals (₹{(Number(policy.late_value_inr) / 1e5).toFixed(2).replace(/0$/, '')}L) signed after T-35, which is why outreach starts at T-100. Simulated payments.</p>}
+          {policy && <p className="mt-2 text-xs text-muted"><b>Policy test:</b> sign-by target T-35, invoice on signing, net-14, and deals signed after T-35 move to net-7. On the 2025 signing dates {pct(policy.share)} of cash value falls due before the fest (flat net-14: {pct(policy.flat14_share)}; flat 21 days: {pct(policy.flat21_share)}). {policy.late_deals} of {policy.deals} cash deals (₹{(Number(policy.late_value_inr) / 1e5).toFixed(2).replace(/0$/, '')}L) signed after T-35, which is why outreach starts at T-100. <b>The plan counts on 85% received, not 100%</b>, even though 100% falls due: some sponsors refuse net-7 or pay late. Simulated payments.</p>}
         </Card>
       </div>
 

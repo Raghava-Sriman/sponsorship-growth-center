@@ -1,5 +1,5 @@
 import { rpc, rpcOne } from '@/lib/server/db';
-import { parseAsOf, inr, istDate, pct, isReviewMode } from '@/lib/format';
+import { parseAsOf, inr, istDate, pct, isReviewMode, CASH_DEFINITION } from '@/lib/format';
 import { Sim, Card, ErrorBox, Note, PageHeader, SimulatedBadge, Stat, TableWrap } from '@/components/ui';
 import { NumberEdit, PaymentRow } from '@/components/editors';
 import { LedgerPanel } from '@/components/ledger';
@@ -42,14 +42,15 @@ export default async function Payments({ searchParams }: { searchParams: Promise
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span>Days from invoice to due date:</span>
             <NumberEdit action="update_setting" keyName="payment_terms_days" value={Number(c.payment_terms_days)} width="w-16" suffix="days" />
-            <span className="text-xs text-muted">With {c.payment_terms_days} days: {inr(c.received_before_event_inr)} of {inr(c.signed_cash_inr)} signed cash is received before the event.</span>
+            <span className="text-xs text-muted" data-testid="cash-def">{CASH_DEFINITION} With {c.payment_terms_days} days: {inr(c.received_before_event_inr)} of {inr(c.signed_cash_inr)} signed cash is received before the event.</span>
           </div>
         </Card>
       )}
       {c && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <Stat label="Invoiced" value={<>{inr(c.invoiced_inr)}<Sim /></>} sub={`${c.invoices} invoices`} />
-          <Stat label="Received before event" value={<>{inr(c.received_before_event_inr)}<Sim /></>} sub={`${c.paid_before_event_invoices} invoices · ${pct(c.collected_vs_plan)} of plan · due before event ${inr(c.due_before_event_inr)}`} />
+          <Stat label="Cash received before the fest (gross) [S]" value={<>{inr(c.received_before_event_inr)}<Sim /></>} sub={`${c.paid_before_event_invoices} invoices · ${pct(c.collected_vs_plan)} of plan · due before event ${inr(c.due_before_event_inr)}`} />
+          <Stat label="of which TDS withheld [S]" value={<>{inr(c.tds_withheld_inr)}<Sim /></>} sub="counted in the gross figure, tracked as its own line" />
           <Stat label="Invoiced, unpaid" value={<>{inr(c.invoiced_unpaid_inr)}<Sim /></>} tone="warn" />
           <Stat label="Overdue" value={<>{inr(c.overdue_unpaid_inr)}<Sim /></>} tone="bad" />
         </div>

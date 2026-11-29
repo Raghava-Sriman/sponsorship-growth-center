@@ -3,7 +3,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ProviderError, toOpenAITools, toOpenAIMessages, fromOpenAIMessage, openAIComplete, pickGroqModels, pickOpenRouterModels,
-  runFallback, allQuota, classifyHttp, PROVIDER_ORDER, UNAVAILABLE_MESSAGE,
+  runFallback, allQuota, classifyHttp, PROVIDER_ORDER, UNAVAILABLE_MESSAGE, budgetAlias, providerLabel, geminiKeyEnv,
 } from '../lib/server/llm.ts';
 import { compactSystemPrompt, toolNamesForQuestion } from '../lib/server/slim.ts';
 
@@ -137,7 +137,27 @@ describe('model pickers (live lists)', () => {
 
 describe('fallback driver', () => {
   const fail = (kind, msg = 'x') => async () => { throw new ProviderError(kind, msg); };
-  test('order is Gemini, OpenRouter, Groq', () => assert.deepEqual(PROVIDER_ORDER, ['gemini', 'openrouter', 'groq']));
+  test('order is Gemini key 1, Gemini key 2, OpenRouter, Groq (then data-only mode)', () => assert.deepEqual(PROVIDER_ORDER, ['gemini', 'gemini2', 'openrouter', 'groq']));
+  test('aliases and footer labels: the budget alias is gemini-1 / gemini-2 (never the key); the footer says which key answered', () => {
+    assert.deepEqual(['gemini', 'gemini2', 'openrouter', 'groq'].map(budgetAlias), ['gemini-1', 'gemini-2', 'openrouter', 'groq']);
+    assert.deepEqual(['gemini', 'gemini2', 'openrouter', 'groq'].map(providerLabel), ['Gemini · key 1', 'Gemini · key 2', 'OpenRouter', 'Groq']);
+    assert.deepEqual(['gemini', 'gemini2', 'openrouter'].map(geminiKeyEnv), ['GEMINI_API_KEY', 'GEMINI_API_KEY_2', 'GEMINI_API_KEY']);
+  });
+  test('key 1 fails (429, 5xx, timeout, auth) -> key 2 answers; the whole question reruns on key 2 only', async () => {
+    for (const kind of ['quota', 'error', 'malformed', 'config']) {
+      const runs = [];
+      const r = await runFallback(PROVIDER_ORDER, async (p) => { runs.push(p); if (p === 'gemini') throw new ProviderError(kind, 'x'); return { answeredBy: p }; });
+      assert.equal(r.provider, 'gemini2', kind);
+      assert.deepEqual(runs, ['gemini', 'gemini2']);
+      assert.deepEqual(r.value, { answeredBy: 'gemini2' });
+    }
+  });
+  test('key 1 and key 2 fail -> OpenRouter; then OpenRouter fails -> Groq; then Groq fails -> data-only (no provider)', async () => {
+    const chain = async (failing) => { const runs = []; const r = await runFallback(PROVIDER_ORDER, async (p) => { runs.push(p); if (failing.includes(p)) throw new ProviderError('quota', 'x', 429); return p; }); return { provider: r.provider, runs }; };
+    assert.deepEqual(await chain(['gemini', 'gemini2']), { provider: 'openrouter', runs: ['gemini', 'gemini2', 'openrouter'] });
+    assert.deepEqual(await chain(['gemini', 'gemini2', 'openrouter']), { provider: 'groq', runs: ['gemini', 'gemini2', 'openrouter', 'groq'] });
+    assert.deepEqual(await chain(['gemini', 'gemini2', 'openrouter', 'groq']), { provider: null, runs: ['gemini', 'gemini2', 'openrouter', 'groq'] });
+  });
   test('first provider that completes wins; later providers are not called', async () => {
     const called = [];
     const r = await runFallback(PROVIDER_ORDER, async (p) => { called.push(p); return `answer from ${p}`; });
@@ -148,22 +168,22 @@ describe('fallback driver', () => {
     for (const kind of ['quota', 'error', 'malformed']) {
       const called = [];
       const r = await runFallback(PROVIDER_ORDER, async (p) => { called.push(p); if (p === 'gemini') throw new ProviderError(kind, 'x'); return p; });
-      assert.equal(r.provider, 'openrouter', kind);
-      assert.deepEqual(called, ['gemini', 'openrouter']);
+      assert.equal(r.provider, 'gemini2', kind);
+      assert.deepEqual(called, ['gemini', 'gemini2']);
       assert.equal(r.failures[0].kind, kind);
     }
   });
-  test('two failures reach Groq (last); no mixing: each provider gets its own fresh run', async () => {
+  test('three failures reach Groq (last); no mixing: each provider gets its own fresh run', async () => {
     const runs = [];
     const r = await runFallback(PROVIDER_ORDER, async (p) => { runs.push(p); if (p !== 'groq') throw new ProviderError('error', 'x'); return { used: p }; });
     assert.equal(r.provider, 'groq');
     assert.deepEqual(r.value, { used: 'groq' });
-    assert.deepEqual(runs, ['gemini', 'openrouter', 'groq']);
+    assert.deepEqual(runs, ['gemini', 'gemini2', 'openrouter', 'groq']);
   });
-  test('all three fail: no provider, three failures recorded, quota detection', async () => {
+  test('all providers fail: no provider, one failure per entry, quota detection', async () => {
     const r = await runFallback(PROVIDER_ORDER, async (p) => fail('quota', p)());
     assert.equal(r.provider, null);
-    assert.equal(r.failures.length, 3);
+    assert.equal(r.failures.length, PROVIDER_ORDER.length);
     assert.ok(allQuota(r.failures));
     const r2 = await runFallback(PROVIDER_ORDER, async (p) => (p === 'groq' ? fail('error')() : fail('quota')()));
     assert.ok(!allQuota(r2.failures));

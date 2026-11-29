@@ -13,7 +13,7 @@ export async function POST(req: Request) {
     let sid = (cookie.match(/(?:^|; )sgc_sid=([a-zA-Z0-9-]{8,64})/) || [])[1];
     const fresh = !sid;
     if (!sid) sid = crypto.randomUUID();
-    const result = await chat({ contents: body.contents ?? [], message, asOf: body.asOf, provider: typeof body.provider === 'string' ? body.provider : undefined, sid });
+    const result = await chat({ contents: body.contents ?? [], message, asOf: body.asOf, provider: typeof body.provider === 'string' ? body.provider : undefined, sid, mockFail: Array.isArray(body.mockFail) ? body.mockFail.map(String) : undefined });
     const res = NextResponse.json(result);
     if (fresh) res.cookies.set('sgc_sid', sid, { path: '/', httpOnly: true, sameSite: 'lax', maxAge: 60 * 60 * 24 * 30 });
     return res;

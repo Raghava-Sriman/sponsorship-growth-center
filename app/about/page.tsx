@@ -1,4 +1,5 @@
 import { Card, Note, PageHeader } from '@/components/ui';
+import { CASH_DEFINITION } from '@/lib/format';
 
 export const dynamic = 'force-static';
 
@@ -34,7 +35,7 @@ export default function About() {
           <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
             <li><b>Current state vs ever reached:</b> &ldquo;confirmed&rdquo; is the latest stage on the date; &ldquo;proposals&rdquo; counts deals that ever reached the proposal stage by the date.</li>
             <li><b>Brands vs deals:</b> prospects, replies, qualified and idle are distinct brands; proposals, confirmed and pipeline are deals. Repeated outreach is not a new brand.</li>
-            <li><b>North star:</b> verified net cash received up to the event start (12 Apr 2025, 10:00 IST). In-kind, unpaid, pending and post-event receipts never count; TDS withheld is tracked separately. A confirmed value is a reported value, not cash.</li>
+            <li><b>North star:</b> {CASH_DEFINITION} The number is verified receipts plus the TDS withheld on those receipts, minus refunds, up to the event start (12 Apr 2025, 10:00 IST); TDS withheld is shown as its own line. Pending and post-event receipts never count. A confirmed value is a reported value, not cash.</li>
             <li><b>Forecast cash before the fest</b> = verified receipts + unpaid signed balance x p(paid on time) + open deal value x p(close in time) x p(paid on time). p(close in time) = shrunk rate x stage factor x time factor, from history before the date only. One engine feeds every page and Copilot.</li>
             <li><b>Missing is unknown, never 0;</b> a zero denominator is &ldquo;not applicable&rdquo;. Money is held in whole rupees (integer paise would add no precision here).</li>
             <li><b>Activations</b> record an association with attendee campaigns, not causal uplift.</li>

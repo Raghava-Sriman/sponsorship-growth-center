@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { act } from '@/lib/client';
 import { istDate, parseAsOf } from '@/lib/format';
 import { addDays } from '@/lib/dates';
+import { providerLabel } from '@/lib/server/llm';
 
 type ToolCall = { name: string; args: Record<string, unknown>; rows: number; error?: string; as_of?: string; functions?: string[]; sample?: string };
 type DraftTask = { title: string; description?: string | null; owner_id: string | null; owner_name: string | null; due_date: string;
@@ -164,7 +165,7 @@ export default function ChatPanel() {
                 {m.role === 'user' ? m.text : (
                   <div className={m.error ? 'text-bad' : m.notice ? 'rounded-lg border border-warn/40 bg-warn-bg p-2 text-warn' : ''}>
                     <Markdown text={m.text} />
-                    {m.model && <div className="mt-1 text-[10px] text-muted">answered by {m.provider ? `${m.provider} · ` : ''}{m.model}{m.cached ? ' · cached answer (same question, same date, data unchanged)' : ''} · tags: D = data, A = assumption, G = GHC experience, S = simulated</div>}
+                    {m.model && <div className="mt-1 text-[10px] text-muted">answered by {m.provider ? `${providerLabel(m.provider)} · ` : ''}{m.model}{m.cached ? ' · cached answer (same question, same date, data unchanged)' : ''} · tags: D = data, A = assumption, G = GHC experience, S = simulated</div>}
                     {m.dataOnly && <div className="mt-1 text-[10px] text-muted">AI unavailable: numbers from the app&apos;s SQL, summary written by code · tags: D = data, A = assumption, G = GHC experience, S = simulated</div>}
                     {!m.error && !m.notice && (
                       <div className="mt-1 flex flex-wrap gap-2">

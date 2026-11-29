@@ -5,6 +5,18 @@ Legend: **done** / **pending (needs you)**. The audit taken before any change is
 
 Test names below are from `tests/metrics.test.mjs` unless stated. `npm test`: 181 / 181 pass. Data checks page: 27 / 27 pass (production).
 
+## SYNC PASSES (29 Nov 2026): status
+
+| Item | Status | Evidence |
+|---|---|---|
+| Deck sync: bet 3, 4, 5 wording, inbound stop action, payment-terms policy test (100% due; 87% flat net-14; 71% at 21 days) | done | DECISIONS 160; test "payment policy"; Plan page |
+| Second Gemini key as a fallback: chain key 1 -> key 2 -> OpenRouter -> Groq -> data-only; per-alias budgets; footer shows the key | done | README "Chatbot on free tiers"; `tests/llm.test.mjs`, `tests/metrics.test.mjs` (alias budgets), `scripts/chat-mock-test.mjs` (5 chain checks) |
+| Plan funnel = deck slide 1 with a Low column (proposals 25 / 32 / 49 / 49, signed 24 / 12 / 28 / 36) and the formulas | done | Plan page `plan-funnel`, `funnel-formulas` |
+| Cash definition (deck wording) on home, Collections, Plan, Results, About, README, Copilot prompt; north star gross = receipts + TDS - refunds; TDS its own line | done | `CASH_DEFINITION` in `lib/format.ts`; test "unverified receipts ... gross" |
+| Payment terms: 85% received is the plan although 100% falls due | done | Plan page, bet 1 mechanism, README |
+| Bet 5 named "Inbound data room" everywhere | done | `grep` clean; tests updated |
+| Repository cleanup (working logs removed, old deck versions untracked, secrets absent from history) | done | see FINAL_REPORT |
+
 ## FINISH RUN (29 Nov 2026): status
 
 | # | Item | Status | Evidence / reason |
@@ -167,7 +179,7 @@ Legend: **done** / **partial** / **deferred** (with reason) / **pending (needs y
 | B2 7-day rule: proposal within 7 days (2025: 1 of 60) + idle (target 0); auto-assign to fewest open opps; escalate day 7; 84 h | done | `get_seven_day_rule`, `get_rebalance_plan`; Pipeline "Assign to" column; tests "7-day rule…", "rebalance…" |
 | B3 warm-intro engine: warm brands/week need 2 → meetings; sourcing 24 × 2 × 30% ≈ 15; 170 h | done | flag `warm_intros`; initiative mechanism text |
 | B4 outcome add-ons: attach 25%, guardrail avg deal ≥ ₹1.0L; 25 h | done | flag `addons` (insufficient data in 2025) |
-| B5 inbound page: inbound brands/week need 1 → meeting rate; 85 h | done | flag `inbound_page`; test "inbound page KPI" |
+| B5 inbound data room: inbound brands/week need 1 → meeting rate; 85 h | done | flag `inbound_page`; test "inbound page KPI" |
 | Whole-target row: owner head; cash vs weekly plan; pace 8 by T-45, 18 by T-30 | done | `TARGET` initiative; `get_cash_plan`, `get_pace`; test "pace milestones" |
 | Considered, not chosen (cold 20-brand test, decoy pricing, CSR, F&B 0.4, in-kind as cash) | done | `considered_bets`; test "considered, not chosen" |
 | Non-overlapping bands; insufficient data under 10 proposals / 3 weeks | done | `get_decision_flags`, thresholds `min_sample`, `min_weeks`; test "slide-3 flags: … non-overlapping bands" |

@@ -295,7 +295,7 @@
                         "action": "Not enough evidence yet: needs 10 matured invoices"
                       },
                       {
-                        "bet": "Bet 5 Inbound sponsor page",
+                        "bet": "Bet 5 Inbound data room",
                         "metric": "3 last week, 1 the week before, 2 the week before that (2.0 a week); 15 inbound brands so far; season week 9",
                         "flag": "scale",
                         "action": "Promote via partner colleges"
@@ -1218,7 +1218,7 @@
                         "running_total_lakh_text": "₹19.2L"
                       },
                       {
-                        "step": "+ inbound sponsor page",
+                        "step": "+ inbound data room",
                         "adds_lakh": 1.5,
                         "adds_lakh_text": "₹1.5L",
                         "running_total_lakh": 20.7,
@@ -1290,7 +1290,7 @@
                       },
                       {
                         "id": "B5",
-                        "name": "Inbound sponsor page",
+                        "name": "Inbound data room",
                         "chosen": true,
                         "standalone_lakh": 1.5,
                         "standalone_lakh_text": "₹1.5L",
@@ -1882,5 +1882,5 @@
       "drafts": []
     }
   ],
-  "logic_version": "d79412efdebd"
+  "logic_version": "6a49c51ca63f"
 }

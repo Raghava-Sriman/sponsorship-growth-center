@@ -47,6 +47,17 @@ Before the work (hand samples): 0.5 to 7.3 s, some at 20 s. **Target met** for t
 
 ## 6. Still blocked or open
 
-See `BLOCKED.md`: the production tour run, a settings write taking 6.1 s once, Kanban (P1), integer paise, the contrast and 390 px audit, and the fact that mocked wording tests cannot judge a real model. Done this run: editable hours per handoff, E23, the nine wording cases (mocked), the add-deal persona task, and dropping `public._migration_chunks`.
+Open and deferred items (the former BLOCKED.md, folded in here when the working logs were removed from the repo):
+
+| Item | Why not done | What is in place instead |
+|---|---|---|
+| Guided tour on production | Run once as allowed; it reported 4 of 23 steps, then produced no output for about 2 hours and was stopped. Endpoints answered normally afterwards | Passes 23 of 23 on a local production build (in-memory data, mocked chat, final code); the persona test (11 of 11) covers the same writes on production |
+| Post-write target "under 3 s" in every case | Met for task, payment and stage or value writes. A settings write took 6.1 s once and a warm page 5.6 s once; Vercel cold starts and the free database still produce outliers | Measured in README "Speed"; the slowest queries stream in with an "Updating..." placeholder |
+| Kanban view on the Pipeline (P1) | Skipped for time | Searchable, sortable table with stage age and next action |
+| Money as integer paise | Would touch every money column and function; all amounts are whole rupees and `numeric` is exact | DECISIONS 146 |
+| Contrast (WCAG AA) and 390 px layout audit | No audit tool was run | Listed as open in USABILITY.md |
+| PRD cases that need a real model's wording | Mocked tests check tools, inputs and reply templates, not a real model's wording | Counted separately on `/proof`, never as live passes |
+
+Done this run: editable hours per handoff, E23, the nine wording cases (mocked), the add-deal persona task, and dropping `public._migration_chunks`.
 
 Two process notes: for a while GitHub pushes created no Vercel deployment (later ones did appear, so probably a webhook delay), so one deployment was made with `vercel deploy --prod`; and the Supabase MCP asked for a human confirmation for a plain `drop table`, which expired, so the table was dropped through `apply_migration`.

@@ -181,7 +181,7 @@ begin
   end loop;
 end $$;
 
--- ---------- bet 5: inbound sponsor page ----------
+-- ---------- bet 5: inbound data room ----------
 -- KPI: new inbound brands per week (first web_inbound touch, Partner Interest Form in 2025), average of the last 2 weeks.
 -- Bands (deck slide 3): 2+ a week = scale; 1 to under 2 = change; under 1 a week for 3 weeks = stop.
 create or replace function get_inbound_page(as_of date)
@@ -386,7 +386,7 @@ language sql stable as $$
                               when rn.requal::numeric / nullif(rn.sponsors, 0) >= th('renewal_change', 0.25) then 'change'
                               else 'stop' end f) rf
     union all
-    select 'inbound_page', 'Bet 5 Inbound sponsor page', 'New inbound brands per week -> meeting rate',
+    select 'inbound_page', 'Bet 5 Inbound data room', 'New inbound brands per week -> meeting rate',
            n.last_week || ' last week, ' || n.prev_week || ' the week before, ' || n.third_week || ' the week before that (' || n.per_week || ' a week); '
              || n.total_inbound || ' inbound brands so far; season week ' || n.season_week,
            (select need from decision_rules where key = 'inbound_page'), rule_bands('inbound_page'), n.flag, rule_action('inbound_page', n.flag),
@@ -561,7 +561,7 @@ language sql stable as $$
   s as (select coalesce(sum(p_close_by_event), 0) d, coalesce(sum(expected_value_inr), 0) v, coalesce(sum(expected_cash_before_event_inr), 0) c,
                bool_or(p_pay_before_event > 0) can_pay from get_forecast_deals(as_of)),
   c as (select * from get_cash_position(as_of)),
-  u as (select coalesce(sum(greatest(p.invoice_amount_inr - rcpt_net(p.id, as_of) - rcpt_tds(p.id, as_of), 0)), 0) unpaid
+  u as (select coalesce(sum(greatest(p.invoice_amount_inr - rcpt_gross(p.id, as_of), 0)), 0) unpaid
         from payments p where p.invoice_date <= as_of and (p.due_date::text || ' 12:00:00+05:30')::timestamptz <= event_start()),
   pl as (select max(collected_inr) filter (where scenario = 'Base') base_inr, max(collected_inr) filter (where scenario = 'Stretch') stretch_inr,
                 max(collected_lakh) filter (where scenario = '2025') p25, max(collected_lakh) filter (where scenario = 'Base') pb,
@@ -588,7 +588,7 @@ language sql stable as $$
   with e as (select ist_date(event_start()) ev),
   c as (select * from get_cash_position(as_of)),
   b as (select max(collected_inr) base from plan_scenarios() where scenario = 'Base'),
-  w as (select coalesce(sum(rcpt_net(p.id, as_of, event_start()) - rcpt_net(p.id, as_of - 7, event_start())), 0) r7 from payments p where p.invoice_date <= as_of)
+  w as (select coalesce(sum(rcpt_gross(p.id, as_of, event_start()) - rcpt_gross(p.id, as_of - 7, event_start())), 0) r7 from payments p where p.invoice_date <= as_of)
   select as_of, w.r7, c.received_before_event_inr, b.base, round(greatest(e.ev - as_of, 0) / 7.0, 2),
          case when e.ev - as_of > 0 then round(greatest(b.base - c.received_before_event_inr, 0) / ((e.ev - as_of) / 7.0), 0) end,
          case when e.ev - as_of > 0 and b.base - c.received_before_event_inr > 0
@@ -687,7 +687,7 @@ language sql stable as $$
     select 'campaign' scope, c.sponsor_campaign_id scope_id, c.campaign_name nm,
            (select f.confirmed_value_inr from get_funnel(as_of, c.sponsor_campaign_id) f) raised,
            (select f.confirmed_cash_inr from get_funnel(as_of, c.sponsor_campaign_id) f) cash,
-           (select coalesce(sum(rcpt_net(p.id, as_of, event_start())), 0) from payments p join partner_opportunities po on po.opportunity_id = p.opportunity_id
+           (select coalesce(sum(rcpt_gross(p.id, as_of, event_start())), 0) from payments p join partner_opportunities po on po.opportunity_id = p.opportunity_id
              where po.sponsor_campaign_id = c.sponsor_campaign_id and p.invoice_date <= as_of) collected
     from sponsor_campaigns c
     union all

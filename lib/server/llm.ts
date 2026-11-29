@@ -1,10 +1,17 @@
-// Provider layer for the chatbot: Gemini -> Groq -> OpenRouter.
+// Provider layer for the chatbot: Gemini key 1 -> Gemini key 2 -> OpenRouter -> Groq -> data-only mode.
 // Pure helpers only (no imports) so tests/llm.test.mjs can load this file directly under Node.
 // The neutral conversation format is Gemini's Content[] (what the browser keeps); OpenAI-compatible providers
 // get it converted on every call, so a follow-up question can land on a different provider than the last one.
 
-export type Provider = 'gemini' | 'groq' | 'openrouter';
-export const PROVIDER_ORDER: Provider[] = ['gemini', 'openrouter', 'groq'];
+// 'gemini' = the first Gemini key (alias gemini-1), 'gemini2' = the second (alias gemini-2). Each key has its own free quota and its own
+// daily budget counter, keyed by the alias below (never by the key).
+export type Provider = 'gemini' | 'gemini2' | 'groq' | 'openrouter';
+export const PROVIDER_ORDER: Provider[] = ['gemini', 'gemini2', 'openrouter', 'groq'];
+export const isGemini = (p: string): boolean => p === 'gemini' || p === 'gemini2';
+export const budgetAlias = (p: string): string => (p === 'gemini' ? 'gemini-1' : p === 'gemini2' ? 'gemini-2' : p);
+export const geminiKeyEnv = (p: string): string => (p === 'gemini2' ? 'GEMINI_API_KEY_2' : 'GEMINI_API_KEY');
+// What the reply footer shows: which provider and which key answered.
+export const providerLabel = (p: string | null | undefined): string => (p === 'gemini' ? 'Gemini · key 1' : p === 'gemini2' ? 'Gemini · key 2' : p === 'openrouter' ? 'OpenRouter' : p === 'groq' ? 'Groq' : p ? String(p) : '');
 export const UNAVAILABLE_MESSAGE = 'SponsorOS Copilot is unavailable right now; the dashboard numbers are unaffected.';
 export const CALL_TIMEOUT_MS = Number(process.env.PROVIDER_TIMEOUT_MS) || 20000;
 

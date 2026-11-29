@@ -11,7 +11,7 @@ type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-expli
 const FLAG_LABEL: Record<string, string> = {
   pace: 'Whole target: deal pace', cash_plan: 'Whole target: cash vs plan [S]', payment_terms: 'Bet 1 Payment terms [S]',
   seven_day: 'Bet 2 7-day rule (proposal)', idle_qualified: 'Bet 2 Idle qualified', warm_intros: 'Bet 3 Warm intros',
-  addons: 'Bet 4 Outcome add-ons', inbound_page: 'Bet 5 Inbound page',
+  addons: 'Bet 4 Outcome add-ons', inbound_page: 'Bet 5 Inbound data room',
 };
 
 export default async function Replay({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
