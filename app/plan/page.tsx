@@ -26,18 +26,19 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
   const terms = Number.isFinite(tRaw) && tRaw >= 0 && tRaw <= 90 ? Math.round(tRaw) : null;
   let d;
   try {
-    const [scen, plan, assumptions, bets, cap, cap8, tiers, termsTest, termsCustom, roles, renewal60] = await Promise.all([
+    const [scen, plan, assumptions, bets, cap, cap8, tiers, termsTest, termsCustom, roles, renewal60, policy] = await Promise.all([
       rpc<R>('plan_scenarios'), rpc<R>('plan_2026'), rpc<R>('get_assumptions'), rpc<R>('plan_bets'),
       rpc<R>('plan_capacity', weeks ? { p_weeks: weeks } : {}), rpc<R>('plan_capacity', { p_weeks: 8 }),
       rpc<R>('get_tier_inventory', {}), rpc<R>('get_payment_terms_test', {}),
       terms !== null ? rpc<R>('get_payment_terms_test', { p_days: terms }) : Promise.resolve([] as R[]),
       rpc<R>('get_team_roles'), rpc<R>('plan_scenarios', { p_overrides: { close_rate_existing: 0.6 } }),
+      rpc<R>('get_payment_policy_test'),
     ]);
-    d = { scen, plan, assumptions, bets, cap: cap[0], cap8: cap8[0], tiers, termsTest, termsCustom, roles, renewal60 };
+    d = { scen, plan, assumptions, bets, cap: cap[0], cap8: cap8[0], tiers, termsTest, termsCustom, roles, renewal60, policy: policy[0] };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
-  const { scen, plan, assumptions, bets, cap, cap8, tiers, termsTest, termsCustom, roles, renewal60 } = d;
+  const { scen, plan, assumptions, bets, cap, cap8, tiers, termsTest, termsCustom, roles, renewal60, policy } = d;
   const a = Object.fromEntries(assumptions.map((x) => [x.key, x]));
   const av = (k: string) => Number(a[k]?.value);
   const sc = (k: string) => scen.find((s) => s.scenario === k) ?? {};
@@ -219,6 +220,7 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
           </form>
           <p className="mt-2 text-xs text-muted">At net-{av('payment_terms_2026_days')}, {pct(terms2026?.share)} of 2025 cash would have arrived before the fest. {terms2026?.signed_by_sign_by} of 20 cash deals were signed by T-35 in 2025.
             Change the 2026 terms or sign-by date in the assumptions table.</p>
+          {policy && <p className="mt-2 text-xs text-muted"><b>Policy test:</b> sign-by target T-35, invoice on signing, net-14, and deals signed after T-35 move to net-7. On the 2025 signing dates {pct(policy.share)} of cash value falls due before the fest (flat net-14: {pct(policy.flat14_share)}; flat 21 days: {pct(policy.flat21_share)}). {policy.late_deals} of {policy.deals} cash deals (₹{(Number(policy.late_value_inr) / 1e5).toFixed(2).replace(/0$/, '')}L) signed after T-35, which is why outreach starts at T-100. Simulated payments.</p>}
         </Card>
       </div>
 

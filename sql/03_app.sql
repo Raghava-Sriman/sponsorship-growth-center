@@ -410,6 +410,27 @@ language sql stable as $$
   from x group by x.d order by x.d
 $$;
 
+-- Sign-by policy test (deck): sign by T-35, invoice on signing, net-14; a deal signed after T-35 moves to net-7.
+-- Replayed on the 2025 signing dates: share of cash value due before the fest (12 Apr 10:00), the same deals at one flat term, and how much signed late.
+create or replace function get_payment_policy_test()
+returns table (signed_cash_inr numeric, due_before_inr numeric, share numeric, flat14_share numeric, flat21_share numeric,
+               deals int, late_deals int, late_value_inr numeric, late_share_of_value numeric, sign_by_date date, note text)
+language sql stable as $$
+  with c as (select o.confirmed_value_inr v, o.first_confirmed_at f,
+                    o.first_confirmed_at > event_start() - make_interval(days => assumption_num('sign_by_days_before', 35)::int) late
+             from opportunities_asof(data_end_date()) o where o.stage = 'partner_confirmed' and o.support_type = 'cash'),
+  x as (select c.*, ((ist_date(c.f) + case when c.late then 7 else 14 end)::text || ' 12:00:00+05:30')::timestamptz <= event_start() ok14,
+               ((ist_date(c.f) + 14)::text || ' 12:00:00+05:30')::timestamptz <= event_start() flat14,
+               ((ist_date(c.f) + 21)::text || ' 12:00:00+05:30')::timestamptz <= event_start() flat21 from c)
+  select sum(v), coalesce(sum(v) filter (where ok14), 0), round(coalesce(sum(v) filter (where ok14), 0) / nullif(sum(v), 0), 4),
+         round(coalesce(sum(v) filter (where flat14), 0) / nullif(sum(v), 0), 4), round(coalesce(sum(v) filter (where flat21), 0) / nullif(sum(v), 0), 4),
+         count(*)::int, count(*) filter (where late)::int, coalesce(sum(v) filter (where late), 0),
+         round(coalesce(sum(v) filter (where late), 0) / nullif(sum(v), 0), 4),
+         ist_date(event_start()) - assumption_num('sign_by_days_before', 35)::int,
+         'Replay on 2025 signing dates (simulated payments): invoice on signing; net-14 if signed by T-35, net-7 after; paid on the due date.'
+  from x
+$$;
+
 -- ---------- team of 10 [A] ----------
 create or replace function seed_team_roles() returns void language plpgsql as $$
 begin
@@ -451,7 +472,7 @@ begin
      '25%+ with the average holding', 'offer to all', '10% to under 25%', 'change the add-on', 'under 10% or the average falls', 'drop',
      'hold', '15 offers', 5),
   ('inbound_page', 'Bet 5 Inbound sponsor page', 'Inbound brands per week', '1 a week',
-     '2+', 'promote via partner colleges', '1 to under 2', 'promote via sponsors', 'under 1 for 3 weeks', 'stop',
+     '2+', 'promote via partner colleges', '1 to under 2', 'promote via sponsors', 'under 1 for 3 weeks', 'stop, and move the offer lead to a co-sponsored zone pilot (e.g. mobility + F&B)',
      'hold', '3 weeks', 6),
   ('renewal_check', 'Renewal check (inside Bet 3, not a sixth bet)', 'Share of the 24 sponsors from 2025 who requalified (in talks or renewed)', '50%',
      '50%+ requalified', 'keep the renewal pitch', '25% to under 50%', 'change the renewal pitch', 'under 25%', 'escalate',
@@ -914,7 +935,7 @@ begin
   delete from considered_bets where true;
   insert into initiatives (id, bet_no, name, description, score_lakh, confidence, hours_budget, owner_id, owner_name, flag_key, kpi, need,
                            flag_key2, kpi2, need2, stop_rule, owner_role, mechanism) values
-  ('B1', 1, 'Payment terms', 'Net-14 terms with a sign-by date of T-35; bonus deliverable for 100% paid within 7 days of the MoU; invoice the day the MoU is signed', 0, 'medium (0.7)', 0, 'T03',
+  ('B1', 1, 'Payment terms', 'Sign-by target of T-35; invoice on signing; net-14, and deals signed after T-35 move to net-7; bonus deliverable for 100% paid within 7 days of the MoU', 0, 'medium (0.7)', 0, 'T03',
      (select owner_name from list_owners() where owner_id = 'T03'), 'payment_terms', 'At T-30: value of signed cash scheduled (due) before T-7', '85%',
      'payment_on_time', 'During collection: matured invoices paid on time', '85% (plan assumes 97% [A])', 'Under 70% scheduled at T-30: ask 50% upfront', 'Contracts',
      '9 of 25 deals in 2025 came in the last 30 days. Net-14 on 2025 signing dates would have landed 87% of cash before the fest (21 days: 71%)'),
@@ -922,17 +943,17 @@ begin
      (select owner_name from list_owners() where owner_id = 'T05'), 'seven_day', 'Primary SLA: proposal within 7 days of qualifying (2025: 1 of 60)', '80%',
      'seven_day_coverage', 'Coverage: qualified brands that get a proposal', '90%', 'Under 50% for 2 weeks: the head takes the backlog', 'Account owners',
      'Auto-assign each newly qualified brand to the account owner with the lowest load (open opportunities + open tasks); escalate to the head on day 7'),
-  ('B3', 3, 'Warm-intro engine', 'Renewals of the 24 2025 sponsors first, then alumni and faculty intros', 0, 'high (1.0)', 0, 'T01',
+  ('B3', 3, 'Warm-intro engine', 'Warm-intro engine, a referral loop: each signed sponsor gets 2 intro asks and 30% land (about 15 brands) [A]', 0, 'high (1.0)', 0, 'T01',
      (select owner_name from list_owners() where owner_id = 'T01'), 'warm_intros', 'Warm brands per week -> decision-maker meetings', '2 per week',
      null, null, null, 'Under 1 a week by week 4: move people to closing', 'Intro lead',
      'Sourcing: 24 sponsors x 2 intro asks x 30% = about 15 new warm brands (14.4)'),
-  ('B4', 4, 'Outcome add-ons', '+₹50,000 add-on tied to a sponsor goal (trial, stall sales, app installs, student leads)', 0, 'low (0.4)', 0, 'T02',
+  ('B4', 4, 'Outcome add-ons', 'Outcome-backed add-ons: paid upfront, proven afterwards with a verified results report', 0, 'low (0.4)', 0, 'T02',
      (select owner_name from list_owners() where owner_id = 'T02'), 'addons', 'Attach rate (proposals with an add-on)', '25%',
      null, 'Guardrail: average cash deal', '>= ₹1.0L', 'Under 10% or the average falls: drop the add-on', 'Offer lead',
      'Delivery ~₹10,000 per add-on [A], charged against add-on revenue. Untested: 2025''s one upsell (Beardo''s add-on) was lost'),
-  ('B5', 5, 'Inbound sponsor page', 'Public sponsor page with "from" prices and an interest form (2025 form: 13 of 17 brands qualified)', 0, 'low-medium (0.5)', 0, 'T02',
+  ('B5', 5, 'Inbound sponsor page', 'Inbound data room: "from" prices, a form, and verified audience counts by day (2,050 visitors, 2,775 visitor-days)', 0, 'low-medium (0.5)', 0, 'T02',
      (select owner_name from list_owners() where owner_id = 'T02'), 'inbound_page', 'Inbound brands per week -> meeting rate', '1 per week',
-     null, null, null, 'Under 1 a week for 3 weeks: stop promoting it', 'Offer lead',
+     null, null, null, '<1 a week for 3 weeks: stop, and move the offer lead to a co-sponsored zone pilot (e.g. mobility + F&B)', 'Offer lead',
      'Leads qualified within 7 days, as bet 2'),
   ('TARGET', 0, 'Whole target', 'Cash received before the fest vs the weekly plan; deal pace 8 by T-45 and 18 by T-30 (2025 curve scaled)', 0, null, 0, 'T01',
      (select owner_name from list_owners() where owner_id = 'T01'), 'cash_plan', 'Cash received vs weekly plan (simulated)', '100% of plan',

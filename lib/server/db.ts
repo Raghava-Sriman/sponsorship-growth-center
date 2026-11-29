@@ -16,7 +16,7 @@ export const RPC_FUNCTIONS = [
   'get_inbound_page', 'get_top_actions', 'get_findings', 'get_decision_rules', 'get_outreach_context', 'get_renewals', 'list_deliverables', 'get_deadlines', 'get_deadline_strategy', 'get_team', 'get_audience', 'plan_bets', 'plan_capacity', 'get_considered_bets', 'get_top_action', 'get_stage_close_rates', 'get_forecast_stages', 'get_forecast_backtest', 'get_forecast', 'get_review_summary',
   'get_cold_unqualified', 'get_kind_overlap', 'get_initiatives', 'get_budget_summary', 'list_costs', 'get_data_checks',
   'explain_change', 'replay_weeks', 'get_replay_week', 'get_backtest', 'get_monday_brief', 'get_edit_log', 'get_import_log',
-  'list_campaigns', 'plan_scenarios', 'get_tier_inventory', 'get_payment_terms_test', 'get_team_roles', 'get_rebalance_plan', 'get_todo_suggestions', 'get_todo_progress', 'get_team_completion',
+  'list_campaigns', 'plan_scenarios', 'get_tier_inventory', 'get_payment_terms_test', 'get_payment_policy_test', 'get_team_roles', 'get_rebalance_plan', 'get_todo_suggestions', 'get_todo_progress', 'get_team_completion',
   'get_cash_plan', 'get_payment_terms_kpi', 'get_segments', 'get_sponsor_report', 'get_cutoff_snapshot', 'get_cycle_times', 'list_opportunity_tiers',
   'list_receipts', 'get_table_versions', 'get_read_results', 'get_rpc_deps', 'get_data_version', 'get_chat_cache', 'get_replay_store', 'get_loop_status', 'get_llm_usage',
   // writes

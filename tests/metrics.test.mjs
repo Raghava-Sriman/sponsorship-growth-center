@@ -284,6 +284,13 @@ describe('2026 plan (exact port of sponsor_model_v5.py)', () => {
     assert.equal(a.sign_by_days_before, 35);
     assert.equal(num((await one('select setting_num($1, 0) v', ['payment_terms_days'])).v), 21); // 2025 history
   });
+  test('payment policy (sign by T-35, net-14, net-7 after T-35): 100% of 2025 cash value due before the fest; flat 14 = 87%, flat 21 = 71%; 12 of 24 deals (Rs 11.75L) signed after T-35', async () => {
+    const r = await one('select * from get_payment_policy_test()');
+    assert.deepEqual([num(r.share), num(r.flat14_share), num(r.flat21_share)], [1, 0.8725, 0.71]);
+    assert.deepEqual([r.deals, r.late_deals, num(r.late_value_inr)], [20, 10, 1070000]);
+    const all24 = await one(`select count(*) filter (where first_confirmed_at > event_start() - interval '35 days')::int n, sum(confirmed_value_inr) filter (where first_confirmed_at > event_start() - interval '35 days') v, count(*)::int total from opportunities_asof(data_end_date()) where stage = 'partner_confirmed'`);
+    assert.deepEqual([all24.n, num(all24.v), all24.total], [12, 1175000, 24]);
+  });
   test('tiers: Associate 60k, Partner 95k, Gold 1.5L, Title 2.5L (1 slot); Gold/Title category exclusivity; 40 slots', async () => {
     const t = await all('select * from get_tier_inventory()');
     assert.deepEqual(t.map((x) => [x.tier, num(x.price_inr)]), [['Associate', 60000], ['Partner', 95000], ['Gold', 150000], ['Title', 250000]]);

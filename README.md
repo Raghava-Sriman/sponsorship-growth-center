@@ -302,7 +302,7 @@ Every flag reads its bands, actions and minimum evidence from one table, `decisi
 | 2 7-day rule (proposal within 7 days; coverage 90%; idle brands) | 80% (coverage 90%) | 80%+ and 0 idle → hold | 50% to under 80% → rebalance owners | under 50% for 2 weeks → head takes the backlog | 15 qualified brands | 1 of 48: stop; coverage 69%: change; 18 idle (11 warm): change |
 | 3 Warm-intro engine (new warm brands a week) | 2 a week | 2+ for 2 weeks → add 2 people | 1 to under 2 → switch source | under 1 by week 4 → move people to closing | 2 weeks and 10 asks | 6 and 6: scale |
 | 4 Outcome add-ons (attach rate; guardrail average deal ₹1.0L+) | 25% | 25%+ with the average holding → offer to all | 10% to under 25% → change the add-on | under 10% or the average falls → drop | 15 offers | no tiers in 2025: insufficient data |
-| 5 Inbound sponsor page (inbound brands a week) | 1 a week | 2+ → promote via partner colleges | 1 to under 2 → promote via sponsors | under 1 for 3 weeks → stop | 3 weeks | 2.0 a week: scale |
+| 5 Inbound data room (inbound brands a week) | 1 a week | 2+ → promote via partner colleges | 1 to under 2 → promote via sponsors | under 1 for 3 weeks → stop, and move the offer lead to a co-sponsored zone pilot (e.g. mobility + F&B) | 3 weeks | 2.0 a week: scale |
 
 Findings quoted on the Campaigns and Budgets pages and by the analyst come from `get_findings(as_of)`, so they are right for the selected date (15 Mar: cold campaigns had 1 confirmed deal, Cobalt Learning via Brand Leader LinkedIn, ₹80,000; from 20 Mar: 0 kept).
 
@@ -326,6 +326,15 @@ signed cash     = deals × 20/24 × avg cash deal;  cash before fest = signed ca
 | Base | 60% close, 70% collected | **₹16.4L** (₹23.5L) |
 | Stretch | 2025 rates repeat (96% repeat-type / 50% new), 85% collected, add-ons | **₹28.3L** (₹33.3L) |
 
+### Scenarios
+| Case | Chain | Cash before the fest |
+|---|---|---|
+| Low | keeps 2025 volume: 44 warm brands → 39 conversations → 36 qualified → 32 proposals (32.4) → 12.4 deals → ₹10.4L signed | **₹6.2L** at 60% collected |
+| Base | 28.2 deals (unrounded; shown as 28) | **₹16.4L** at 70% collected |
+| Stretch | 35.5 deals (unrounded; shown as 36) | **₹28.3L** at 85% collected |
+
+The 40-slot inventory cap is on **collected cash**: ₹31.9L collected, which is ₹37.5L signed. Stretch (₹28.3L collected, ₹33.3L signed) sits under it.
+
 **Plan funnel = deck slide 1** (the Plan page's first table, from the same model; conversations = prospects × 39/44 positive replies [D]):
 
 | Stage | 2025 | Base | Stretch |
@@ -343,22 +352,22 @@ signed cash     = deals × 20/24 × avg cash deal;  cash before fest = signed ca
 - **Renewal-rate assumption:** the stretch depends on the first 25 opportunities (renewals and repeat-type warm deals) closing at 96%. At 60% the stretch falls to ₹21.1L. The Plan page says so next to the table.
 - **Stacked contributions:** 7-day +2.1, warm intros +3.1, inbound +1.5, add-ons +2.6, payment terms +5.0.
 - **Hours:** 424 for the pipeline + 394 for the bets = 818 of 1,200 (12 weeks × 10 people × 10 h). At 8 weeks (800 h) the plan is **over capacity**.
-- **Ceiling = min(inventory ₹31.9L, team hours ₹37.7L) = ₹31.9L.** Inventory is the stretch capped at 40 slots; hours allow 92 warm brands.
+- **Ceiling = min(inventory ₹31.9L, team hours ₹37.7L) = ₹31.9L.** The 40-slot cap is on **collected cash** (₹31.9L collected = ₹37.5L signed at 85% collected); hours allow 92 warm brands.
 - **What-if:** Base at a 40% close rate → ₹11.0L; stretch with renewals at 60% → ₹21.1L.
 - **Tiers [A]:** Associate ₹60k, Partner ₹95k, Gold ₹1.5L, Title ₹2.5L (one slot). 40 slots: 31 Partner/Associate, 8 Gold, 1 Title. Gold and Title have category exclusivity: the app refuses a second Gold/Title sponsor from the same industry.
 - **Budget [A]:** acquisition ₹15,000 (warm intros ₹10,000, inbound page ₹5,000). Add-on delivery (~₹10,000 each) is charged against add-on revenue, not this budget.
 - **Team of 10 [A]:** 3 account owners, 4 on warm intros, 1 on inbound and add-ons, 1 on contracts, 1 head.
-- **Payment terms:** 2026 default net-14 with a sign-by date of T-35 [A]; the 2025 history uses 21 days. Test on 2025 signing dates (invoice on confirmation, paid on the due date): 21 days → ₹14.2L (71%) before 12 Apr 10:00; 14 days → ₹17.45L (87%); 30 days → ₹11.8L.
+- **Payment terms (bet 1):** a sign-by **target** of T-35; invoice on signing; net-14; deals signed after T-35 move to net-7 [A]. The 2025 history uses 21 days. Test on 2025 signing dates (invoice on signing, paid on the due date; `get_payment_policy_test`, `get_payment_terms_test`): **100% of cash value (₹20.0L) falls due before the fest** under the policy, against 87% at a flat net-14 (₹17.45L), 71% at 21 days (₹14.2L) and 59% at 30 days (₹11.8L). Half of 2025's value signed after T-35 (12 of 24 deals, ₹11.75L of ₹22.4L; cash only: 10 of 20 deals, ₹10.7L), which is why outreach starts at T-100. Payments are simulated [S].
 
 | Bet (in the deck's order) | Owner (role) | Standalone | Confidence | Score | Hours | Budget [A] |
 |---|---|---|---|---|---|---|
 | 1 Payment terms | Contracts | +₹3.4L | medium 0.7 | 2.4 | 30 | ₹0 |
 | 2 7-day rule (vs 2025) | Account owners | +₹2.1L | high 1.0 | 2.1 | 84 | ₹0 |
-| 3 Warm-intro engine | Intro lead | +₹3.1L | high 1.0 | 3.1 | 170 | ₹10,000 |
-| 4 Outcome add-ons | Offer lead | +₹2.0L | low 0.4 | 0.8 | 25 | ₹0 |
-| 5 Inbound sponsor page | Offer lead | +₹1.5L | low-medium 0.5 | 0.75 | 85 | ₹5,000 |
+| 3 Warm-intro engine (referral loop) | Intro lead | +₹3.1L | high 1.0 | 3.1 | 170 | ₹10,000 |
+| 4 Outcome-backed add-ons | Offer lead | +₹2.0L | low 0.4 | 0.8 | 25 | ₹0 |
+| 5 Inbound data room | Offer lead | +₹1.5L | low-medium 0.5 | 0.75 | 85 | ₹5,000 |
 
-Score = standalone ₹ lakh × confidence. Standalone = the bet alone vs the base pipeline with the 7-day rule (the 7-day rule vs 2025). Mechanisms: bet 2 auto-assigns each newly qualified brand to the account owner with the lowest load (open opportunities + open tasks) and escalates on day 7; bet 3 sources from renewals of the 24 2025 sponsors × 2 intro asks × 30% ≈ 15 brands. The **whole-target** row (owner: head) tracks cash vs the weekly plan and deal pace.
+Score = standalone ₹ lakh × confidence. Standalone = the bet alone vs the base pipeline with the 7-day rule (the 7-day rule vs 2025). Mechanisms: bet 2 auto-assigns each newly qualified brand to the account owner with the lowest load (open opportunities + open tasks) and escalates on day 7; bet 3 is a **warm-intro engine, a referral loop**: each signed sponsor gets 2 intro asks and 30% land (24 × 2 × 30% ≈ 15 brands) [A]; bet 4 is **outcome-backed add-ons**: paid upfront, proven afterwards with a verified results report; bet 5 is an **inbound data room**: "from" prices, a form, and verified audience counts by day (2,050 visitors, 2,775 visitor-days; no demographics are claimed, the attendee data has none). The **whole-target** row (owner: head) tracks cash vs the weekly plan and deal pace.
 
 **Considered, not chosen:** mass cold mailing (keep a 20-brand test, stop at 0 meetings by week 4), decoy pricing, CSR track, F&B package (score 0.40), in-kind counted as cash.
 
@@ -488,6 +497,17 @@ Turn on **Guided demo** (top right) to be walked through these steps; each step 
 10. **Demo: switch role** → *Owner: Sunitha* → only Sunitha's deals and tasks; switch back.
 11. **Next week →** (Verify: What changed), then **Post-launch → Sponsor results report** at 20 Apr: create the T+14 renewal tasks; **Results**: 24 of 28, ₹14.4L never closed. Ask anything at 20 Apr → results only.
 12. **Edit log → Reset demo data** to start clean.
+
+## Sources
+Context for choosing Bengaluru and the D2C brand segment. These are published figures used as a comparison, as cited in the deck; none is a data source for the app's numbers.
+
+- **AISHE 2023-24** (All India Survey on Higher Education): Bengaluru Urban has 1,148 colleges, the most of any district; Hyderabad has 465.
+- **Inc42 Datalabs 2026**: Bengaluru D2C funding is $3.4 Bn across 342 deals since 2015. Delhi NCR is now first, so we call Bengaluru a "top-two hub".
+- **Tracxn, April 2025**: in 2024, D2C funding in Bengaluru was $253M of $757M.
+- **CBRE, October 2025**: D2C retail leasing share is NCR 26%, Bengaluru 22%.
+- **Fest brochures** for the tier ranges: TantraFiesta 2017, Srijan 2020 (IIT ISM), UNIFEST'25 (Amity).
+
+D2C funding is used as a **proxy for consumer-brand marketing budgets [A]**: the data has no sponsor budgets, so the proxy is an assumption, not a measurement.
 
 ## Research (comparison only)
 No public benchmark is used as a target. LeadsNow says so directly: "No credible public benchmark exists for sponsor reply, proposal or close rates, so every rate below is a stated assumption, not a measured figure" ([How to get sponsors for a summit](https://leadsnow.ai/how-to-get-sponsors-for-a-summit/)). The ranges below are practitioner figures, shown only as context for the CampusFest 2025 data [D].
