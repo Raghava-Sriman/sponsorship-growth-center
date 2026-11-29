@@ -1,6 +1,6 @@
 {
   "base": "https://sponsorship-growth-center.vercel.app",
-  "at": "2026-11-28T21:31:46.635Z",
+  "at": "2026-11-29T01:15:54.335Z",
   "live_ai_calls": 0,
   "results": [
     {
@@ -18,7 +18,7 @@
       "task": "why we are behind",
       "clicks": 1,
       "budget": 1,
-      "seconds": 6.4,
+      "seconds": 2,
       "ok": true,
       "within_budget": true,
       "note": "answer cites 17 of 28 (mocked analyst)"
@@ -38,7 +38,7 @@
       "task": "assign idle brands and create tasks",
       "clicks": 4,
       "budget": 4,
-      "seconds": 31.9,
+      "seconds": 6.8,
       "ok": true,
       "within_budget": true,
       "note": "11 tasks created (Russel 6, Sagar 3, Sunitha 2)"
@@ -58,7 +58,7 @@
       "task": "move a deal to confirmed",
       "clicks": 2,
       "budget": 2,
-      "seconds": 23.4,
+      "seconds": 21,
       "ok": true,
       "within_budget": true,
       "note": "Stage for O058: confirmed 17 -> 18"
@@ -68,7 +68,7 @@
       "task": "record a partial payment",
       "clicks": 1,
       "budget": 2,
-      "seconds": 11.8,
+      "seconds": 5.9,
       "ok": true,
       "within_budget": true,
       "note": "invoice shows part paid; balance stays open"
@@ -78,7 +78,7 @@
       "task": "hand off a qualified brand",
       "clicks": 1,
       "budget": 2,
-      "seconds": 18.2,
+      "seconds": 9.8,
       "ok": true,
       "within_budget": true,
       "note": "deal opened (51 -> 52)"
@@ -88,7 +88,7 @@
       "task": "change a Plan assumption",
       "clicks": 1,
       "budget": 2,
-      "seconds": 8.5,
+      "seconds": 7.4,
       "ok": true,
       "within_budget": true,
       "note": "edited \"Repeat-type close rate (renewal-rate assumption)\" (typing plus Apply)"
@@ -98,7 +98,7 @@
       "task": "reset demo data",
       "clicks": 2,
       "budget": 3,
-      "seconds": 3.7,
+      "seconds": 3.5,
       "ok": true,
       "within_budget": true,
       "note": "reset confirmed"
@@ -106,8 +106,12 @@
     {
       "persona": "Evaluator",
       "task": "add a new deal in under a minute",
-      "note": "not automated: the form has seven fields; the tour step \"Add a sample deal\" performs it in one click",
-      "ok": null
+      "clicks": 6,
+      "budget": 7,
+      "seconds": 13.6,
+      "ok": true,
+      "within_budget": true,
+      "note": "deal added in 14 s (deals 51 -> 52); 2 typed fields, 4 selects, 3 clicks"
     }
   ]
 }
