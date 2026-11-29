@@ -10,4 +10,4 @@ Nothing was blocked by a login. Items from the earlier overnight run that are no
 | Money as integer paise | Would touch every money column and function; all amounts are whole rupees and `numeric` is exact | DECISIONS 146 |
 | Contrast (WCAG AA) and 390 px layout audit | No audit tool was run | Listed as open in USABILITY.md |
 | PRD E15 etc. with a real model | The mocked tests check tools, inputs and reply templates, not a real model's wording; only one live call was allowed | Counted separately on `/proof`, never as live passes |
-| GitHub-triggered deploys stopped appearing late in the session | Two pushes created no Vercel deployment (probably the daily deployment limit or a webhook delay) | Deployed with `vercel deploy --prod`; the final deployment is Ready |
+| Delayed GitHub-triggered deploys | For a while pushes created no Vercel deployment (later ones appeared; probably a webhook delay) | One deployment was made with `vercel deploy --prod`; the final deployment is Ready |

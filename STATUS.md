@@ -16,7 +16,7 @@ Test names below are from `tests/metrics.test.mjs` unless stated. `npm test`: 18
 | 4a | Persona "add a new deal" | done | persona test 11 / 11 on production |
 | 4b | Editable hours per handoff | done | assumption `handoff_hours` [A] on the Plan page; label near / over capacity; test |
 | 4c | Drop `_migration_chunks` | done | dropped by migration `drop_empty_migration_staging_table` |
-| 5 | Final checks and ship | done, see README "Tests and results" | npm test 239 / 239; rpc 3 / 3; page check 87 / 88 (transient); persona 11 / 11; deck numbers re-checked; production reset to the clean state |
+| 5 | Final checks and ship | done, see README "Tests and results" | npm test 239 / 239; rpc 3 / 3; page check 88 / 88; persona 11 / 11; deck numbers re-checked; production reset to the clean state |
 
 ## FINAL BUILD (29 Nov 2026, overnight run): status of every section
 

@@ -420,7 +420,7 @@ The analyst runs on free tiers only, so it is built to use as few model calls as
 | Persona tests on production (`scripts/persona-test.mjs`) | **11 of 11 pass**, including "add a new deal in under a minute" (14 s, 6 clicks, 2 typed fields) |
 | Guided tour, **production, run once** | **Not completed.** It reported 4 of 23 steps, then no further output for about 2 hours and was stopped. The same endpoints answered normally afterwards (checked by hand), so the cause is the test harness, not a failing page; I cannot prove that. Recorded as not passed on production |
 | Guided tour, local production build (in-memory data, mocked chat, 0 AI calls, final code) | **23 / 23 pass** (`tests/results/tour-test.json`) |
-| `npm run check:pages` on production | **87 / 88** on the final deploy (one transient `/report` timeout; the page answered 200 in 0.3 to 0.6 s on three retries); 88 / 88 on the previous deploy |
+| `npm run check:pages` on production | **88 / 88** on the final deploy (an earlier run on the same code had one transient `/report` timeout, then 200 in 0.3 to 0.6 s on three retries) |
 | `npm run test:rpc:live` on production | **3 / 3 pass** |
 
 ### Final build (29 Nov 2026; only tests that were actually run)

@@ -41,7 +41,7 @@ Before the work (hand samples): 0.5 to 7.3 s, some at 20 s. **Target met** for t
 - `npm test`: **239 / 239**.
 - Mocked Copilot: **25 / 25**.
 - Persona tests on production: **11 of 11** (including add-deal: 14 s, 6 clicks).
-- Page check on production: **87 / 88** on the final deploy (one transient `/report` timeout; 200 in 0.3 to 0.6 s on three retries); 88 / 88 on the previous deploy.
+- Page check on production: **88 / 88** on the final deploy (an earlier run on the same code had one transient `/report` timeout; 200 in 0.3 to 0.6 s on three retries).
 - `test:rpc:live`: **3 / 3**.
 - Deck numbers re-checked on production: Plan 14.0 / 6.2 / 16.4 / 28.3; 15 Mar = 17 of 28, 55 qualified, 18 idle (11 warm), cold 1 confirmed (Rs 80,000); event start 24 confirmed, Rs 22.4L; audience 2,050; 180 brands.
 
@@ -49,4 +49,4 @@ Before the work (hand samples): 0.5 to 7.3 s, some at 20 s. **Target met** for t
 
 See `BLOCKED.md`: the production tour run, a settings write taking 6.1 s once, Kanban (P1), integer paise, the contrast and 390 px audit, and the fact that mocked wording tests cannot judge a real model. Done this run: editable hours per handoff, E23, the nine wording cases (mocked), the add-deal persona task, and dropping `public._migration_chunks`.
 
-Two process notes: GitHub pushes late in the session stopped creating Vercel deployments (probably the daily deployment limit or a webhook delay), so the final deployment was made with `vercel deploy --prod`; and the Supabase MCP asked for a human confirmation for a plain `drop table`, which expired, so the table was dropped through `apply_migration`.
+Two process notes: for a while GitHub pushes created no Vercel deployment (later ones did appear, so probably a webhook delay), so one deployment was made with `vercel deploy --prod`; and the Supabase MCP asked for a human confirmation for a plain `drop table`, which expired, so the table was dropped through `apply_migration`.
