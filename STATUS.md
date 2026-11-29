@@ -5,6 +5,19 @@ Legend: **done** / **pending (needs you)**. The audit taken before any change is
 
 Test names below are from `tests/metrics.test.mjs` unless stated. `npm test`: 181 / 181 pass. Data checks page: 27 / 27 pass (production).
 
+## FINISH RUN (29 Nov 2026): status
+
+| # | Item | Status | Evidence / reason |
+|---|---|---|---|
+| 1 | Post-write speed | done, target partly met | per-table cache keys (`get_rpc_deps`, `table_versions`), shared cache (`read_results`), 2 DB calls at a time, streamed home; measured table in README "Speed"; payment, task and stage writes under 3 s first load; a settings write once 6.1 s |
+| 1b | Tour on production, once | **not completed** | stalled after 4 reported steps (~2 h), stopped; passes 23 / 23 on a local production build |
+| 2 | Copilot after edits | done | `explain_edit`, `get_cash_target`, prompt rule 6b; 5 mocked post-edit tests pass; one live call (OpenRouter) passes |
+| 3 | PRD cases needing wording | done | 9 mocked + E23 implemented (setting, tool, SQL test); counted separately on `/proof` |
+| 4a | Persona "add a new deal" | done | persona test 11 / 11 on production |
+| 4b | Editable hours per handoff | done | assumption `handoff_hours` [A] on the Plan page; label near / over capacity; test |
+| 4c | Drop `_migration_chunks` | done | dropped by migration `drop_empty_migration_staging_table` |
+| 5 | Final checks and ship | done, see README "Tests and results" | npm test 239 / 239; rpc 3 / 3; page check 87 / 88 (transient); persona 11 / 11; deck numbers re-checked; production reset to the clean state |
+
 ## FINAL BUILD (29 Nov 2026, overnight run): status of every section
 
 Legend: **done** / **partial** / **deferred** (with reason). Evidence names a file or test. `npm test` includes `tests/final.test.mjs` and `tests/evals.test.mjs`.

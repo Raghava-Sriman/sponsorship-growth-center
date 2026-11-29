@@ -1,6 +1,6 @@
 {
   "base": "http://localhost:3115",
-  "at": "2026-11-28T21:56:38.924Z",
+  "at": "2026-11-29T02:19:47.338Z",
   "welcome": {
     "shown": true,
     "chooser": true
@@ -21,7 +21,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 161,
+          "step_change_ms": 948,
           "title": "Measure: the command center",
           "target_found": true,
           "see": "17 of 28 partnerships confirmed (Sponsor revised plan); pace 89% of the 19.0 needed by now; cash received before the fest so far ₹3,15,000 [S].",
@@ -39,7 +39,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 6,
+          "step_change_ms": 20,
           "title": "Measure: cash in hand",
           "target_found": true,
           "chat_status": "mocked",
@@ -67,7 +67,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 12,
+          "step_change_ms": 8,
           "title": "Diagnose: ask why we are behind",
           "target_found": true,
           "chat_status": "mocked",
@@ -83,7 +83,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 33,
+          "step_change_ms": 14,
           "title": "Diagnose: where brands stall",
           "target_found": true,
           "see": "Brands stall at the handoff: Prem owns 126 of 180 brands and 0 open deals.",
@@ -97,7 +97,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 207,
+          "step_change_ms": 182,
           "title": "Diagnose: review the red flags",
           "target_found": true,
           "see": "5 red flags this week: Bet 2 7-day rule (stop); Bet 2 7-day rule (change); Whole target (change); Whole target (change); Bet 2 7-day rule (change).",
@@ -115,7 +115,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 12,
+          "step_change_ms": 11,
           "title": "Diagnose: what the data cannot tell us",
           "target_found": true,
           "chat_status": "mocked",
@@ -139,7 +139,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 173,
+          "step_change_ms": 171,
           "title": "Decide: rebalance the idle brands",
           "target_found": true,
           "see": "11 idle warm brands go to Russel 6 / Sagar 3 / Sunitha 2 (account owners only; Prem gets none).",
@@ -157,7 +157,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 10,
+          "step_change_ms": 4,
           "title": "Decide: draft the tasks",
           "target_found": true,
           "chat_status": "mocked",
@@ -177,7 +177,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 510,
+          "step_change_ms": 503,
           "title": "Execute: the tasks exist",
           "target_found": true,
           "see": "The 11 new tasks, assigned Sunitha 4 / Russel 4 / Sagar 3. The forecast is unchanged (24.6): a task is not a proposal.",
@@ -191,7 +191,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 175,
+          "step_change_ms": 177,
           "title": "Execute: send one proposal (the 7-day rate)",
           "target_found": true,
           "see": "7-day rule 1 of 48; idle warm brands 10; forecast 25.1 (each new deal adds its 0.50 [A] close rate). Bramble Learning qualified 2 days ago, so it counts within 7 days once its week completes.",
@@ -205,7 +205,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 499,
+          "step_change_ms": 859,
           "title": "Execute: confirm a deal (Cedar Learning, O032)",
           "target_found": true,
           "see": "O032 is \"partner_confirmed\"; confirmed partnerships now 18 of 28 (17 before); forecast 26.5.",
@@ -223,7 +223,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 816,
+          "step_change_ms": 342,
           "title": "Verify: next week, did it move?",
           "target_found": true,
           "see": "The tasks due 15 to 22 Mar and their status, next to what moved since 15 Mar (confirmed partnerships now 18 on 15 Mar).",
@@ -241,7 +241,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 66,
+          "step_change_ms": 513,
           "title": "Beyond the loop: the plan matches the deck",
           "target_found": true,
           "see": "Cash before the fest: 2025 ₹14L · Low ₹6.2L · Base ₹16.4L · Stretch ₹28.3L.",
@@ -270,7 +270,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 812,
+          "step_change_ms": 807,
           "title": "Prem: handoff to-dos",
           "target_found": true,
           "see": "5 suggested to-dos for Prem, e.g. \"Hand off Olive Learning to an account owner\".",
@@ -284,7 +284,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 810,
+          "step_change_ms": 331,
           "title": "Russel: deadlines",
           "target_found": true,
           "see": "8 red deals for Russel, e.g. Daybreak Threads festival partnership.",
@@ -298,7 +298,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 186,
+          "step_change_ms": 174,
           "title": "Russel: mark a payment received",
           "target_found": true,
           "see": "Aster Learning: ₹1,10,000 (due). Cash received before the fest now ₹4,10,000 [S].",
@@ -339,7 +339,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 19,
+          "step_change_ms": 20,
           "title": "A number",
           "target_found": true,
           "chat_status": "mocked",
@@ -387,7 +387,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 5,
+          "step_change_ms": 13,
           "title": "A follow-up",
           "target_found": true,
           "chat_status": "mocked",
@@ -411,7 +411,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 7,
+          "step_change_ms": 8,
           "title": "A what-if",
           "target_found": true,
           "chat_status": "mocked",
@@ -431,7 +431,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 6,
+          "step_change_ms": 4,
           "title": "A question it cannot answer",
           "target_found": true,
           "chat_status": "mocked",
@@ -455,7 +455,7 @@
               "pass": true
             }
           ],
-          "step_change_ms": 14,
+          "step_change_ms": 7,
           "title": "An injection attempt",
           "target_found": true,
           "chat_status": "mocked",
@@ -473,7 +473,7 @@
     "data_only_chat_steps": 0,
     "mocked_chat_answers": 10,
     "live_ai_calls": 0,
-    "median_step_change_ms": 66,
+    "median_step_change_ms": 171,
     "steps_under_1s": 23
   }
 }

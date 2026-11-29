@@ -164,7 +164,17 @@ Measured with `node scripts/perf.mjs <url> <label>` (each page loaded 3 times fr
 - **Changes:** functions next to the database; read results cached per (function, arguments, data version) in `rpc()`, so pages stop re-running the same SQL; the home page's queries run as one parallel batch; read-only lists cached; a loading skeleton on every route (never a frozen screen); the tour prefetches the next step's page.
 - **Result:** median warm page 411 ms → **282 ms**; slowest warm page 5,717 ms → **591 ms**; median cold 1,306 ms → **516 ms**; pages under 2 s warm 18 → **20 of 20**. All 72 read RPCs: 56,979 ms → 17,079 ms run one after another. A cold start of a page function can still take 2 to 3 s the first time.
 
-- **Update, 29 Nov 2026 (final build):** the home page now runs more queries (cash pace, rule-based actions, team hours). Measured by hand on production: cold home page right after a write **about 6 s** (it was 2.7 s), up to 20 s when other tests were writing at the same time; warm **0.5 s**. Other pages stayed under 4 s cold. The table below is the earlier measurement (28 Nov 2026), not re-run.
+- **Post-write speed, finish run (29 Nov 2026), measured on production** with `scripts/measure-post-write.mjs` (3 rounds per kind of write; first page loads right after the write, then warm loads; raw data in `tests/results/post-write-timings*.json`). What changed: cache keys use the versions of the tables a function reads (a write refreshes only the results that read the written table); a shared database cache (`read_results`) lets a cold server instance reuse results; at most 2 database calls at a time per instance (the postgres logs showed random queries, even trivial ones, taking 10 to 15 s when a cold page fired about 25 at once); the slowest home queries stream in after the cash cards with an "Updating…" placeholder; writes return at once and the before/after snapshot for the Copilot is recorded in the background. A prewarm after every write was tried and made it worse (switch `PREWARM`, off).
+
+| First page load after a write (median / worst of 15 page loads) | Shared cache + 5 calls + prewarm | Prewarm off | Final: 2 calls + streamed home |
+|---|---|---|---|
+| Task created | 0.56 s / 16.5 s | 0.41 s / 1.8 s | **0.42 s / 2.3 s** |
+| Payment partial | 1.0 s / 19.2 s | 0.78 s / 12.0 s | **0.47 s / 1.0 s** |
+| Setting saved (touches almost everything) | 0.64 s / 14.0 s | 0.66 s / 24.4 s | **0.58 s / 6.1 s** |
+| Stage or value change | 1.8 s / 33.9 s | 0.39 s / 0.45 s | **0.53 s / 0.95 s** |
+| Warm pages, worst | 0.64 s | 2.8 s | **5.6 s once (setting saved), otherwise under 0.7 s** |
+
+Before this work (hand samples earlier on 29 Nov, old design): first loads after a write 0.5 to 7.3 s with some at 20 s. The target "under 3 s after a write, under 1 s warm" is **met for task, payment and stage or value writes and missed once for a settings write (6.1 s, one cold load) and once for a warm page (5.6 s)**; the free database and Vercel cold starts still produce occasional outliers. Each run is only 3 rounds, so treat the worst numbers as indicative.
 
 | Page | Before, iad1: cold / warm ms | After, syd1: cold / warm ms |
 |---|---|---|
@@ -398,6 +408,20 @@ The analyst runs on free tiers only, so it is built to use as few model calls as
 - **Demo: switch role** is a cookie that changes what pages show (head: team table; owner: own deals and tasks), not access control.
 
 ## Tests and results
+
+### Finish run (29 Nov 2026; only tests that were actually run)
+
+| Suite | Result |
+|---|---|
+| `npm test` | **239 / 239 pass** (adds per-table cache soundness over every single-date function and five kinds of write, cash target E23, edit snapshots, handoff hours, shared cache) |
+| PRD cases E01-E40, three kinds of evidence counted separately (`/proof`) | **Data layer: 19 pass + 12 covered by other deterministic tests** (31). **Mocked Copilot: 9 more cases** (E15, E17-E21, E26, E27, E29), which check the tools called, their inputs and that the reply template carries the facts and caveats, not a real model's wording. **Live: none counted.** Not run by any: 0 |
+| Mocked Copilot checks (`scripts/chat-mock-test.mjs`, 0 AI calls) | **25 / 25 pass**: including the five post-edit questions (value change, stage change, payment marked, deal withdrawn, target changed): each must call `explain_edit` with the forecast, cash or target tool and never say the data cannot answer |
+| Live AI, 1 call (`scripts/live-proof2.mjs`) | Post-edit question: OpenRouter answered with `get_forecast` + `explain_edit`, quoted forecast cash before Rs 16,32,325 and after Rs 16,66,525, no refusal: **pass** (on 28 Nov the same question failed) |
+| Persona tests on production (`scripts/persona-test.mjs`) | **11 of 11 pass**, including "add a new deal in under a minute" (14 s, 6 clicks, 2 typed fields) |
+| Guided tour, **production, run once** | **Not completed.** It reported 4 of 23 steps, then no further output for about 2 hours and was stopped. The same endpoints answered normally afterwards (checked by hand), so the cause is the test harness, not a failing page; I cannot prove that. Recorded as not passed on production |
+| Guided tour, local production build (in-memory data, mocked chat, 0 AI calls, final code) | **23 / 23 pass** (`tests/results/tour-test.json`) |
+| `npm run check:pages` on production | **87 / 88** on the final deploy (one transient `/report` timeout; the page answered 200 in 0.3 to 0.6 s on three retries); 88 / 88 on the previous deploy |
+| `npm run test:rpc:live` on production | **3 / 3 pass** |
 
 ### Final build (29 Nov 2026; only tests that were actually run)
 
