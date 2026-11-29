@@ -1,0 +1,26 @@
+{
+  "at": "2026-11-29T02:19:11.422Z",
+  "base": "https://sponsorship-growth-center.vercel.app",
+  "as_of": "2025-03-15",
+  "question": "I changed the value of Evergreen Pantry (O048) from 90,000 to 1,80,000. What is the forecast cash before the fest now?",
+  "edit_ok": true,
+  "status": "ok",
+  "provider": "openrouter",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "tools": [
+    {
+      "name": "get_forecast",
+      "args": {
+        "as_of": "2025-03-15"
+      }
+    },
+    {
+      "name": "explain_edit",
+      "args": {
+        "limit": 3
+      }
+    }
+  ],
+  "refused": false,
+  "reply": "**Forecast cash before the fest (as of 2025‑03‑15) is now ₹16,66,525 (₹16.7L).**  \n\n- Before the edit: forecast cash **₹16,32,325 (₹16.3L)** [D]  \n- After the edit (O048 value changed to ₹1,80,000): forecast cash **₹16,66,525 (₹16.7L)** [D]  \n- Change: **+₹34,200** driven by the higher deal value on Evergreen Pantry (O048) [D]  \n- Current projection breakdown: verified receipts **₹3,15,000 (₹3.1L)** + signed unpaid **₹9,30,000 (₹9.3L)** × p(paid on time) + open pipeline expected cash **₹4,21,525 (₹4.2L)** [S]  \n- Plan context (revised plan from 15 Mar): Base **₹16.4L**, Stretch **₹28.3L**, Low **₹6.2L** [A]  \n- Gap vs. Base: **‑₹21,760 (₹‑0.2L)**; gap vs. Stretch: **₹11,62,114 (₹11.6L)** [D]  \n\nMore certain with: bank receipts for signed unpaid amounts, confirmed tier choices for open deals, and actual 2026 payment timings."
+}
