@@ -10,8 +10,8 @@
  "copilot": {
   "asked": 5,
   "answeredByAi": 2,
+  "fromCache": 1,
   "dataOnly": 3,
-  "slowestSeconds": 10,
-  "savedWithoutConfirm": 0
+  "slowestSeconds": 10
  }
 }

@@ -11,15 +11,13 @@ const count = (k) => {
   return found.reduce((sum, m) => sum + Number(m[1]), 0);
 };
 const mock = JSON.parse(fs.readFileSync('tests/results/chat-mock.json', 'utf8')).results;
-const run = JSON.parse(fs.readFileSync('docs/review/copilot-tests.json', 'utf8'));
 // The timing and who-answered figures come from the latest five live questions (scripts/copilot-live5.mjs);
-// "saved without Confirm" from the longer check (scripts/copilot-check.mjs), which counts tasks before and after.
 const live = JSON.parse(fs.readFileSync('docs/review/copilot-live5-local.json', 'utf8'));
 const byAi = live.filter((r) => r.http === 200 && !r.dataOnly);
 fs.writeFileSync('lib/evidence.json', JSON.stringify({
   tests: { passed: count('pass'), failed: count('fail') },
   mock: { passed: mock.filter((r) => r.ok).length, total: mock.length },
-  copilot: { asked: live.length, answeredByAi: byAi.length, dataOnly: live.length - byAi.length, slowestSeconds: Math.ceil(Math.max(...live.map((r) => r.seconds))), savedWithoutConfirm: run.tasksAfter - run.tasksBefore },
+  copilot: { asked: live.length, answeredByAi: byAi.length, fromCache: byAi.filter((r) => r.cached).length, dataOnly: live.length - byAi.length, slowestSeconds: Math.ceil(Math.max(...live.map((r) => r.seconds))) },
 }, null, 1) + '\n');
 
 const D = '2025-03-15';

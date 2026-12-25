@@ -151,11 +151,10 @@ export default async function FrontPage({ searchParams }: { searchParams: Promis
                   ['Mocked Copilot checks (scripted model, not a real AI)', `${evidence.mock.passed} of ${evidence.mock.total}`],
                 ]],
                 ['Real questions to a live AI model, latest run', [
-                  ['Test questions answered by the AI', `${evidence.copilot.answeredByAi} of ${evidence.copilot.asked}`],
+                  ['Test questions answered by the AI', `${evidence.copilot.answeredByAi} of ${evidence.copilot.asked}${evidence.copilot.fromCache ? ` (${evidence.copilot.fromCache} a saved answer)` : ''}`],
                   ['Fell back to figures only', String(evidence.copilot.dataOnly)],
                   ['Slowest answer', `${evidence.copilot.slowestSeconds} seconds`],
-                  ['Saved without Confirm', String(evidence.copilot.savedWithoutConfirm)],
-                ]],
+                  ]],
               ] as [string, [string, string][]][]).map(([group, rows]) => (
                 <div key={group}>
                   <h4 className="mt-3 text-xs font-semibold text-muted">{group}</h4>

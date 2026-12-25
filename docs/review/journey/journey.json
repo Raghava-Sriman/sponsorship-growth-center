@@ -50,7 +50,7 @@
    {
     "name": "a draft appears",
     "ok": true,
-    "detail": "0.1s"
+    "detail": "0.5s"
    },
    {
     "name": "press Confirm",
@@ -74,6 +74,11 @@
    },
    {
     "name": "press \"Proposal sent\" on a waiting brand",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "the proposal is saved",
     "ok": true,
     "detail": ""
    },
@@ -190,7 +195,7 @@
    {
     "name": "a draft appears",
     "ok": true,
-    "detail": "0.1s"
+    "detail": "0.5s"
    },
    {
     "name": "press Confirm",
@@ -214,6 +219,11 @@
    },
    {
     "name": "press \"Proposal sent\" on a waiting brand",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "the proposal is saved",
     "ok": true,
     "detail": ""
    },

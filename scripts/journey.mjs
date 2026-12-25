@@ -55,11 +55,12 @@ for (const width of [390, 1440]) {
   await clean('deals');
   const sent = await click(/^Proposal sent$/);
   step('press "Proposal sent" on a waiting brand', sent);
-  await b.sleep(800);
-  await click(/^(Confirm|Yes|Save|Record)/);
-  await b.sleep(4000);
-  await b.goto('/dashboard', width);
-  const after = await forecast();
+  // Wait for the write itself (its response), not a fixed time, then give the page a few reloads to show it.
+  const written = await until(`performance.getEntriesByType('resource').some((e) => e.name.includes('/api/actions') && e.responseEnd > 0)`, 45);
+  step('the proposal is saved', written);
+  await b.sleep(2000);
+  let after = null;
+  for (let i = 0; i < 4; i++) { await b.goto('/dashboard', width); after = await forecast(); if (after && after !== before) break; await b.sleep(3000); }
   step('forecast changed', Boolean(after) && after !== before, `${before} -> ${after}`);
   await shot('5-forecast-after');
 
