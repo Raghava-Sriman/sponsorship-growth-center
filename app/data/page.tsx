@@ -1,7 +1,6 @@
 import { rpc } from '@/lib/server/db';
 import { istDateTime } from '@/lib/format';
 import { Card, ErrorBox, PageHeader, Pill, TableWrap } from '@/components/ui';
-import { DatasetUpload } from '@/components/insights';
 
 export const dynamic = 'force-dynamic';
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -53,10 +52,6 @@ export default async function DataChecks() {
           </table>
         </TableWrap>
         {imports[0] && <p className="mt-2 text-[11px] text-muted">Source: {imports[0].source_file} · loaded {istDateTime(imports[0].loaded_at)} IST</p>}
-      </Card>
-
-      <Card title="Test with changed data" subtitle="Download the original workbook, change it, upload it: the app re-seeds with the same cleaning rules, re-runs these checks and shows what changed.">
-        <DatasetUpload />
       </Card>
     </div>
   );

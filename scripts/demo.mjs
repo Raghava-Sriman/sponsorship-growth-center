@@ -9,6 +9,8 @@ const RESET = process.argv.includes('--reset');
 const AS_OF = '2025-03-15';
 const OPP = 'O032'; // Cedar Learning festival partnership: proposal_sent, ₹55,000 cash, last change 9 Mar
 let contents = [];
+let sig; // history is only accepted with the server's signature
+let note = '';
 const log = (s = '') => console.log(s);
 const ok = (cond, msg) => { log(`  ${cond ? '✔' : '✖'} ${msg}`); if (!cond) process.exitCode = 1; };
 
@@ -25,10 +27,12 @@ async function req(path, body, tries = 3) {
   }
 }
 async function ask(message) {
-  const j = await (await req('/api/chat', { message, contents, asOf: AS_OF })).json();
+  const j = await (await req('/api/chat', { message: note + message, contents, sig, asOf: AS_OF })).json();
   if (j.error) throw new Error(j.error);
   if (j.status !== 'ok') { log(`\nQ: ${message}\n${j.reply}`); throw new Error(`chat status ${j.status}`); }
   contents = j.contents;
+  sig = j.sig;
+  note = '';
   log(`\nQ: ${message}\n[${j.model}; tools: ${j.toolCalls.map((t) => t.name).join(', ')}]\n${j.reply}\n`);
   return j;
 }
@@ -84,8 +88,7 @@ const before = await taskCount();
 await action('create_tasks', { tasks: drafts, created_by: 'chatbot' });
 const after = await taskCount();
 ok(after - before === 11, `Confirm wrote ${after - before} tasks; Tasks page now lists ${after}`);
-contents.push({ role: 'user', parts: [{ text: `[App note: the user confirmed the draft; ${after - before} tasks were saved]` }] });
-contents.push({ role: 'model', parts: [{ text: 'Noted: the drafted tasks are now saved on the Tasks page.' }] });
+note = `[App note: the user confirmed the draft; ${after - before} tasks were saved]\n`;
 
 const mTasks = await measure();
 ok(mTasks.projected === m0.projected && mTasks.coverage === m0.coverage, `creating the 11 tasks did not move the forecast (${m0.projected} projected, coverage ${m0.coverage}): tasks never change it`);

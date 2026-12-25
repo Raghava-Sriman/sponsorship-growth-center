@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { rpc, RPC_FUNCTIONS, type RpcName } from '@/lib/server/db';
+import { isDeployed } from '@/lib/server/guard';
 
 // Speed measurement: times every read RPC the pages use, from inside the Vercel function (so it includes the network hop to Supabase).
 // Each function runs twice: "cold" (read cache bypassed) and "cached" (the per-data-version read cache in rpc()).
@@ -15,6 +16,9 @@ const NO_ARGS = new Set(['get_assumptions', 'describe_schema', 'list_owners', 'p
 const SKIP = new Set(['get_data_version', 'get_chat_cache', 'get_edit_log', 'get_import_log', 'get_stage_close_rates']);
 
 export async function GET(req: Request) {
+  // Runs ~100 uncached queries per call, so it is not public: on a deployment it needs the CRON_SECRET bearer token.
+  const secret = process.env.CRON_SECRET;
+  if (isDeployed() && (!secret || req.headers.get('authorization') !== `Bearer ${secret}`)) return new NextResponse(null, { status: 404 });
   const only = new URL(req.url).searchParams.get('fn');
   const first = RPC_FUNCTIONS.indexOf('put_chat_cache');
   const fns = (RPC_FUNCTIONS.slice(0, first) as RpcName[]).filter((f) => !SKIP.has(f) && (!only || f === only));

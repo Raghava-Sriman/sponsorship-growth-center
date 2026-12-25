@@ -13,9 +13,12 @@ srv.stdout.on('data', () => {}); srv.stderr.on('data', () => {});
 const stop = () => { try { if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(srv.pid), '/T', '/F']); else srv.kill(); } catch { /* gone */ } };
 
 const wait = async () => { for (let i = 0; i < 180; i++) { try { const r = await fetch(`${BASE}/api/tour?asof=${AS}`); if (r.ok) return; } catch { /* starting */ } await new Promise((r) => setTimeout(r, 1000)); } throw new Error('dev server did not start'); };
+const sigs = new WeakMap(); // history is only accepted with the server's signature
 const ask = async (message, contents = []) => {
-  const r = await fetch(`${BASE}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message, contents, asOf: AS }) });
-  return r.json();
+  const r = await fetch(`${BASE}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message, contents, sig: sigs.get(contents), asOf: AS }) });
+  const j = await r.json();
+  if (j.contents) sigs.set(j.contents, j.sig);
+  return j;
 };
 const tool = (res, name) => {
   for (const c of res.contents ?? []) for (const p of c.parts ?? []) if (p.functionResponse?.name === name) return p.functionResponse.response?.result;

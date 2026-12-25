@@ -59,6 +59,7 @@ export default function ChatPanel() {
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [contents, setContents] = useState<unknown[]>([]);
+  const [sig, setSig] = useState('');
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -70,13 +71,13 @@ export default function ChatPanel() {
   useEffect(() => {
     try {
       const s = sessionStorage.getItem(STORE);
-      if (s) { const j = JSON.parse(s); setMsgs(j.msgs ?? []); setContents(j.contents ?? []); }
+      if (s) { const j = JSON.parse(s); setMsgs(j.msgs ?? []); setContents(j.contents ?? []); setSig(j.sig ?? ''); }
     } catch { /* storage unavailable */ }
   }, []);
   useEffect(() => {
-    try { sessionStorage.setItem(STORE, JSON.stringify({ msgs, contents })); } catch { /* ignore */ }
+    try { sessionStorage.setItem(STORE, JSON.stringify({ msgs, contents, sig })); } catch { /* ignore */ }
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [msgs, contents]);
+  }, [msgs, contents, sig]);
 
   async function send(text: string) {
     if (!text.trim() || busy) return;
@@ -86,10 +87,11 @@ export default function ChatPanel() {
     const message = note ? `[App note: ${note}]\n${text}` : text;
     setNote(null);
     try {
-      const res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message, contents, asOf }) });
+      const res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message, contents, sig, asOf }) });
       const j = await res.json();
       if (!res.ok || j.error) throw new Error(j.error || `HTTP ${res.status}`);
       setContents(j.contents);
+      setSig(j.sig ?? '');
       if (!openRef.current) setUnread((u) => u + 1);
       window.dispatchEvent(new CustomEvent('sgc-chat-answered', { detail: { question: text, reply: j.reply, status: j.status, drafts: (j.drafts ?? []).length } }));
       setMsgs((m) => [...m, {
@@ -147,7 +149,7 @@ export default function ChatPanel() {
               <div className="text-[11px] text-muted">Answers from the app&apos;s SQL functions only · as of {istDate(asOf)}</div>
             </div>
             <div className="flex items-center gap-2">
-              <button className="text-xs text-muted hover:text-ink" onClick={() => { setMsgs([]); setContents([]); setNote(null); }}>New chat</button>
+              <button className="text-xs text-muted hover:text-ink" onClick={() => { setMsgs([]); setContents([]); setSig(''); setNote(null); }}>New chat</button>
               <button className="rounded-md px-2 py-1 text-lg leading-none text-muted hover:bg-surface-2" onClick={() => setOpen(false)} aria-label="Close">×</button>
             </div>
           </div>

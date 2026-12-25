@@ -10,7 +10,8 @@ import {
 import { compactSystemPrompt, toolNamesForQuestion } from './slim';
 import { devLog } from './llm';
 import { createHash } from 'node:crypto';
-import { cacheKeyParts, visitorLimitNote } from './guard';
+import { cacheKeyParts, visitorLimitNote, IP_QUESTION_LIMIT, isFollowUp } from './guard';
+import { take } from './limit';
 import { displayDeep } from '../names';
 import storedAnswers from '../../data/stored_answers.json';
 import logicVersion from './logic-version.json';
@@ -634,7 +635,7 @@ export type ChatResult = {
 
 const GEMINI_QUOTA_MESSAGE = 'SponsorOS Copilot has used up its free Gemini quota for today (Google allows 20 requests per model per day on the free tier). Every dashboard, flag and page still works. Try again after the daily reset (about 13:30 IST), or add a billed Gemini key to lift the limit.';
 
-export async function chat({ contents, message, asOf, provider, sid, mockFail }: { contents: Content[]; message: string; asOf?: string; provider?: string; sid?: string; mockFail?: string[] }): Promise<ChatResult> {
+export async function chat({ contents, message, asOf, provider, sid, ip, mockFail }: { contents: Content[]; message: string; asOf?: string; provider?: string; sid?: string; ip?: string; mockFail?: string[] }): Promise<ChatResult> {
   const day = isDate(asOf) ? String(asOf) : DEFAULT_AS_OF;
   const base: Content[] = Array.isArray(contents) ? contents.slice(-80) : [];
   while (base.length && !(base[0].role === 'user' && base[0].parts?.some((p) => typeof p.text === 'string'))) base.shift();
@@ -656,9 +657,10 @@ export async function chat({ contents, message, asOf, provider, sid, mockFail }:
 
   // Per-visitor soft limit: only questions that would reach a provider count (cache hits are free).
   if (sid && !forced && !mock) {
-    let n = 0;
-    try { const r = await rpc('visitor_take', { p_sid: sid }); const x = r[0] as unknown; n = Number(typeof x === 'object' && x ? Object.values(x as object)[0] : x); } catch { /* no limit if the counter fails */ }
-    const note = visitorLimitNote(n);
+    // Two counters: per browser, and per address so that dropping the cookie does not reset the limit.
+    const [n, byIp] = await Promise.all([take(sid), ip ? take(ip) : Promise.resolve(0)]);
+    const note = visitorLimitNote(n) ?? (byIp > IP_QUESTION_LIMIT
+      ? `This network has reached ${IP_QUESTION_LIMIT} AI questions this hour, the limit that keeps the free AI quota available for everyone. This answer shows the data only.` : null);
     if (note) return dataOnly(message, base, day, note);
   }
 
@@ -683,7 +685,11 @@ export async function chat({ contents, message, asOf, provider, sid, mockFail }:
 
 ${reply}` : reply;
   const result: ChatResult = { reply: shown, contents: history, toolCalls, drafts: isReviewMode(day) ? [] : ctx.drafts, model, provider: run.provider, asOf: day, status: 'ok', data_version: version ?? undefined };
-  if (version !== null) await cachePut(key, { reply: shown, turn: history.slice(base.length), toolCalls, drafts: result.drafts, model, provider: run.provider }, version === 0);
+  // The cache is shared by all visitors, so only answers whose whole conversation is part of the key are stored:
+  // a fresh question, or a follow-up to exactly one earlier question, with no app note.
+  const prior = userQuestions(base).length;
+  const shareable = !/\[app note:/i.test(message) && (prior === 0 || (prior === 1 && isFollowUp(message)));
+  if (version !== null && shareable) await cachePut(key, { reply: shown, turn: history.slice(base.length), toolCalls, drafts: result.drafts, model, provider: run.provider }, version === 0);
   return result;
 }
 
