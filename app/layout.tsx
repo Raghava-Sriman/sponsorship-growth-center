@@ -27,12 +27,12 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           <Nav owners={owners} />
         </Suspense>
         <NameTips />
-        <main className="mx-auto max-w-[1400px] px-4 py-6 pb-24">{children}</main>
-        <footer className="mx-auto max-w-[1400px] px-4 pb-8 text-xs text-muted">
-          Synthetic data from the RISA sponsor dataset (CampusFest 2025, 15 Jan – 20 Apr 2025). All times IST.
-          Confirmed values are reported values, not cash received. Payments, costs and deliverables are simulated (marked “Simulated”).
-          Audience figures come from the attendee dataset.
-          Activations show association with attendee campaigns, not causal uplift.
+        <main className="mx-auto max-w-[1400px] px-4 py-6">{children}</main>
+        <footer className="mx-auto max-w-[1400px] space-y-1 border-t border-line px-4 py-6 pb-24 text-xs text-muted">
+          <p>Built on synthetic sponsorship and attendee datasets provided by RISA. Payments, costs and deliverables are simulated. An independent project; no endorsement by RISA is implied.</p>
+          <p>Confirmed values are reported values, not cash received. Sponsor activations show association with attendee campaigns, not causal uplift. All times IST.</p>
+          {/* TODO(owner): builder name, GitHub profile and contact */}
+          <p>Built by TODO: your name · TODO: GitHub link · TODO: contact</p>
         </footer>
         <Suspense fallback={null}>
           <ChatPanel />

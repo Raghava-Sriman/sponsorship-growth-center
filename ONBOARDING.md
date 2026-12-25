@@ -1,6 +1,6 @@
 # Onboarding: Sponsorship Growth Center
 
-Welcome. This guide gets you from zero to useful on the Sponsorship Growth Center, our entry for RISA Growth APM Challenge B.
+Welcome. This guide gets you from zero to useful on the Sponsorship Growth Center.
 
 > **Status: planning stage.** No application code is committed yet. The source of truth is the build plan (`CLAUDE.md`) and the dataset (`Sponsor Dataset.xlsx`). This guide covers what we are building, the data rules testers check, and how to pick up work. Update it as code lands.
 

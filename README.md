@@ -4,7 +4,7 @@
 
 **From prospect to payment.** Sponsorship intelligence · Growth analytics · AI-assisted execution.
 
-SponsorOS is the command center of the CampusFest sponsorship team (RISA Growth APM, Challenge B: verified sponsorship cash received before the fest). It measures the funnel, shows where deals stall, flags what to scale, change or stop (deck slide 3), tracks execution and has an AI Copilot that answers only from the app's data. Sections: **Command Center** (home), **Analytics** (campaigns, funnel, replay), **Pipeline**, **Collections** (payments), **Experiments** (the five bets) and **Copilot** (the chat analyst).
+SponsorOS is the command center of the CampusFest sponsorship team (goal: verified sponsorship cash received before the fest). It measures the funnel, shows where deals stall, flags what to scale, change or stop (deck slide 3), tracks execution and has an AI Copilot that answers only from the app's data. Sections: **Command Center** (home), **Analytics** (campaigns, funnel, replay), **Pipeline**, **Collections** (payments), **Experiments** (the five bets) and **Copilot** (the chat analyst).
 
 **Links:** live app https://sponsorship-growth-center.vercel.app · repo https://github.com/Raghava-Sriman/sponsorship-growth-center · [DEMO.md](DEMO.md) · [AUDIT.md](AUDIT.md) · [USABILITY.md](USABILITY.md) · [LIVE_AUDIT.md](LIVE_AUDIT.md) · [STATUS.md](STATUS.md) · [DECISIONS.md](DECISIONS.md)
 
@@ -28,9 +28,11 @@ SponsorOS is the command center of the CampusFest sponsorship team (RISA Growth 
 ---
 
 
-A command center for the CampusFest sponsorship team (RISA Labs Growth APM, Challenge B: sponsorship cash collected before a college fest). It measures the sponsor funnel, shows where deals stall, flags what to scale, change or stop (slide 3 of the deck), tracks execution (initiatives, tasks, deadlines, simulated payments, budgets), replays 2025 week by week, and has an AI analyst that answers only from the app's SQL functions.
+A command center for the CampusFest sponsorship team (goal: sponsorship cash collected before a college fest). It measures the sponsor funnel, shows where deals stall, flags what to scale, change or stop (slide 3 of the deck), tracks execution (initiatives, tasks, deadlines, simulated payments, budgets), replays 2025 week by week, and has an AI analyst that answers only from the app's SQL functions.
 
 **Live app:** https://sponsorship-growth-center.vercel.app · **Repo:** https://github.com/Raghava-Sriman/sponsorship-growth-center (public)
+
+Built on synthetic sponsorship and attendee datasets provided by RISA. Payments, costs and deliverables are simulated. This is an independent project; no endorsement by RISA is implied.
 
 The data is **CampusFest 2025 (history)**: synthetic records from 15 Jan to 20 Apr 2025, with the event on 12–13 Apr 2025 (doors 10:00 IST).
 - **Default as-of date: 15 Mar 2025**, the day the revised target (55 qualified / 28 partnerships) started: 17 of 28 confirmed, 55 of 55 qualified, 30 open opportunities, 28 days to the event.
@@ -545,7 +547,7 @@ The free-tier model quotas are shared (one Google project, one OpenRouter accoun
 
 ## Known limitations
 - **Payments are simulated** by a deterministic rule, not bank data. Budgets, costs and deliverable proof are simulated placeholders. All are labelled [S].
-- **The data is synthetic** (RISA sponsor dataset, CampusFest 2025). 2025 records no tiers or add-ons, so bet 4 shows "insufficient data" until 2026 proposals are tagged on the Pipeline page.
+- **The data is synthetic** (CampusFest 2025, a fictional event). 2025 records no tiers or add-ons, so bet 4 shows "insufficient data" until 2026 proposals are tagged on the Pipeline page.
 - **Activations show association, not causation.**
 - **Forecast probabilities** use history before the as-of date only (no look-ahead), shrunk toward the deck's 60% prior, with stage factors [A]. They are planning assumptions, not calibrated predictions: 2025 has 24 closed deals to learn from.
 - **Money** is held as exact decimal rupees (`numeric`), not integer paise; every amount here is a whole rupee, so there is no rounding risk.
