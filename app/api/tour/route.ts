@@ -1,12 +1,11 @@
 import { NextResponse } from 'next/server';
 import { rpc } from '@/lib/server/db';
-import { parseAsOf } from '@/lib/format';
+import { lakh, parseAsOf } from '@/lib/format';
 
 // "You should see" values for the guided tour, computed from the live data (so they stay right after edits and resets).
 // All reads go through the cached rpc(), so this costs one round of queries per data version.
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const inr = (v: unknown) => '₹' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Number(v ?? 0));
-const lakh = (v: unknown) => `₹${(Number(v ?? 0) / 100000).toFixed(1)}L`;
 
 export async function GET(req: Request) {
   const t0 = Date.now();

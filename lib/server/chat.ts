@@ -2,7 +2,7 @@ import 'server-only';
 import { mockEnabled, mockSession } from '@/lib/server/mock-llm';
 import { rpc } from './db';
 import { addDays } from '../dates';
-import { DEFAULT_AS_OF, isReviewMode } from '../format';
+import { DEFAULT_AS_OF, isReviewMode, lakh } from '../format';
 import {
   PROVIDER_ORDER, UNAVAILABLE_MESSAGE, CALL_TIMEOUT_MS, ProviderError, allQuota, fromOpenAIMessage, openAIComplete, pickGroqModels, pickOpenRouterModels,
   runFallback, toOpenAIMessages, toOpenAITools, GROQ_FALLBACK_MODELS, OPENROUTER_FALLBACK_MODELS, type Provider, isGemini, budgetAlias, geminiKeyEnv,
@@ -147,7 +147,7 @@ const compact = (rows: Record<string, unknown>[], max = 80) => {
 const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 const INR = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
-const rupees = (n: number) => `₹${INR.format(n)} (₹${(n / 100000).toFixed(1)}L)`;
+const rupees = (n: number) => `₹${INR.format(n)} (${lakh(n)})`;
 // Money fields get a ready-made Indian-format string ("₹14,40,000 (₹14.4L)") so the model never formats money itself.
 function withMoneyText(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(withMoneyText);

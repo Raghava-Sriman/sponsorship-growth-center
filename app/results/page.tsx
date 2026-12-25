@@ -3,6 +3,8 @@ import { rpc, rpcOne } from '@/lib/server/db';
 import { parseAsOf, inr, lakh, n, istDate, isReviewMode, withAsOf, CASH_DEFINITION } from '@/lib/format';
 import { Card, ErrorBox, Note, PageHeader, Sim, Stat, TableWrap } from '@/components/ui';
 
+import { Metric } from '@/components/Metric';
+
 export const dynamic = 'force-dynamic';
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -31,11 +33,11 @@ export default async function Results({ searchParams }: { searchParams: Promise<
       <PageHeader title="Results (review mode)"
         subtitle={<>Final 2025 results as of {istDate(asOf)}. Results only, no recommendations.{picked !== asOf && <> You picked {istDate(picked)}, before the event ended, so this page shows 20 Apr 2025.</>}</>} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Partnerships vs target" value={<>{rv.confirmed} <span className="text-base font-normal text-muted">/ {rv.target}</span></>} tone="bad" sub={`${Number(rv.target) - Number(rv.confirmed)} short`} />
+        <Stat label="Partnerships vs target" value={<><Metric id="deals_signed" asOf={asOf}>{rv.confirmed}</Metric> <span className="text-base font-normal text-muted">/ <Metric id="deals_target" asOf={asOf}>{rv.target}</Metric></span></>} tone="bad" sub={`${Number(rv.target) - Number(rv.confirmed)} short`} />
         <Stat label="Confirmed value (reported)" value={lakh(rv.confirmed_value_inr)} sub={`Cash ${lakh(f.confirmed_cash_inr)} · in-kind ${lakh(f.confirmed_in_kind_inr)}`} />
         <Stat label="Pipeline that never closed" value={lakh(rv.never_closed_inr)} sub={`${rv.never_closed_deals} deals still open at the end`} tone="warn" />
-        <Stat label="Cash received before the fest (north star)" value={<>{lakh(rv.received_before_event_inr)}<Sim /></>}
-          sub={<>{CASH_DEFINITION} Of {lakh(rv.signed_cash_inr)} signed cash; the plan model estimated {lakh(Number(est2025?.collected_lakh ?? 0) * 1e5)} [A]</>} />
+        <Stat label="Cash received before the fest (north star)" value={<><Metric id="cash_received" asOf={asOf}>{lakh(rv.received_before_event_inr)}</Metric><Sim /></>}
+          sub={<>{CASH_DEFINITION} Of {lakh(rv.signed_cash_inr)} signed cash; the Plan page models 2025 at {lakh(Number(est2025?.collected_lakh ?? 0) * 1e5)} [A] (70% of signed cash, no payment records; this figure uses the simulated invoices)</>} />
       </div>
 
       {au?.has_data && (

@@ -1,5 +1,5 @@
 import { rpc } from '@/lib/server/db';
-import { inr, pct, CASH_DEFINITION } from '@/lib/format';
+import { inr, lakh, pct, CASH_DEFINITION } from '@/lib/format';
 import { Card, ErrorBox, Note, PageHeader, Pill, SimulatedBadge, TableWrap } from '@/components/ui';
 import { ScenarioBars } from '@/components/charts';
 import { AssumptionRow } from '@/components/editors';
@@ -58,10 +58,10 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
       <Card tour="plan-funnel" title="2026 funnel (deck slide 1): 2025 / low / base / stretch" subtitle="The same model, one row per funnel stage; counts are rounded and the unrounded deals are shown under Signed. Conversations = prospects x 39/44 positive replies [D]; proposals = the model's opportunities.">
         <TableWrap>
           <table className="data" data-testid="plan-funnel">
-            <thead><tr><th>Stage</th>{FUNNEL_COLS.map((c) => <th key={c} className="r">{c === '2025' ? '2025' : c}</th>)}</tr></thead>
+            <thead><tr><th>Stage</th>{FUNNEL_COLS.map((c) => <th key={c} className="r">{c === '2025' ? '2025 full season (modelled)' : c}</th>)}</tr></thead>
             <tbody>
               {([
-                ['Prospects (warm + inbound brands)', 'prospects', 0], ['Conversations (positive replies)', 'conversations', 0], ['Qualified', 'qualified', 0],
+                ['Prospects (warm + inbound brands only; cold excluded)', 'prospects', 0], ['Conversations (positive replies)', 'conversations', 0], ['Qualified', 'qualified', 0],
                 ['Proposals', 'opportunities', 0], ['Signed', 'deals', 0],
               ] as [string, string, number][]).map(([lbl, k]) => (
                 <tr key={lbl}><td>{lbl}</td>{FUNNEL_COLS.map((c) => <td key={c} className="r">{Math.round(Number(byScen(c)?.[k] ?? 0))}{lbl === 'Signed' && <span className="ml-1 text-[10px] font-normal text-muted" title="unrounded">({f1(byScen(c)?.deals)})</span>}</td>)}</tr>
@@ -208,7 +208,7 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
               {[...termsTest, ...termsCustom.filter((c) => !termsTest.some((t) => t.terms_days === c.terms_days))].map((t) => (
                 <tr key={t.terms_days} className={Number(t.terms_days) === av('payment_terms_2026_days') ? 'font-semibold' : ''}>
                   <td>{t.terms_days} days{Number(t.terms_days) === 21 ? ' (2025 history)' : ''}{Number(t.terms_days) === av('payment_terms_2026_days') ? ' (2026 default)' : ''}</td>
-                  <td className="r">₹{(Number(t.received_before_event_inr) / 1e5).toFixed(2).replace(/0$/, '')}L</td>
+                  <td className="r">{lakh(t.received_before_event_inr, 2).replace(/0L$/, 'L')}</td>
                   <td className="r">{pct(t.share)}</td><td className="r">{t.deals_paid_before} of {t.deals}</td>
                 </tr>
               ))}
@@ -221,7 +221,7 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
           </form>
           <p className="mt-2 text-xs text-muted">At net-{av('payment_terms_2026_days')}, {pct(terms2026?.share)} of 2025 cash would have arrived before the fest. {terms2026?.signed_by_sign_by} of 20 cash deals were signed by T-35 in 2025.
             Change the 2026 terms or sign-by date in the assumptions table.</p>
-          {policy && <p className="mt-2 text-xs text-muted"><b>Policy test:</b> sign-by target T-35, invoice on signing, net-14, and deals signed after T-35 move to net-7. On the 2025 signing dates {pct(policy.share)} of cash value falls due before the fest (flat net-14: {pct(policy.flat14_share)}; flat 21 days: {pct(policy.flat21_share)}). {policy.late_deals} of {policy.deals} cash deals (₹{(Number(policy.late_value_inr) / 1e5).toFixed(2).replace(/0$/, '')}L) signed after T-35, which is why outreach starts at T-100. <b>The plan counts on 85% received, not 100%</b>, even though 100% falls due: some sponsors refuse net-7 or pay late. Simulated payments.</p>}
+          {policy && <p className="mt-2 text-xs text-muted"><b>Policy test:</b> sign-by target T-35, invoice on signing, net-14, and deals signed after T-35 move to net-7. On the 2025 signing dates {pct(policy.share)} of cash value falls due before the fest (flat net-14: {pct(policy.flat14_share)}; flat 21 days: {pct(policy.flat21_share)}). {policy.late_deals} of {policy.deals} cash deals ({lakh(policy.late_value_inr, 2).replace(/0L$/, 'L')}) signed after T-35, which is why outreach starts at T-100. <b>The plan counts on 85% received, not 100%</b>, even though 100% falls due: some sponsors refuse net-7 or pay late. Simulated payments.</p>}
         </Card>
       </div>
 

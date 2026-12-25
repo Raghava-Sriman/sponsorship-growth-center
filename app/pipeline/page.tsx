@@ -161,7 +161,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
         {stale.length === 0 ? <Note>No stale deals on this date.</Note> : (
           <TableWrap maxH="24rem">
             <table className="data">
-              <thead><tr><th>Deal</th><th>Stage</th><th>Owner</th><th>Last change</th><th className="r">Days</th><th className="r">Proposed</th><th>Open task</th></tr></thead>
+              <thead><tr><th>Deal</th><th>Stage</th><th>Owner</th><th>Last change</th><th className="r">Days</th><th className="r">Deal value (estimate until proposed)</th><th>Open task</th></tr></thead>
               <tbody>
                 {stale.map((s) => (
                   <tr key={s.opportunity_id}><td>{s.opportunity_name}</td><td>{label(s.stage)}</td><td>{s.owner_name}</td>

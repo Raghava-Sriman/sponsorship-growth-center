@@ -66,7 +66,7 @@ export default function DealTable({ rows, asOf, maxH = '38rem' }: { rows: DealRo
                   {o.close_reason && !o.is_open && <div className="text-[11px] text-bad">{label(o.stage)}: {o.close_reason}</div>}</td>
                 <td><div className="flex items-center gap-1"><KindPill kind={o.kind} /><span className="text-xs">{o.sponsor_campaign_id}</span></div></td>
                 <td>{o.support_type === 'cash' ? 'cash' : <Pill>in-kind</Pill>}</td>
-                <td className="r">{o.confirmed_value_inr ? <>{inr(o.confirmed_value_inr)}<div className="text-[10px] text-muted">confirmed</div></> : <>{inr(o.proposed_value_inr)}<div className="text-[10px] text-muted">proposed</div></>}</td>
+                <td className="r">{o.confirmed_value_inr ? <>{inr(o.confirmed_value_inr)}<div className="text-[10px] text-muted">confirmed</div></> : <>{inr(o.proposed_value_inr)}<div className="text-[10px] text-muted">{['prospecting', 'contacted'].includes(o.stage) ? 'estimate' : 'proposed'}</div></>}</td>
                 <td className="r">{o.is_open && o.chance !== null ? pct(o.chance) : '–'}</td>
                 <td className="whitespace-nowrap">{o.owner_name}</td>
                 <td className={`r ${o.is_open && o.days_since_change >= 14 ? 'font-semibold text-bad' : ''}`}>{o.days_since_change}</td>

@@ -3,6 +3,8 @@ import { Suspense } from 'react';
 import { rpc, rpcOne } from '@/lib/server/db';
 import { parseAsOf, inr, lakh, pct, istDate, withAsOf, n, label, isReviewMode, CASH_DEFINITION } from '@/lib/format';
 import RuleActions from '@/components/RuleActions';
+import { Metric } from '@/components/Metric';
+import { METRICS } from '@/lib/metrics';
 import { AskButton } from '@/components/AskButton';
 import { BacktestFlag, Card, ErrorBox, Flag, Note, PageHeader, Sim, SimulatedBadge, Stat, TableWrap } from '@/components/ui';
 import { FunnelBars, TrendChart } from '@/components/charts';
@@ -29,7 +31,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   let data;
   let deal: { brands: R[]; campaigns: R[]; owners: R[]; tiers: R[] } = { brands: [], campaigns: [], owners: [], tiers: [] };
   try {
-    const [targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap, pace7] = await Promise.all([
+    const [targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap, pace7, cashPlan] = await Promise.all([
       rpcOne<R>('get_targets', { as_of: asOf }),
       rpcOne<R>('get_funnel', { as_of: asOf }),
       rpcOne<R>('get_cash_position', { as_of: asOf }),
@@ -43,6 +45,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       rpc<R>('get_forecast_stages', { as_of: asOf }),
       rpcOne<R>('get_kind_overlap', { as_of: asOf }),
       rpcOne<R>('get_cash_pace', { as_of: asOf }),
+      rpcOne<R>('get_cash_plan', { as_of: asOf }),
     ]);
     // One parallel batch for the rest (each batch costs a round trip to the database).
     const [audience, team, deadlines, tasks, suggestions, progress, completion, brands, campaigns, owners, tiers] = await Promise.all([
@@ -55,12 +58,12 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       ownerId ? Promise.resolve([] as R[]) : rpc<R>('get_team_completion', { as_of: asOf }),
       rpc<R>('list_brands', {}), rpc<R>('list_campaigns'), rpc<R>('list_owners'), rpc<R>('get_tier_inventory', {}),
     ]);
-    data = { pace7, targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap, audience, team, deadlines, tasks, suggestions, progress, completion };
+    data = { cashPlan, pace7, targets, funnel, cash, flags, trend, warm, cold, idle, pace, forecast, stages, overlap, audience, team, deadlines, tasks, suggestions, progress, completion };
     deal = { brands, campaigns, owners, tiers: tiers.map((x) => ({ tier: x.tier, price_inr: x.price_inr })) };
   } catch (e) {
     return <ErrorBox error={e} />;
   }
-  const { pace7, targets: t, funnel: f, cash: c, flags, trend, warm, cold, idle, pace: p, forecast: fc, stages, overlap: ov, audience: au, team } = data;
+  const { cashPlan, pace7, targets: t, funnel: f, cash: c, flags, trend, warm, cold, idle, pace: p, forecast: fc, stages, overlap: ov, audience: au, team } = data;
   const myDeals = ownerId ? data.deadlines.filter((r) => r.owner_id === ownerId && r.stage !== 'partner_confirmed') : [];
   const myName = ownerId ? team.find((r) => r.owner_id === ownerId)?.owner_name ?? ownerId : '';
   if (!t || !f || !c || !p || !fc) return <ErrorBox error="No data for this date (records start 15 Jan 2025)" />;
@@ -81,15 +84,15 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         <section className="rounded-xl border-2 border-accent bg-surface p-3" aria-label="North star">
           <div className="flex items-center justify-between gap-2"><div className="text-xs font-semibold uppercase tracking-wide text-accent">North star [S]</div><SimulatedBadge /></div>
           <div className="mt-0.5 text-sm font-medium">Verified cash received before the fest</div>
-          <div className="num mt-1 text-3xl font-semibold tracking-tight" title="get_cash_position: verified receipts dated up to 12 Apr 2025 10:00 IST. How the numbers are made: /about#numbers">{lakh(c.received_before_event_inr)}<Sim /></div>
+          <div className="num mt-1 text-3xl font-semibold tracking-tight" title="get_cash_position: verified receipts dated up to 12 Apr 2025 10:00 IST. How the numbers are made: /about#numbers"><Metric id="cash_received" asOf={asOf}>{lakh(c.received_before_event_inr)}</Metric><Sim /></div>
           <div className="mt-1 text-[11px] text-muted" data-testid="north-star-def">{CASH_DEFINITION}</div>
           <div className="mt-0.5 text-[11px] text-muted" data-testid="north-star-tds">of which TDS withheld: <b>{lakh(c.tds_withheld_inr)}</b> (verified receipts + TDS withheld - refunds)</div>
         </section>
-        <Stat label="Forecast cash before the fest [A]" value={<span title="get_forecast: verified receipts + unpaid signed balance x p(paid on time) + open value x p(close in time) x p(paid on time)">{lakh(fc.projected_cash_before_event_inr)}</span>}
+        <Stat label="Forecast cash before the fest [A]" value={<span title="get_forecast: verified receipts + unpaid signed balance x p(paid on time) + open value x p(close in time) x p(paid on time)"><Metric id="forecast_cash" asOf={asOf}>{lakh(fc.projected_cash_before_event_inr)}</Metric></span>}
           sub={<>receipts + signed unpaid {lakh(fc.cash_due_before_event_inr)} [S] + open deals {lakh(fc.expected_new_cash_inr)} [A]</>} />
-        <Stat label="Weekly cash pace vs plan [S]" tone={pace7?.pace_pct !== null && pace7?.pace_pct !== undefined && Number(pace7.pace_pct) < 0.8 ? 'warn' : undefined}
-          value={<span title="Cash received in the last 7 days / the weekly amount still needed to reach the Base plan by the event">{pace7?.pace_pct === null || pace7?.pace_pct === undefined ? 'not applicable' : pct(pace7.pace_pct)}</span>}
-          sub={pace7?.pace_pct === null || pace7?.pace_pct === undefined ? (pace7?.status ?? '') : <>{lakh(pace7.received_7d_inr)} last 7 days vs {lakh(pace7.needed_per_week_inr)} needed a week for Base {lakh(pace7.base_inr)} [A]</>} />
+        <Stat label={`${METRICS.plan_pace.label} [S]`} tone={cashPlan?.ratio !== null && cashPlan?.ratio !== undefined && Number(cashPlan.ratio) < 1 ? 'warn' : undefined}
+          value={<Metric id="plan_pace" asOf={asOf}>{cashPlan?.ratio === null || cashPlan?.ratio === undefined ? 'no data' : pct(cashPlan.ratio)}</Metric>}
+          sub={<>{lakh(c.received_before_event_inr)} received vs {lakh(cashPlan?.plan_to_date_inr)} planned by now [A]. {METRICS.week_pace.label}: <Metric id="week_pace" asOf={asOf}>{pace7?.pace_pct === null || pace7?.pace_pct === undefined ? 'not applicable' : pct(pace7.pace_pct)}</Metric></>} />
         <Stat label="Unpaid invoiced value [S]" tone={Number(c.overdue_unpaid_inr) > 0 ? 'bad' : 'warn'} value={<>{lakh(c.invoiced_unpaid_inr)}<Sim /></>}
           sub={<>{lakh(c.overdue_unpaid_inr)} overdue · {c.invoices} invoices</>} />
       </div>
@@ -107,17 +110,21 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       ) : <TeamTable rows={team} asOf={asOf} completion={data.completion} plan={{ actual: Number(t.partnerships_actual), goal: Number(t.partnerships_goal) }} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3" aria-label="Deal counts (secondary)">
-        <Stat label="Confirmed partnerships vs target" value={<>{t.partnerships_actual} <span className="text-base font-normal text-muted">/ {t.partnerships_goal}</span></>}
+        <Stat label="Confirmed partnerships vs target" value={<><Metric id="deals_signed" asOf={asOf}>{t.partnerships_actual}</Metric> <span className="text-base font-normal text-muted">/ <Metric id="deals_target" asOf={asOf}>{t.partnerships_goal}</Metric></span></>}
           tone={Number(t.partnerships_gap) > 0 ? 'bad' : 'good'}
           sub={Number(t.partnerships_gap) > 0 ? `${t.partnerships_gap} short of target` : 'Target met'} />
-        <Stat label="Qualified brands vs target" value={<>{t.qualified_actual} <span className="text-base font-normal text-muted">/ {t.qualified_goal}</span></>}
+        <Stat label="Qualified brands vs target" value={<><Metric id="qualified" asOf={asOf}>{t.qualified_actual}</Metric> <span className="text-base font-normal text-muted">/ {t.qualified_goal}</span></>}
           tone={Number(t.qualified_gap) > 0 ? 'bad' : 'good'}
           sub={<><Link href={withAsOf('/populations#no_deal', asOf)} className="font-semibold text-accent">{idleTotal} without a deal ({idleWarm} warm)</Link> · <Link href={withAsOf('/populations#qualified', asOf)} className="text-accent">see the {t.qualified_actual}</Link></>} />
         <Stat label="Confirmed value (reported, not cash)" value={lakh(f.confirmed_value_inr)}
           sub={`Cash ${lakh(f.confirmed_cash_inr)} · In-kind ${lakh(f.confirmed_in_kind_inr)}`} />
       </div>
 
-      {au?.has_data && (
+      {au?.has_data && !au.event_held && (
+        <Card title="Audience"><p className="text-sm text-muted">Starts on event day (12 Apr 2025). Target: {n(au.visitor_goal)} unique external visitors; {n(au.registered)} registered so far.</p></Card>
+      )}
+
+      {au?.has_data && au.event_held && (
         <Card title="Audience (attendee dataset)" subtitle="Rules: check-ins deduplicated on event_id; external people only; a visit counts only when the result is admitted AND verification is verified.">
           <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-5">
             <div><div className="num text-2xl font-semibold">{n(au.unique_visitors)}</div><div className="text-xs text-muted">unique visitors vs {n(au.visitor_goal)} target</div></div>
@@ -126,12 +133,12 @@ export default async function Overview({ searchParams }: { searchParams: Promise
             <div><div className="num text-2xl font-semibold">{n(au.day2_visitors)}</div><div className="text-xs text-muted">on 13 Apr</div></div>
             <div><div className="num text-2xl font-semibold">{n(au.registered)}</div><div className="text-xs text-muted">registered (external)</div></div>
           </div>
-          <p className="mt-2 text-[11px] text-muted">{au.event_held ? '' : 'The event has not happened on this date, so there are no visitors yet. '}Visitor target from the {au.target_version ?? 'attendee'} ({n(au.visitor_goal)} unique external visitors). Use it when telling sponsors about reach; it is attendee data [D], not a sponsor result.</p>
+          <p className="mt-2 text-[11px] text-muted">Visitor target from the {au.target_version ?? 'attendee'} ({n(au.visitor_goal)} unique external visitors). Use it when telling sponsors about reach; it is attendee data [D], not a sponsor result.</p>
         </Card>
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Pace vs target" subtitle="2025 confirmation curve scaled to the 28-partnership target (× 28/25)." right={<Flag flag={p.flag} />}>
+        <Card title="Pace vs target" subtitle="Benchmark: the finished 2025 season's confirmation curve, scaled to the 28-deal target (× 28/25). It was not known on this date." right={<Flag flag={p.flag} />}>
           <div className="grid grid-cols-3 gap-3 text-center">
             <div><div className="num text-2xl font-semibold">{p.confirmed}</div><div className="text-xs text-muted">confirmed now</div></div>
             <div><div className="num text-2xl font-semibold">{Number(p.pace_needed).toFixed(1)}</div><div className="text-xs text-muted">needed by now</div></div>
@@ -207,7 +214,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
               <tr><td>Invoiced ({c.invoices} invoices)</td><td className="r">{inr(c.invoiced_inr)}<Sim /></td></tr>
               <tr><td>Invoiced but unpaid</td><td className="r">{inr(c.invoiced_unpaid_inr)}<Sim /></td></tr>
               <tr><td>Plan: signed cash × {c.prefest_collection_rate} collected before the fest [G] <span className="text-[11px] text-muted">(GHC 2025 records: 70% of cash arrived before the event)</span></td><td className="r">{inr(c.planned_prefest_collection_inr)}</td></tr>
-              <tr><td>Received before the event vs plan</td><td className="r font-semibold">{pct(c.collected_vs_plan)}<Sim /></td></tr>
+              <tr><td>{METRICS.signed_goal.label}</td><td className="r font-semibold"><Metric id="signed_goal" asOf={asOf}>{pct(c.collected_vs_plan)}</Metric><Sim /></td></tr>
               <tr><td>In-kind (never counts as cash)</td><td className="r text-muted">{inr(c.signed_in_kind_inr)}</td></tr>
             </tbody>
           </table>

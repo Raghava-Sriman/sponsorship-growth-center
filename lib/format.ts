@@ -20,7 +20,10 @@ export function inr(v: unknown): string {
 // Unit conversion to lakh for display (1 lakh = 1,00,000)
 export function lakh(v: unknown, digits = 1): string {
   if (v === null || v === undefined || v === '') return '–';
-  return '₹' + (Number(v) / 100000).toFixed(digits) + 'L';
+  // Round half up from the rupee amount, as the SQL to_char does. (3.15).toFixed(1) gives "3.1"; the database says "3.2".
+  const scale = 10 ** digits;
+  const x = Number(v);
+  return '₹' + ((Math.sign(x) * Math.round((Math.abs(x) * scale) / 100000)) / scale).toFixed(digits) + 'L';
 }
 export function n(v: unknown): string {
   if (v === null || v === undefined || v === '') return '–';

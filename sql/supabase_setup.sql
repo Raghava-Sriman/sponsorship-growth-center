@@ -2496,7 +2496,7 @@ language sql stable as $$
   warm as (select * from get_warm_intake(as_of) order by week_ending desc limit 2),
   wagg as (select max(new_warm_brands) mx, min(new_warm_brands) mn,
                   (array_agg(new_warm_brands order by week_ending desc))[1] latest,
-                  string_agg('week to ' || to_char(week_ending, 'DD Mon') || ': ' || new_warm_brands, ', ' order by week_ending) txt from warm),
+                  string_agg('week to ' || to_char(week_ending, 'DD Mon YYYY') || ': ' || new_warm_brands, ', ' order by week_ending) txt from warm),
   mt as (select meeting_held_brands m, prospects p from get_funnel(as_of, null, null, 'warm')),
   pt as (select * from get_payment_terms_kpi(as_of)),
   sd as (select * from get_seven_day_rule(as_of)),
@@ -2526,9 +2526,9 @@ language sql stable as $$
     from cp c
     union all
     select 'payment_terms', 'Bet 1 Payment terms', 'At T-30: value of signed cash scheduled (due) before T-7 (simulated payments)',
-           pt.deals || ' cash deals signed by T-35 (' || to_char(pt.sign_by_date, 'DD Mon') || '), ₹' || to_char(pt.signed_cash_inr / 100000.0, 'FM990.0') || 'L; '
-             || case when pt.measured then round(coalesce(pt.share, 0) * 100) || '% received by T-7 (' || to_char(pt.t7_date, 'DD Mon') || ')'
-                     else round(coalesce(pt.share, 0) * 100) || '% scheduled (due) by T-7 (' || to_char(pt.t7_date, 'DD Mon') || ')' end
+           pt.deals || ' cash deals signed by T-35 (' || to_char(pt.sign_by_date, 'DD Mon YYYY') || '), ₹' || to_char(pt.signed_cash_inr / 100000.0, 'FM990.0') || 'L; '
+             || case when pt.measured then round(coalesce(pt.share, 0) * 100) || '% received by T-7 (' || to_char(pt.t7_date, 'DD Mon YYYY') || ')'
+                     else round(coalesce(pt.share, 0) * 100) || '% scheduled (due) by T-7 (' || to_char(pt.t7_date, 'DD Mon YYYY') || ')' end
              || '; ' || pt.matured || ' invoices matured so far',
            (select need from decision_rules where key = 'payment_terms'), rule_bands('payment_terms'), pt.flag,
            rule_action('payment_terms', pt.flag),
@@ -2544,14 +2544,14 @@ language sql stable as $$
     from pt
     union all
     select 'seven_day', 'Bet 2 7-day rule', 'Proposal sent within 7 days of qualifying',
-           s.proposed_within || ' of ' || s.cohort || ' (' || round(coalesce(s.rate, 0) * 100) || '%); median ' || coalesce(s.median_days_to_proposal::text, '-')
+           s.proposed_within || ' of ' || s.cohort || ' (' || round(coalesce(s.rate, 0) * 100) || '%) brands qualified 7+ days ago; median ' || coalesce(s.median_days_to_proposal::text, '-')
              || ' days to proposal; ' || s.idle_qualified || ' idle qualified brands',
            (select need from decision_rules where key = 'seven_day'), rule_bands('seven_day'), s.flag, rule_action('seven_day', s.flag),
            case s.flag when 'stop' then 3 when 'change' then 6 else 42 end, 'seven_day'
     from sd s
     union all
     select 'seven_day_coverage', 'Bet 2 7-day rule', 'Coverage: qualified brands that get a proposal (any time)',
-           (s.cohort - s.never_proposed) || ' of ' || s.cohort || ' (' || round(coalesce(s.coverage, 0) * 100) || '%)',
+           (s.cohort - s.never_proposed) || ' of ' || s.cohort || ' (' || round(coalesce(s.coverage, 0) * 100) || '%) brands qualified 7+ days ago',
            '90%', rule_bands('seven_day'), s.flag_coverage,
            rule_action('seven_day', case when s.flag_coverage = 'on target' then 'hold' else s.flag_coverage end),
            case s.flag_coverage when 'change' then 7 else 44 end, 'seven_day'
@@ -3532,10 +3532,10 @@ language sql stable as $$
          f.r40, f.r30, f.r7, f.r40 or f.r35 or f.r30 or f.r7,
          f.is_open and (as_of >= f.t30 or f.stage in ('prospecting','contacted') or f.days_since_change >= 14),
          nullif(concat_ws('; ',
-           case when f.r40 then 'still ' || f.stage || ' after T-40 (last proposal date ' || to_char(f.t40, 'DD Mon') || ')' end,
-           case when f.r35 and not f.r30 then 'not signed by T-35 (sign-by date ' || to_char(f.t35, 'DD Mon') || '; net-14 cash would fall due after T-21)' end,
-           case when f.r30 then 'not confirmed after T-30 (MoU lock ' || to_char(f.t30, 'DD Mon') || ')' end,
-           case when f.r7 then 'cash unpaid after T-7 (cash chase ' || to_char(f.t7, 'DD Mon') || '; simulated payment)' end), ''),
+           case when f.r40 then 'still ' || f.stage || ' after T-40 (last proposal date ' || to_char(f.t40, 'DD Mon YYYY') || ')' end,
+           case when f.r35 and not f.r30 then 'not signed by T-35 (sign-by date ' || to_char(f.t35, 'DD Mon YYYY') || '; net-14 cash would fall due after T-21)' end,
+           case when f.r30 then 'not confirmed after T-30 (MoU lock ' || to_char(f.t30, 'DD Mon YYYY') || ')' end,
+           case when f.r7 then 'cash unpaid after T-7 (cash chase ' || to_char(f.t7, 'DD Mon YYYY') || '; simulated payment)' end), ''),
          f.t35, f.r35
   from f
   where f.is_open or not coalesce(f.got_paid, false)

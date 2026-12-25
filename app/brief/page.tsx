@@ -1,5 +1,7 @@
-import { rpc } from '@/lib/server/db';
-import { parseAsOf, istDate, isReviewMode } from '@/lib/format';
+import { rpc, rpcOne } from '@/lib/server/db';
+import { Metric } from '@/components/Metric';
+import { METRICS, type MetricId } from '@/lib/metrics';
+import { parseAsOf, istDate, isReviewMode, lakh, pct } from '@/lib/format';
 import { Card, ErrorBox, Flag, Note, PageHeader } from '@/components/ui';
 import { TaskDraftButton } from '@/components/pipeline';
 
@@ -10,8 +12,13 @@ export default async function Brief({ searchParams }: { searchParams: Promise<Re
   const asOf = parseAsOf((await searchParams).asof);
   const review = isReviewMode(asOf);
   let rows: R[];
+  let head: [MetricId, string | number][];
   try {
-    rows = await rpc<R>('get_monday_brief', { as_of: asOf });
+    const [brief, t, cash, plan] = await Promise.all([rpc<R>('get_monday_brief', { as_of: asOf }), rpcOne<R>('get_targets', { as_of: asOf }),
+      rpcOne<R>('get_cash_position', { as_of: asOf }), rpcOne<R>('get_cash_plan', { as_of: asOf })]);
+    rows = brief;
+    head = [['deals_signed', t?.partnerships_actual], ['deals_target', t?.partnerships_goal], ['qualified', t?.qualified_actual],
+      ['cash_received', lakh(cash?.received_before_event_inr)], ['plan_pace', plan?.ratio === null || plan?.ratio === undefined ? 'no data' : pct(plan.ratio)]];
   } catch (e) {
     return <ErrorBox error={e} />;
   }
@@ -22,6 +29,9 @@ export default async function Brief({ searchParams }: { searchParams: Promise<Re
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <PageHeader title={`Monday brief: week of ${istDate(asOf)}`} subtitle="Written from the SQL functions for the selected date. The chatbot command “Write the Monday brief” uses the same data." />
+      <dl className="flex flex-wrap gap-x-8 gap-y-2 border-y border-line py-3">
+        {head.map(([id, v]) => <div key={id}><dt className="text-xs text-muted">{METRICS[id].label}</dt><dd className="num text-lg font-semibold"><Metric id={id} asOf={asOf}>{v}</Metric></dd></div>)}
+      </dl>
       {pace && (
         <Card title={pace.title} right={pace.flag ? <Flag flag={pace.flag} /> : undefined}>
           <p className="text-sm">{pace.detail}</p>

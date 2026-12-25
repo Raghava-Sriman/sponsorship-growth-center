@@ -1,9 +1,11 @@
 import { rpc, rpcOne } from '@/lib/server/db';
-import { parseAsOf, inr, istDate, pct, isReviewMode, CASH_DEFINITION } from '@/lib/format';
+import { parseAsOf, inr, istDate, pct, isReviewMode, CASH_DEFINITION, lakh } from '@/lib/format';
 import { Sim, Card, ErrorBox, Note, PageHeader, SimulatedBadge, Stat, TableWrap } from '@/components/ui';
 import { NumberEdit, PaymentRow } from '@/components/editors';
 import { LedgerPanel } from '@/components/ledger';
 import PayScenario from '@/components/PayScenario';
+
+import { Metric } from '@/components/Metric';
 
 export const dynamic = 'force-dynamic';
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -49,7 +51,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
       {c && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <Stat label="Invoiced" value={<>{inr(c.invoiced_inr)}<Sim /></>} sub={`${c.invoices} invoices`} />
-          <Stat label="Cash received before the fest (gross) [S]" value={<>{inr(c.received_before_event_inr)}<Sim /></>} sub={`${c.paid_before_event_invoices} invoices · ${pct(c.collected_vs_plan)} of plan · due before event ${inr(c.due_before_event_inr)}`} />
+          <Stat label="Cash received before the fest (gross) [S]" value={<><Metric id="cash_received" asOf={asOf}>{lakh(c.received_before_event_inr)}</Metric><Sim /></>} sub={`${inr(c.received_before_event_inr)} · ${c.paid_before_event_invoices} invoices · ${pct(c.collected_vs_plan)} of 70% of signed cash · due before event ${inr(c.due_before_event_inr)}`} />
           <Stat label="of which TDS withheld [S]" value={<>{inr(c.tds_withheld_inr)}<Sim /></>} sub="counted in the gross figure, tracked as its own line" />
           <Stat label="Invoiced, unpaid" value={<>{inr(c.invoiced_unpaid_inr)}<Sim /></>} tone="warn" />
           <Stat label="Overdue" value={<>{inr(c.overdue_unpaid_inr)}<Sim /></>} tone="bad" />
