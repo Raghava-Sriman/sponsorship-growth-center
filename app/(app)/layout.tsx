@@ -31,7 +31,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
           </div>
         </div>
       )}
-      <main id="main" className="mx-auto max-w-[72rem] px-4 py-8">{children}</main>
+      <main id="main" className="mx-auto min-h-screen max-w-[72rem] px-4 py-8">{children}</main>
       <Footer />
       <Suspense fallback={null}>
         <ChatPanel />
