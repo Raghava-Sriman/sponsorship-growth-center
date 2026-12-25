@@ -140,7 +140,7 @@ try {
   r = await ask('Why did cold email underperform?');
   check('E15 cold underperformance: compare_campaigns + reply rates by touch; observed leakage, no invented causes', names(r).includes('compare_campaigns') && names(r).includes('get_reply_rates_by_touch') && /observed leakage/.test(r.reply) && /not show why|will not give causes/.test(r.reply), names(r), 'E15');
   r = await ask('Where should we allocate five extra hours?');
-  check('E17 five extra hours: get_monday_brief; ranked by cash per hour with urgency as the tie-break, hours tagged [G]', names(r).includes('get_monday_brief') && /cash per hour/.test(r.reply) && /tie-break/.test(r.reply) && /\[G\]/.test(r.reply), names(r), 'E17');
+  check('E17 five extra hours: get_monday_brief; ranked by cash, with cash per hour for extra hours and urgency as the tie-break, hours tagged [G]', names(r).includes('get_monday_brief') && /cash per hour/.test(r.reply) && /tie-break/.test(r.reply) && /\[G\]/.test(r.reply), names(r), 'E17');
   r = await ask('Which deals are unlikely to close in time?');
   check('E18 unlikely to close: forecast and open deals; stage age, assumptions named', names(r).includes('get_forecast') && names(r).includes('list_opportunities') && /stage factor/.test(r.reply) && /assumption/.test(r.reply), names(r), 'E18');
   r = await ask('Should we increase inbound spend?');

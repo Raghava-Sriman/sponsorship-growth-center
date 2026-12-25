@@ -1,0 +1,398 @@
+{
+ "2025-03-01": [
+  {
+   "rank": 1,
+   "kind": "stale",
+   "title": "Move or close 2 stale deals",
+   "detail": "No stage change in 14+ days: send the proposal, negotiate or mark lost",
+   "owner_id": "T05",
+   "owner_name": "Nisha Rao",
+   "expected_cash_inr": 22331,
+   "hours": 5,
+   "cash_per_hour": 4466,
+   "next_deadline": "T-40 last proposal",
+   "days_to_deadline": 2,
+   "linked": [
+    "O035",
+    "O053"
+   ],
+   "initiative_id": null,
+   "due_date": "2025-03-03",
+   "link": "/pipeline"
+  },
+  {
+   "rank": 2,
+   "kind": "idle",
+   "title": "Send proposals to 3 idle warm brands",
+   "detail": "Qualified but no opportunity; assigned by the 7-day rule (lowest load, account owners only)",
+   "owner_id": "T01",
+   "owner_name": "Riya Kapoor",
+   "expected_cash_inr": 142500,
+   "hours": 34.5,
+   "cash_per_hour": 4130,
+   "next_deadline": "T-40 last proposal",
+   "days_to_deadline": 2,
+   "linked": [
+    "A017",
+    "A024",
+    "A163"
+   ],
+   "initiative_id": "B2",
+   "due_date": "2025-03-03",
+   "link": "/pipeline"
+  },
+  {
+   "rank": 3,
+   "kind": "idle",
+   "title": "Send proposals to 3 idle warm brands",
+   "detail": "Qualified but no opportunity; assigned by the 7-day rule (lowest load, account owners only)",
+   "owner_id": "T03",
+   "owner_name": "Meera Iyer",
+   "expected_cash_inr": 142500,
+   "hours": 34.5,
+   "cash_per_hour": 4130,
+   "next_deadline": "T-40 last proposal",
+   "days_to_deadline": 2,
+   "linked": [
+    "A016",
+    "A151",
+    "A153"
+   ],
+   "initiative_id": "B2",
+   "due_date": "2025-03-03",
+   "link": "/pipeline"
+  },
+  {
+   "rank": 4,
+   "kind": "idle",
+   "title": "Send proposals to 4 idle warm brands",
+   "detail": "Qualified but no opportunity; assigned by the 7-day rule (lowest load, account owners only)",
+   "owner_id": "T05",
+   "owner_name": "Nisha Rao",
+   "expected_cash_inr": 190000,
+   "hours": 46,
+   "cash_per_hour": 4130,
+   "next_deadline": "T-40 last proposal",
+   "days_to_deadline": 2,
+   "linked": [
+    "A154",
+    "A161",
+    "A162",
+    "A166"
+   ],
+   "initiative_id": "B2",
+   "due_date": "2025-03-03",
+   "link": "/pipeline"
+  },
+  {
+   "rank": 5,
+   "kind": "stale",
+   "title": "Move or close 3 stale deals",
+   "detail": "No stage change in 14+ days: send the proposal, negotiate or mark lost",
+   "owner_id": "T03",
+   "owner_name": "Meera Iyer",
+   "expected_cash_inr": 19942,
+   "hours": 7.5,
+   "cash_per_hour": 2659,
+   "next_deadline": "T-40 last proposal",
+   "days_to_deadline": 2,
+   "linked": [
+    "O037",
+    "O046",
+    "O055"
+   ],
+   "initiative_id": null,
+   "due_date": "2025-03-03",
+   "link": "/pipeline"
+  },
+  {
+   "rank": 6,
+   "kind": "stale",
+   "title": "Move or close 2 stale deals",
+   "detail": "No stage change in 14+ days: send the proposal, negotiate or mark lost",
+   "owner_id": "T01",
+   "owner_name": "Riya Kapoor",
+   "expected_cash_inr": 9555,
+   "hours": 5,
+   "cash_per_hour": 1911,
+   "next_deadline": "T-40 last proposal",
+   "days_to_deadline": 2,
+   "linked": [
+    "O036",
+    "O045"
+   ],
+   "initiative_id": null,
+   "due_date": "2025-03-03",
+   "link": "/pipeline"
+  }
+ ],
+ "2025-03-14": [
+  {
+   "rank": 1,
+   "kind": "idle",
+   "title": "Send proposals to 2 idle warm brands",
+   "detail": "Qualified but no opportunity; assigned by the 7-day rule (lowest load, account owners only)",
+   "owner_id": "T01",
+   "owner_name": "Riya Kapoor",
+   "expected_cash_inr": 97060,
+   "hours": 23,
+   "cash_per_hour": 4220,
+   "next_deadline": "T-7 cash chase",
+   "days_to_deadline": 22,
+   "linked": [
+    "A157",
+    "A166"
+   ],
+   "initiative_id": "B2",
+   "due_date": "2025-03-21",
+   "link": "/pipeline"
+  },
+  {
+   "rank": 2,
+   "kind": "idle",
+   "title": "Send proposals to 3 idle warm brands",
+   "detail": "Qualified but no opportunity; assigned by the 7-day rule (lowest load, account owners only)",
+   "owner_id": "T05",
+   "owner_name": "Nisha Rao",
+   "expected_cash_inr": 145590,
+   "hours": 34.5,
+   "cash_per_hour": 4220,
+   "next_deadline": "T-7 cash chase",
+   "days_to_deadline": 22,
+   "linked": [
+    "A020",
+    "A154",
+    "A163"
+   ],
+   "initiative_id": "B2",
+   "due_date": "2025-03-21",
+   "link": "/pipeline"
+  },
+  {
+   "rank": 3,
+   "kind": "idle",
+   "title": "Send proposals to 6 idle warm brands",
+   "detail": "Qualified but no opportunity; assigned by the 7-day rule (lowest load, account owners only)",
+   "owner_id": "T03",
+   "owner_name": "Meera Iyer",
+   "expected_cash_inr": 291180,
+   "hours": 69,
+   "cash_per_hour": 4220,
+   "next_deadline": "T-7 cash chase",
+   "days_to_deadline": 22,
+   "linked": [
+    "A021",
+    "A151",
+    "A153",
+    "A161",
+    "A162",
+    "A167"
+   ],
+   "initiative_id": "B2",
+   "due_date": "2025-03-21",
+   "link": "/pipeline"
+  },
+  {
+   "rank": 4,
+   "kind": "stale",
+   "title": "Move or close 5 stale deals",
+   "detail": "No stage change in 14+ days: send the proposal, negotiate or mark lost",
+   "owner_id": "T05",
+   "owner_name": "Nisha Rao",
+   "expected_cash_inr": 52150,
+   "hours": 12.5,
+   "cash_per_hour": 4172,
+   "next_deadline": "T-7 cash chase",
+   "days_to_deadline": 22,
+   "linked": [
+    "O035",
+    "O038",
+    "O047",
+    "O053",
+    "O056"
+   ],
+   "initiative_id": null,
+   "due_date": "2025-03-21",
+   "link": "/pipeline"
+  },
+  {
+   "rank": 5,
+   "kind": "stale",
+   "title": "Move or close 5 stale deals",
+   "detail": "No stage change in 14+ days: send the proposal, negotiate or mark lost",
+   "owner_id": "T03",
+   "owner_name": "Meera Iyer",
+   "expected_cash_inr": 26550,
+   "hours": 12.5,
+   "cash_per_hour": 2124,
+   "next_deadline": "T-7 cash chase",
+   "days_to_deadline": 22,
+   "linked": [
+    "O031",
+    "O037",
+    "O040",
+    "O046",
+    "O055"
+   ],
+   "initiative_id": null,
+   "due_date": "2025-03-21",
+   "link": "/pipeline"
+  },
+  {
+   "rank": 6,
+   "kind": "stale",
+   "title": "Move or close 3 stale deals",
+   "detail": "No stage change in 14+ days: send the proposal, negotiate or mark lost",
+   "owner_id": "T01",
+   "owner_name": "Riya Kapoor",
+   "expected_cash_inr": 11600,
+   "hours": 7.5,
+   "cash_per_hour": 1547,
+   "next_deadline": "T-7 cash chase",
+   "days_to_deadline": 22,
+   "linked": [
+    "O030",
+    "O036",
+    "O045"
+   ],
+   "initiative_id": null,
+   "due_date": "2025-03-21",
+   "link": "/pipeline"
+  }
+ ],
+ "2025-03-15": [
+  {
+   "rank": 1,
+   "kind": "stale",
+   "title": "Move or close 5 stale deals",
+   "detail": "No stage change in 14+ days: send the proposal, negotiate or mark lost",
+   "owner_id": "T05",
+   "owner_name": "Nisha Rao",
+   "expected_cash_inr": 52150,
+   "hours": 12.5,
+   "cash_per_hour": 4172,
+   "next_deadline": "T-7 cash chase",
+   "days_to_deadline": 21,
+   "linked": [
+    "O035",
+    "O038",
+    "O047",
+    "O053",
+    "O056"
+   ],
+   "initiative_id": null,
+   "due_date": "2025-03-22",
+   "link": "/pipeline"
+  },
+  {
+   "rank": 2,
+   "kind": "stale",
+   "title": "Move or close 5 stale deals",
+   "detail": "No stage change in 14+ days: send the proposal, negotiate or mark lost",
+   "owner_id": "T03",
+   "owner_name": "Meera Iyer",
+   "expected_cash_inr": 26550,
+   "hours": 12.5,
+   "cash_per_hour": 2124,
+   "next_deadline": "T-7 cash chase",
+   "days_to_deadline": 21,
+   "linked": [
+    "O031",
+    "O037",
+    "O040",
+    "O046",
+    "O055"
+   ],
+   "initiative_id": null,
+   "due_date": "2025-03-22",
+   "link": "/pipeline"
+  },
+  {
+   "rank": 3,
+   "kind": "stale",
+   "title": "Move or close 4 stale deals",
+   "detail": "No stage change in 14+ days: send the proposal, negotiate or mark lost",
+   "owner_id": "T01",
+   "owner_name": "Riya Kapoor",
+   "expected_cash_inr": 20950,
+   "hours": 10,
+   "cash_per_hour": 2095,
+   "next_deadline": "T-7 cash chase",
+   "days_to_deadline": 21,
+   "linked": [
+    "O030",
+    "O036",
+    "O045",
+    "O057"
+   ],
+   "initiative_id": null,
+   "due_date": "2025-03-22",
+   "link": "/pipeline"
+  },
+  {
+   "rank": 4,
+   "kind": "idle",
+   "title": "Send proposals to 2 idle warm brands",
+   "detail": "Qualified but no opportunity; assigned by the 7-day rule (lowest load, account owners only)",
+   "owner_id": "T01",
+   "owner_name": "Riya Kapoor",
+   "expected_cash_inr": 0,
+   "hours": 23,
+   "cash_per_hour": 0,
+   "next_deadline": "T-7 cash chase",
+   "days_to_deadline": 21,
+   "linked": [
+    "A154",
+    "A157"
+   ],
+   "initiative_id": "B2",
+   "due_date": "2025-03-22",
+   "link": "/pipeline"
+  },
+  {
+   "rank": 5,
+   "kind": "idle",
+   "title": "Send proposals to 3 idle warm brands",
+   "detail": "Qualified but no opportunity; assigned by the 7-day rule (lowest load, account owners only)",
+   "owner_id": "T05",
+   "owner_name": "Nisha Rao",
+   "expected_cash_inr": 0,
+   "hours": 34.5,
+   "cash_per_hour": 0,
+   "next_deadline": "T-7 cash chase",
+   "days_to_deadline": 21,
+   "linked": [
+    "A003",
+    "A153",
+    "A167"
+   ],
+   "initiative_id": "B2",
+   "due_date": "2025-03-22",
+   "link": "/pipeline"
+  },
+  {
+   "rank": 6,
+   "kind": "idle",
+   "title": "Send proposals to 6 idle warm brands",
+   "detail": "Qualified but no opportunity; assigned by the 7-day rule (lowest load, account owners only)",
+   "owner_id": "T03",
+   "owner_name": "Meera Iyer",
+   "expected_cash_inr": 0,
+   "hours": 69,
+   "cash_per_hour": 0,
+   "next_deadline": "T-7 cash chase",
+   "days_to_deadline": 21,
+   "linked": [
+    "A021",
+    "A151",
+    "A161",
+    "A162",
+    "A163",
+    "A166"
+   ],
+   "initiative_id": "B2",
+   "due_date": "2025-03-22",
+   "link": "/pipeline"
+  }
+ ]
+}

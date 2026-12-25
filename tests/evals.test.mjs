@@ -16,7 +16,7 @@ const NOT_RUN = (id, title, why) => { record[id] = { id, title, status: 'not run
 before(async () => { db = await connect('local'); await seedDatabase(db); });
 after(async () => {
   NOT_RUN('E15', 'Why cold email underperformed (observed leakage, no invented causes)', 'needs the analyst wording; the evidence it reads is tested in E15b below and by tests/results/chat-bank.json');
-  NOT_RUN('E17', 'Allocate five extra hours', 'needs the analyst wording; ranking evidence is get_top_actions (cash per hour), tested in tests/final.test.mjs');
+  NOT_RUN('E17', 'Allocate five extra hours', 'needs the analyst wording; ranking evidence is get_top_actions (cash and hours per action), tested in tests/final.test.mjs');
   NOT_RUN('E18', 'Deals unlikely to close in time', 'needs the analyst wording; evidence is get_forecast_deals (stage age, time factor)');
   NOT_RUN('E19', 'Increase inbound spend?', 'needs the analyst wording; thresholds are in decision_rules');
   NOT_RUN('E20', 'Why the forecast declined', 'needs the analyst wording; evidence is explain_change, checked by scripts/chat-mock-test.mjs');

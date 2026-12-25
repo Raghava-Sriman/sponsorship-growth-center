@@ -1,0 +1,497 @@
+{
+ "2025-03-01": [
+  {
+   "rank": 1,
+   "kind": "idle",
+   "title": "Send proposals to 10 idle warm brands",
+   "detail": "Qualified brands with no deal yet",
+   "owner_id": null,
+   "owner_name": "Nisha Rao 4, Meera Iyer 3, Riya Kapoor 3",
+   "expected_cash_inr": 403750,
+   "hours": 115,
+   "cash_per_hour": 3511,
+   "next_deadline": "T-40 last proposal",
+   "days_to_deadline": 2,
+   "linked": [
+    "A016",
+    "A017",
+    "A024",
+    "A151",
+    "A153",
+    "A154",
+    "A161",
+    "A162",
+    "A163",
+    "A166"
+   ],
+   "initiative_id": "B2",
+   "due_date": "2025-03-03",
+   "link": "/pipeline",
+   "impact": "adds",
+   "owners": [
+    {
+     "n": 4,
+     "ids": [
+      "A154",
+      "A161",
+      "A162",
+      "A166"
+     ],
+     "cash_inr": 171000,
+     "owner_id": "T05",
+     "owner_name": "Nisha Rao"
+    },
+    {
+     "n": 3,
+     "ids": [
+      "A016",
+      "A151",
+      "A153"
+     ],
+     "cash_inr": 121125,
+     "owner_id": "T03",
+     "owner_name": "Meera Iyer"
+    },
+    {
+     "n": 3,
+     "ids": [
+      "A017",
+      "A024",
+      "A163"
+     ],
+     "cash_inr": 111625,
+     "owner_id": "T01",
+     "owner_name": "Riya Kapoor"
+    }
+   ]
+  },
+  {
+   "rank": 2,
+   "kind": "stale",
+   "title": "Move or close 6 stale deals",
+   "detail": "No stage change in 14+ days and not yet negotiating: send the proposal, start negotiating or mark lost",
+   "owner_id": null,
+   "owner_name": "Meera Iyer 3, Riya Kapoor 2, Nisha Rao 1",
+   "expected_cash_inr": 32830,
+   "hours": 15,
+   "cash_per_hour": 2189,
+   "next_deadline": "T-40 last proposal",
+   "days_to_deadline": 2,
+   "linked": [
+    "O035",
+    "O036",
+    "O037",
+    "O045",
+    "O046",
+    "O055"
+   ],
+   "initiative_id": null,
+   "due_date": "2025-03-03",
+   "link": "/pipeline",
+   "impact": "at risk",
+   "owners": [
+    {
+     "n": 3,
+     "ids": [
+      "O037",
+      "O046",
+      "O055"
+     ],
+     "cash_inr": 19942,
+     "owner_id": "T03",
+     "owner_name": "Meera Iyer"
+    },
+    {
+     "n": 2,
+     "ids": [
+      "O036",
+      "O045"
+     ],
+     "cash_inr": 9555,
+     "owner_id": "T01",
+     "owner_name": "Riya Kapoor"
+    },
+    {
+     "n": 1,
+     "ids": [
+      "O035"
+     ],
+     "cash_inr": 3333,
+     "owner_id": "T05",
+     "owner_name": "Nisha Rao"
+    }
+   ]
+  },
+  {
+   "rank": 3,
+   "kind": "close",
+   "title": "Get a yes or no on 1 stalled negotiation",
+   "detail": "In negotiation with no change in 14+ days: ask for the signature or mark lost",
+   "owner_id": "T05",
+   "owner_name": "Nisha Rao",
+   "expected_cash_inr": 18998,
+   "hours": 2.5,
+   "cash_per_hour": 7599,
+   "next_deadline": "T-40 last proposal",
+   "days_to_deadline": 2,
+   "linked": [
+    "O053"
+   ],
+   "initiative_id": null,
+   "due_date": "2025-03-03",
+   "link": "/pipeline",
+   "impact": "at risk",
+   "owners": [
+    {
+     "n": 1,
+     "ids": [
+      "O053"
+     ],
+     "cash_inr": 18998,
+     "owner_id": "T05",
+     "owner_name": "Nisha Rao"
+    }
+   ]
+  }
+ ],
+ "2025-03-14": [
+  {
+   "rank": 1,
+   "kind": "idle",
+   "title": "Send proposals to 11 idle warm brands",
+   "detail": "Qualified brands with no deal yet",
+   "owner_id": null,
+   "owner_name": "Meera Iyer 6, Nisha Rao 3, Riya Kapoor 2",
+   "expected_cash_inr": 435551,
+   "hours": 126.5,
+   "cash_per_hour": 3443,
+   "next_deadline": "T-7 cash chase",
+   "days_to_deadline": 22,
+   "linked": [
+    "A020",
+    "A021",
+    "A151",
+    "A153",
+    "A154",
+    "A157",
+    "A161",
+    "A162",
+    "A163",
+    "A166",
+    "A167"
+   ],
+   "initiative_id": "B2",
+   "due_date": "2025-03-21",
+   "link": "/pipeline",
+   "impact": "adds",
+   "owners": [
+    {
+     "n": 6,
+     "ids": [
+      "A021",
+      "A151",
+      "A153",
+      "A161",
+      "A162",
+      "A167"
+     ],
+     "cash_inr": 235368,
+     "owner_id": "T03",
+     "owner_name": "Meera Iyer"
+    },
+    {
+     "n": 3,
+     "ids": [
+      "A020",
+      "A154",
+      "A163"
+     ],
+     "cash_inr": 117684,
+     "owner_id": "T05",
+     "owner_name": "Nisha Rao"
+    },
+    {
+     "n": 2,
+     "ids": [
+      "A157",
+      "A166"
+     ],
+     "cash_inr": 82500,
+     "owner_id": "T01",
+     "owner_name": "Riya Kapoor"
+    }
+   ]
+  },
+  {
+   "rank": 2,
+   "kind": "stale",
+   "title": "Move or close 11 stale deals",
+   "detail": "No stage change in 14+ days and not yet negotiating: send the proposal, start negotiating or mark lost",
+   "owner_id": null,
+   "owner_name": "Meera Iyer 5, Nisha Rao 3, Riya Kapoor 3",
+   "expected_cash_inr": 56100,
+   "hours": 27.5,
+   "cash_per_hour": 2040,
+   "next_deadline": "T-7 cash chase",
+   "days_to_deadline": 22,
+   "linked": [
+    "O030",
+    "O031",
+    "O035",
+    "O036",
+    "O037",
+    "O040",
+    "O045",
+    "O046",
+    "O047",
+    "O055",
+    "O056"
+   ],
+   "initiative_id": null,
+   "due_date": "2025-03-21",
+   "link": "/pipeline",
+   "impact": "at risk",
+   "owners": [
+    {
+     "n": 5,
+     "ids": [
+      "O031",
+      "O037",
+      "O040",
+      "O046",
+      "O055"
+     ],
+     "cash_inr": 26550,
+     "owner_id": "T03",
+     "owner_name": "Meera Iyer"
+    },
+    {
+     "n": 3,
+     "ids": [
+      "O035",
+      "O047",
+      "O056"
+     ],
+     "cash_inr": 17950,
+     "owner_id": "T05",
+     "owner_name": "Nisha Rao"
+    },
+    {
+     "n": 3,
+     "ids": [
+      "O030",
+      "O036",
+      "O045"
+     ],
+     "cash_inr": 11600,
+     "owner_id": "T01",
+     "owner_name": "Riya Kapoor"
+    }
+   ]
+  },
+  {
+   "rank": 3,
+   "kind": "close",
+   "title": "Get a yes or no on 2 stalled negotiations",
+   "detail": "In negotiation with no change in 14+ days: ask for the signature or mark lost",
+   "owner_id": "T05",
+   "owner_name": "Nisha Rao",
+   "expected_cash_inr": 34200,
+   "hours": 5,
+   "cash_per_hour": 6840,
+   "next_deadline": "T-7 cash chase",
+   "days_to_deadline": 22,
+   "linked": [
+    "O038",
+    "O053"
+   ],
+   "initiative_id": null,
+   "due_date": "2025-03-21",
+   "link": "/pipeline",
+   "impact": "at risk",
+   "owners": [
+    {
+     "n": 2,
+     "ids": [
+      "O038",
+      "O053"
+     ],
+     "cash_inr": 34200,
+     "owner_id": "T05",
+     "owner_name": "Nisha Rao"
+    }
+   ]
+  }
+ ],
+ "2025-03-15": [
+  {
+   "rank": 1,
+   "kind": "idle",
+   "title": "Send proposals to 11 idle warm brands",
+   "detail": "Qualified brands with no deal yet",
+   "owner_id": null,
+   "owner_name": "Meera Iyer 6, Nisha Rao 3, Riya Kapoor 2",
+   "expected_cash_inr": 400368,
+   "hours": 126.5,
+   "cash_per_hour": 3165,
+   "next_deadline": "T-7 cash chase",
+   "days_to_deadline": 21,
+   "linked": [
+    "A003",
+    "A021",
+    "A151",
+    "A153",
+    "A154",
+    "A157",
+    "A161",
+    "A162",
+    "A163",
+    "A166",
+    "A167"
+   ],
+   "initiative_id": "B2",
+   "due_date": "2025-03-22",
+   "link": "/pipeline",
+   "impact": "adds",
+   "owners": [
+    {
+     "n": 6,
+     "ids": [
+      "A021",
+      "A151",
+      "A161",
+      "A162",
+      "A163",
+      "A166"
+     ],
+     "cash_inr": 216108,
+     "owner_id": "T03",
+     "owner_name": "Meera Iyer"
+    },
+    {
+     "n": 3,
+     "ids": [
+      "A003",
+      "A153",
+      "A167"
+     ],
+     "cash_inr": 106916,
+     "owner_id": "T05",
+     "owner_name": "Nisha Rao"
+    },
+    {
+     "n": 2,
+     "ids": [
+      "A154",
+      "A157"
+     ],
+     "cash_inr": 77344,
+     "owner_id": "T01",
+     "owner_name": "Riya Kapoor"
+    }
+   ]
+  },
+  {
+   "rank": 2,
+   "kind": "stale",
+   "title": "Move or close 12 stale deals",
+   "detail": "No stage change in 14+ days and not yet negotiating: send the proposal, start negotiating or mark lost",
+   "owner_id": null,
+   "owner_name": "Meera Iyer 5, Riya Kapoor 4, Nisha Rao 3",
+   "expected_cash_inr": 65450,
+   "hours": 30,
+   "cash_per_hour": 2182,
+   "next_deadline": "T-7 cash chase",
+   "days_to_deadline": 21,
+   "linked": [
+    "O030",
+    "O031",
+    "O035",
+    "O036",
+    "O037",
+    "O040",
+    "O045",
+    "O046",
+    "O047",
+    "O055",
+    "O056",
+    "O057"
+   ],
+   "initiative_id": null,
+   "due_date": "2025-03-22",
+   "link": "/pipeline",
+   "impact": "at risk",
+   "owners": [
+    {
+     "n": 5,
+     "ids": [
+      "O031",
+      "O037",
+      "O040",
+      "O046",
+      "O055"
+     ],
+     "cash_inr": 26550,
+     "owner_id": "T03",
+     "owner_name": "Meera Iyer"
+    },
+    {
+     "n": 4,
+     "ids": [
+      "O030",
+      "O036",
+      "O045",
+      "O057"
+     ],
+     "cash_inr": 20950,
+     "owner_id": "T01",
+     "owner_name": "Riya Kapoor"
+    },
+    {
+     "n": 3,
+     "ids": [
+      "O035",
+      "O047",
+      "O056"
+     ],
+     "cash_inr": 17950,
+     "owner_id": "T05",
+     "owner_name": "Nisha Rao"
+    }
+   ]
+  },
+  {
+   "rank": 3,
+   "kind": "close",
+   "title": "Get a yes or no on 2 stalled negotiations",
+   "detail": "In negotiation with no change in 14+ days: ask for the signature or mark lost",
+   "owner_id": "T05",
+   "owner_name": "Nisha Rao",
+   "expected_cash_inr": 34200,
+   "hours": 5,
+   "cash_per_hour": 6840,
+   "next_deadline": "T-7 cash chase",
+   "days_to_deadline": 21,
+   "linked": [
+    "O038",
+    "O053"
+   ],
+   "initiative_id": null,
+   "due_date": "2025-03-22",
+   "link": "/pipeline",
+   "impact": "at risk",
+   "owners": [
+    {
+     "n": 2,
+     "ids": [
+      "O038",
+      "O053"
+     ],
+     "cash_inr": 34200,
+     "owner_id": "T05",
+     "owner_name": "Nisha Rao"
+    }
+   ]
+  }
+ ]
+}

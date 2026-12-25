@@ -3114,49 +3114,89 @@ $$;
 -- P(payment before the event) for the linked deals; for idle brands the new-opportunity rate 0.50 [A] x the average cash deal; null = unknown),
 -- the estimated hours (GHC effort model [G]: a new deal p x 15.5 h + (1 - p) x 7.5 h; a stale deal one 2.5 h meeting; a payment chase 1 h),
 -- the urgency (days to the next deadline marker: T-40, T-35, T-30, T-7, event) and the linked records.
--- Ranked by expected cash per hour; ties by urgency.
+-- What a proposal sent on `as_of` is worth to the forecast: exactly the get_forecast_deals arithmetic for a deal opened in the app
+-- (new-deal close rate x time factor x value x P(payment before the event)), so sending it moves the forecast by the amount shown.
+create or replace function new_proposal_odds(as_of date) returns table (p_close numeric, time_factor numeric, p_pay numeric)
+language sql stable as $$
+  with ev as (select ist_date(event_start()) e, setting_num('payment_terms_days', 21)::int terms),
+  w as (select coalesce((select win_days from forecast_basis(as_of) b where b.kind = 'warm' and b.stage = 'proposal_sent'), '{}'::numeric[]) d),
+  n as (select greatest(ev.e - as_of, 0) dleft, ev.e, ev.terms, w.d from ev, w)
+  select coalesce((select value from assumptions where key = 'close_rate_new'), 0.50),
+         case when n.dleft <= 0 then 0
+              else ((select count(*) from unnest(n.d) x where x > 0 and x <= n.dleft) + 0.5) / ((select count(*) from unnest(n.d) x where x > 0) + 1) end,
+         pay_eff() * case when not exists (select 1 from unnest(n.d) x where x > 0 and x <= n.dleft) then case when as_of + n.terms <= n.e - 1 then 1 else 0 end
+              else (select count(*) filter (where as_of + ceil(x)::int + n.terms <= n.e - 1)::numeric / count(*) from unnest(n.d) x where x > 0 and x <= n.dleft) end
+  from n
+$$;
+
+-- One row per kind of action, ranked by the rupees of cash before the event that depend on it. Hours are shown but do not set the order.
+--   idle:    cash a proposal to each idle qualified warm brand would ADD to the forecast
+--   stale, close: cash the forecast already counts from deals with no change in 14+ days, before / in negotiation (AT RISK)
+--   payment: overdue or part-paid invoices due before the event (TO COLLECT)
+-- `owners` splits the row by owner, so one task per owner can be drafted from it.
+drop function if exists get_top_actions(date, text);
 create or replace function get_top_actions(as_of date, p_owner_id text default null)
 returns table (rank int, kind text, title text, detail text, owner_id text, owner_name text, expected_cash_inr numeric, hours numeric,
-               cash_per_hour numeric, next_deadline text, days_to_deadline int, linked text[], initiative_id text, due_date date, link text)
+               cash_per_hour numeric, next_deadline text, days_to_deadline int, linked text[], initiative_id text, due_date date, link text,
+               impact text, owners jsonb)
 language sql stable as $$
   with fd as (select * from get_forecast_deals(as_of)),
   ev as (select ist_date(event_start()) e),
   nxt as (select m.lbl, (ev.e - m.d) - as_of dd from (values ('T-40 last proposal', 40), ('T-35 sign-by', 35), ('T-30 MoU lock', 30), ('T-7 cash chase', 7), ('the event', 0)) m(lbl, d), ev
           where ev.e - m.d >= as_of order by ev.e - m.d limit 1),
-  hs as (select assumption_num('hours_per_signed', 15.5) s, assumption_num('hours_per_lost', 7.5) l,
-                coalesce((select value from assumptions where key = 'close_rate_new'), 0.50) cn, assumption_num('avg_cash_deal', 100000) avg,
-                coalesce((select avg(time_factor) from fd where kind = 'warm'), 1) tf,
-                case when as_of + setting_num('payment_terms_days', 21)::int + 7 <= (select e from ev) - 1 then 1 else 0 end ppay),
-  idle as (select r.suggested_owner_id oid, r.suggested_owner_name oname, count(*) n, array_agg(r.brand_id order by r.brand_id) ids
-           from get_rebalance_plan(as_of) r group by 1, 2),
-  stale as (select fd.owner_id oid, fd.owner_name oname, count(*) n, sum(fd.expected_cash_before_event_inr) cash, array_agg(fd.opportunity_id order by fd.opportunity_id) ids
-            from fd join list_stale_opportunities(as_of, 14) s on s.opportunity_id = fd.opportunity_id group by 1, 2),
-  unpaid as (select o.owner_id oid, o.owner_name oname, count(*) n, sum(p.invoice_amount_inr - coalesce(p.received_amount_inr, 0)) cash, array_agg(p.id::text order by p.id) ids
-             from list_payments(as_of) p join opportunities_asof(as_of) o on o.opportunity_id = p.opportunity_id
-             where p.status in ('overdue', 'part paid') and p.due_date < (select e from ev) group by 1, 2),
-  warmflag as (select 1 from get_decision_flags(as_of) where key = 'warm_intros' and flag in ('change', 'stop')),
+  hs as (select assumption_num('hours_per_signed', 15.5) s, assumption_num('hours_per_lost', 7.5) l),
+  po as (select * from new_proposal_odds(as_of)),
+  -- the value a new proposal gets if none is typed (the same default as open_opportunity)
+  iv as (select o.industry, percentile_cont(0.5) within group (order by o.confirmed_value_inr)::numeric v
+         from opportunities_asof(as_of) o where o.stage = 'partner_confirmed' group by o.industry),
+  items as (
+    select 'idle' k, r.suggested_owner_id oid, r.suggested_owner_name oname, r.brand_id id,
+           po.p_close * po.time_factor * coalesce(iv.v, 100000) * po.p_pay cash, po.p_close * hs.s + (1 - po.p_close) * hs.l hrs
+    from get_rebalance_plan(as_of) r left join iv on iv.industry = r.industry cross join po cross join hs
+    union all
+    select case when fd.stage = 'negotiating' then 'close' else 'stale' end, fd.owner_id, fd.owner_name, fd.opportunity_id, fd.expected_cash_before_event_inr, 2.5
+    from fd join list_stale_opportunities(as_of, 14) s on s.opportunity_id = fd.opportunity_id
+    union all
+    select 'payment', o.owner_id, o.owner_name, p.id::text,
+           (p.invoice_amount_inr - coalesce(p.received_amount_inr, 0)) * assumption_num('on_time_payment_rate', 0.97), 1.0
+    from list_payments(as_of) p join opportunities_asof(as_of) o on o.opportunity_id = p.opportunity_id
+    where p.status in ('overdue', 'part paid') and p.due_date < (select e from ev)
+  ),
+  mine as (select * from items where p_owner_id is null or items.oid = p_owner_id),
+  per as (select k, oid, oname, count(*) n, sum(cash) cash, sum(hrs) hrs, array_agg(id order by id) ids from mine group by k, oid, oname),
+  grp as (
+    select per.k, sum(n)::int n, sum(cash) cash, sum(hrs) hrs,
+           jsonb_agg(jsonb_build_object('owner_id', oid, 'owner_name', oname, 'n', n, 'cash_inr', round(cash), 'ids', ids) order by cash desc, oname) who,
+           (array_agg(oid order by cash desc, oname))[1] lead_id,
+           string_agg(oname || ' ' || n, ', ' order by cash desc, oname) names, count(*)::int owners_n, (array_agg(oname))[1] one_name
+    from per group by per.k
+  ),
   cand as (
-    select 'idle' kind, 'Send proposals to ' || i.n || ' idle warm brands' title,
-           'Qualified but no opportunity; assigned by the 7-day rule (lowest load, account owners only)' detail, i.oid, i.oname,
-           round(i.n * hs.cn * hs.tf * hs.avg * hs.ppay, 0) cash, round(i.n * (hs.cn * hs.s + (1 - hs.cn) * hs.l), 1) hrs, i.ids, 'B2' ini, '/pipeline' link
-    from idle i, hs
-    union all
-    select 'stale', 'Move or close ' || s.n || ' stale deal' || case when s.n > 1 then 's' else '' end, 'No stage change in 14+ days: send the proposal, negotiate or mark lost',
-           s.oid, s.oname, round(s.cash, 0), round(s.n * 2.5, 1), s.ids, null, '/pipeline'
-    from stale s
-    union all
-    select 'payment', 'Chase ' || u.n || ' unpaid invoice' || case when u.n > 1 then 's' else '' end || ' (simulated)', 'Past due or part paid; due before the event',
-           u.oid, u.oname, round(u.cash * assumption_num('on_time_payment_rate', 0.97), 0), round(u.n * 1.0, 1), u.ids, 'B1', '/payments'
-    from unpaid u
+    select g.k kind,
+           case g.k when 'idle' then 'Send proposals to ' || g.n || ' idle warm brand' when 'stale' then 'Move or close ' || g.n || ' stale deal'
+                when 'close' then 'Get a yes or no on ' || g.n || ' stalled negotiation'
+                else 'Chase ' || g.n || ' unpaid invoice' end || case when g.n > 1 then 's' else '' end || case g.k when 'payment' then ' (simulated)' else '' end title,
+           case g.k when 'idle' then 'Qualified brands with no deal yet'
+                when 'stale' then 'No stage change in 14+ days and not yet negotiating: send the proposal, start negotiating or mark lost'
+                when 'close' then 'In negotiation with no change in 14+ days: ask for the signature or mark lost'
+                else 'Past due or part paid, and due before the event' end detail,
+           case when g.owners_n = 1 then g.lead_id end oid, case when g.owners_n = 1 then g.one_name else g.names end oname,
+           round(g.cash) cash, round(g.hrs, 1) hrs,
+           (select array_agg(m.id order by m.id) from mine m where m.k = g.k) ids,
+           case g.k when 'idle' then 'B2' when 'payment' then 'B1' end ini, case g.k when 'payment' then '/payments' else '/pipeline' end link,
+           case g.k when 'idle' then 'adds' when 'stale' then 'at risk' when 'close' then 'at risk' else 'to collect' end impact, g.who
+    from grp g
     union all
     select 'warm', 'Ask each signed sponsor for 2 warm introductions', 'Warm intros are below 2 new brands a week', i.owner_id, i.owner_name,
-           null, round((select count(*) from opportunities_asof(as_of) where stage = 'partner_confirmed') * 0.5, 1), null, 'B3', '/campaigns'
-    from initiatives i where i.id = 'B3' and exists (select 1 from warmflag)
+           null, round((select count(*) from opportunities_asof(as_of) where stage = 'partner_confirmed') * 0.5, 1), null, 'B3', '/campaigns', 'not estimated',
+           jsonb_build_array(jsonb_build_object('owner_id', i.owner_id, 'owner_name', i.owner_name, 'n', 1))
+    from initiatives i where i.id = 'B3' and (p_owner_id is null or i.owner_id = p_owner_id)
+      and exists (select 1 from get_decision_flags(as_of) where key = 'warm_intros' and flag in ('change', 'stop'))
   )
-  select (row_number() over (order by c.cash / nullif(c.hrs, 0) desc nulls last, nxt.dd, c.title))::int, c.kind, c.title, c.detail, c.oid, c.oname, c.cash, c.hrs,
-         round(c.cash / nullif(c.hrs, 0), 0), nxt.lbl, nxt.dd, c.ids, c.ini, as_of + least(7, greatest(nxt.dd, 1)), c.link
+  select (row_number() over (order by c.cash desc nulls last, c.hrs, c.title))::int, c.kind, c.title, c.detail, c.oid, c.oname, c.cash, c.hrs,
+         round(c.cash / nullif(c.hrs, 0), 0), nxt.lbl, nxt.dd, c.ids, c.ini, as_of + least(7, greatest(nxt.dd, 1)), c.link, c.impact, c.who
   from cand c cross join nxt
-  where not is_review_mode(as_of) and (p_owner_id is null or c.oid = p_owner_id)
+  where not is_review_mode(as_of)
   order by 1
 $$;
 
@@ -3262,7 +3302,8 @@ language sql stable as $$
          string_agg(title, '; '), null, owner_id, owner_name, null, null, null, null, null::date
   from tasks where status <> 'done' and due_date < as_of group by owner_id, owner_name
   union all
-  select 'action', 200 + t.rank, t.title, t.detail || case when t.expected_cash_inr is null then ' · cash: unknown' else ' · could unlock ₹' || to_char(t.expected_cash_inr, 'FM99,99,99,999') end || ' · ' || t.hours || ' h [G]', null, t.owner_id, t.owner_name,
+  select 'action', 200 + t.rank, t.title, t.detail || case when t.expected_cash_inr is null then ' · cash: not estimated' else ' · ' || case t.impact when 'adds' then 'adds ₹' || to_char(t.expected_cash_inr, 'FM99,99,99,999') || ' to the forecast'
+           when 'at risk' then '₹' || to_char(t.expected_cash_inr, 'FM99,99,99,999') || ' of forecast cash at risk' else '₹' || to_char(t.expected_cash_inr, 'FM99,99,99,999') || ' to collect' end end || ' · ' || t.hours || ' h [G]', null, t.owner_id, t.owner_name,
          null, null, null, t.initiative_id, t.due_date
   from get_top_actions(as_of) t where t.rank <= 3
   order by 2

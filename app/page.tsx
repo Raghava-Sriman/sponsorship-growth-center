@@ -4,6 +4,7 @@ import { rpc, rpcOne } from '@/lib/server/db';
 import { parseAsOf, inr, lakh, pct, istDate, withAsOf, n, label, isReviewMode, CASH_DEFINITION } from '@/lib/format';
 import RuleActions from '@/components/RuleActions';
 import { Metric } from '@/components/Metric';
+import { IMPACT_RULE, IMPACT_TEXT, tasksFor } from '@/lib/actions';
 import { METRICS } from '@/lib/metrics';
 import { AskButton } from '@/components/AskButton';
 import { BacktestFlag, Card, ErrorBox, Flag, Note, PageHeader, Sim, SimulatedBadge, Stat, TableWrap } from '@/components/ui';
@@ -296,31 +297,30 @@ async function RuleActionsLoader({ asOf }: { asOf: string }) {
   return <RuleActions rows={rows as never} />;
 }
 
-// Top 3 actions for the selected date and role (from get_monday_brief). One click opens the place to act; Create task shows a draft first.
+// Top 3 actions for the selected date and role (from get_top_actions). One click opens the place to act; Create task shows a draft first.
 function TopActions({ rows, asOf, review, ownerId, myDeals }: { rows: R[]; asOf: string; review: boolean; ownerId: string | null; myDeals: R[] }) {
   if (review) return <Note tone="warn">Review mode: results only, so no actions are suggested for this date.</Note>;
   const actions = rows.slice(0, 3);
   const own = ownerId && actions.length === 0 ? [...myDeals].sort((a, b) => Number(b.is_red) - Number(a.is_red) || Number(b.at_risk_t30) - Number(a.at_risk_t30)).slice(0, 3) : [];
   return (
     <Card tour="top-actions" title={ownerId ? 'Your top 3 actions' : 'Top 3 actions this week'}
-      subtitle="Ranked by the cash each could unlock per hour (forecast engine; hours from the GHC effort model [G]); ties go to the nearer deadline. Create task shows a draft first.">
+      subtitle="Ranked by the rupees of cash before the fest that depend on each one, using the same arithmetic as the forecast. Create task shows a draft first.">
       {actions.length === 0 && own.length === 0 ? <p className="text-sm text-muted">No open actions on this date. Check the deadlines page or move to next week.</p> : (
         <ol className="divide-y divide-line">
           {actions.map((a) => (
             <li key={a.rank} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
               <div>
-                <b>{a.rank}. {a.title}</b> <span className="text-xs text-muted">· owner {a.owner_name ?? 'unassigned'}</span>
-                <div className="text-xs text-muted">{a.detail}</div>
-                <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs">
-                  <span title="forecast engine: p(close by the event) × cash value × P(payment before the event)">Could unlock: <b>{a.expected_cash_inr === null ? 'unknown' : inr(a.expected_cash_inr)}</b> {a.expected_cash_inr !== null && '[A]'}</span>
-                  <span title="GHC effort model: new deal p × 15.5 h + (1 − p) × 7.5 h; stale deal one 2.5 h meeting; payment chase 1 h">Hours: <b>{a.hours}</b> [G]</span>
-                  <span>Urgency: <b>{a.days_to_deadline} days</b> to {a.next_deadline}</span>
-                  {Array.isArray(a.linked) && a.linked.length > 0 && <span className="text-muted" title={a.linked.join(', ')}>Linked: {a.linked.slice(0, 4).join(', ')}{a.linked.length > 4 ? ` +${a.linked.length - 4}` : ''}</span>}
+                <b>{a.rank}. {a.title}</b> <span className="text-xs text-muted">· {a.owner_name ?? 'unassigned'}</span>
+                <div className="num mt-0.5 font-semibold" title={IMPACT_RULE[String(a.impact)]}>
+                  {a.expected_cash_inr === null ? 'Cash effect not estimated' : <>{a.impact === 'adds' ? '+' : ''}{lakh(a.expected_cash_inr)} {IMPACT_TEXT[String(a.impact)]} <span className="text-[10px] font-normal text-muted">[A]</span></>}
+                </div>
+                <div className="text-xs text-muted">{a.detail}. About {a.hours} h of work [G]; {a.days_to_deadline} days to {a.next_deadline}.
+                  {Array.isArray(a.linked) && a.linked.length > 0 && <span title={a.linked.join(', ')}> Records: {a.linked.slice(0, 4).join(', ')}{a.linked.length > 4 ? ` and ${a.linked.length - 4} more` : ''}.</span>}
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <Link href={withAsOf(a.link ?? '/pipeline', asOf)} className="text-xs font-semibold text-accent underline">Open →</Link>
-                <TaskDraftButton small label="Create task" tasks={[{ title: a.title, description: a.detail, owner_id: a.owner_id, owner_name: a.owner_name, initiative_id: a.initiative_id, due_date: a.due_date }]} />
+                <TaskDraftButton small label="Create task" tasks={tasksFor(a)} />
               </div>
             </li>
           ))}

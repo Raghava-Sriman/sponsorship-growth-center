@@ -1058,13 +1058,34 @@ describe('group D: data checks, replay, what changed, budgets, reload, Monday br
     assert.ok(bets.every((r) => r.budget_source === 'assumption'));
     assert.equal(bets.reduce((s, r) => s + num(r.budget_inr), 0), 15000);
   });
-  test('Monday brief at 15 Mar: pace, amber flags, three actions with owners (each can become a task)', async () => {
+  test('Monday brief at 15 Mar: pace, amber flags, one action per kind, ranked by rupees, split by owner', async () => {
     const rows = await all(`select * from get_monday_brief('2025-03-15')`);
     assert.equal(rows.filter((r) => r.section === 'pace').length, 1);
     const actions = rows.filter((r) => r.section === 'action');
     assert.equal(actions.length, 3);
-    assert.ok(actions.every((a) => a.owner_id && a.due_date === '2025-03-22'));
-    assert.deepEqual(actions.map((a) => a.owner_name).sort(), ['Meera Iyer', 'Nisha Rao', 'Riya Kapoor']); // from get_top_actions (account owners only)
+    assert.ok(actions.every((a) => a.due_date === '2025-03-22' && a.owner_name));
+    const ranked = await all(`select * from get_top_actions('2025-03-15')`);
+    assert.deepEqual(ranked.map((a) => a.title), actions.map((a) => a.title));
+    assert.equal(new Set(ranked.map((a) => a.kind)).size, ranked.length, 'similar actions are grouped');
+    assert.deepEqual(ranked.map((a) => num(a.expected_cash_inr)), ranked.map((a) => num(a.expected_cash_inr)).sort((x, y) => y - x));
+    for (const a of ranked) {
+      assert.ok(a.owners.every((o) => o.owner_id && o.n > 0), a.title);
+      assert.ok(a.owners.map((o) => o.owner_name).every((n) => ['Meera Iyer', 'Nisha Rao', 'Riya Kapoor'].includes(n)), 'account owners only');
+    }
+  });
+  test('the cash shown for sending proposals is exactly what the forecast gains, with no one-day cliff', async () => {
+    const forecast = async (d) => num((await one(`select projected_cash_before_event_inr v from get_forecast('${d}')`)).v);
+    const shown = {};
+    for (const d of ['2025-03-14', '2025-03-15']) {
+      shown[d] = num((await one(`select expected_cash_inr v from get_top_actions('${d}') where kind = 'idle'`)).v);
+      const before = await forecast(d);
+      for (const r of await all(`select * from get_rebalance_plan('${d}')`)) {
+        await db.query('select open_opportunity(p_brand_id => $1, p_owner_id => $2, p_effective_at => $3)', [r.brand_id, r.suggested_owner_id, `${d}T23:00:00+05:30`]);
+      }
+      assert.ok(Math.abs((await forecast(d)) - before - shown[d]) <= 2, `${d}: shown ${shown[d]}, forecast moved ${(await forecast(d)) - before}`);
+      await db.query('select reset_demo_data()');
+    }
+    assert.ok(shown['2025-03-15'] > 0.8 * shown['2025-03-14'], 'one day later the proposals are worth a little less, not nothing');
   });
   test('full reload (upload path): clear, reload with the same cleaning rules, checks pass again', async () => {
     const { readDataset } = await import('../scripts/lib/dataset.mjs');
