@@ -126,7 +126,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
       </div>
 
       <div id="idle" />
-      <Card tour="idle-brands" title={`Interested brands with no deal (${idle.length})`}
+      <Card id="interested" tour="idle-brands" title={`Interested brands with no deal (${idle.length})`}
         subtitle="Qualified, but nobody has sent a proposal. Each goes to the account owner with the least work; after 7 days, tell the head."
         right={review ? undefined : <div className="flex flex-wrap gap-2">
           <TaskDraftButton label={`Draft ${warmIdleTasks.length} tasks for the warm ones`} tasks={warmIdleTasks} />

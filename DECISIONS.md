@@ -312,3 +312,10 @@ Judgment calls made while building, with the reason for each. Corrections from t
 181. **Drafts for a list are built by code.** The model has one tool round, so it could not fetch idle brands and then draft them. `propose_tasks` takes `for_list`, and if a draft was asked for and none was made, the app makes it. Nothing saves without Confirm.
 182. **One time limit per question (30 s), lite model first, 12 s per call.** Slow providers had kept a visitor waiting 130 s. After the limit the answer is data only and says why.
 183. **Design direction "Monday ledger"** (DESIGN.md). Light only: the brief asks for light, so the dark theme is removed rather than maintained.
+184. **Front page at `/`, tool at `/dashboard`.** Pages moved into two route groups so the front page carries no app chrome. Old `/?asof=` links redirect.
+185. **Four items and More.** This week, Deals, Tasks, Brief; the rest is grouped under More. The loop strip stays only on the full picture, and the season switch is gone.
+186. **No React Bits components.** One short CSS "settle" on a confirmed draft does the job without a library; reduced motion turns it off.
+187. **Streaming means live steps.** The Copilot shows what it is reading as it happens; the answer text still arrives whole, because the guards check it before it is shown.
+188. **Phone tables are stacked rows** built from the same table, with less important columns hidden.
+189. **"What you can do with it"** lists three tasks as plain rows linking to the screen that does each. `HashScroll` lands on the section once the page has loaded.
+190. **Hotfix first, redesign second.** The hotfix (no schema change) went to production and `main`; the redesign waits for a database migration, which needs the owner's yes.

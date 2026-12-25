@@ -258,7 +258,7 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
 
         </div>
       </details>
-      <details className="border-t border-line pt-2">
+      <details id="try" open={sp.try === '1'} className="scroll-mt-4 border-t border-line pt-2">
         <summary className="cursor-pointer py-1 text-sm font-semibold">Try a change (nothing is saved)</summary>
         <div className="mt-3 space-y-5">
       <Card title="What-if (nothing saved)" subtitle="Runs the same SQL model with one input changed.">

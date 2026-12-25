@@ -3,6 +3,7 @@ import Nav from '@/components/Nav';
 import ChatPanel from '@/components/ChatPanel';
 import NameTips from '@/components/NameTips';
 import Footer from '@/components/Footer';
+import HashScroll from '@/components/HashScroll';
 import TableLabels from '@/components/TableLabels';
 import { ResetDemo } from '@/components/admin';
 import { rpc, visitorScope } from '@/lib/server/db';
@@ -21,6 +22,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
       </Suspense>
       <NameTips />
       <TableLabels />
+      <HashScroll />
       {copy && (
         <div className="border-b border-line bg-surface-2">
           <div className="mx-auto flex max-w-[72rem] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5 text-xs">

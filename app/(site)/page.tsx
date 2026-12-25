@@ -33,6 +33,13 @@ async function live(asOf: string): Promise<Example | null> {
   } catch { return null; }
 }
 
+// Each row links to the exact screen that does the task.
+const TASKS: [string, string, string][] = [
+  ['See if we are on track to hit the target, and why', 'This week', '/dashboard'],
+  ['Decide which sponsors to contact this week', 'Interested brands with no deal', '/pipeline#interested'],
+  ['Test a plan before committing to it', 'Next year\u2019s plan, nothing saved', '/plan?try=1#try'],
+];
+
 const LOOP: [string, string][] = [
   ['Measure', 'Deals signed, cash received and days left, against the target.'],
   ['Diagnose', 'Where sponsors stall: which source, which stage, who is waiting.'],
@@ -97,6 +104,20 @@ export default async function FrontPage({ searchParams }: { searchParams: Promis
             ))}
           </dl>
           <p className="mt-4"><Link href="/dashboard" className="btn">Open this week</Link></p>
+        </section>
+
+        <section className="border-t border-line py-12">
+          <h2 className={h2}>What you can do with it</h2>
+          <ul className="mt-5 max-w-3xl border-t border-ink">
+            {TASKS.map(([task, where, href]) => (
+              <li key={href} className="border-b border-line">
+                <Link href={href} className="flex flex-wrap items-baseline justify-between gap-x-6 py-3">
+                  <span className="text-base font-semibold">{task}</span>
+                  <span className="text-sm text-accent underline">{where}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <section id="how" className="scroll-mt-4 border-t border-line py-12">
