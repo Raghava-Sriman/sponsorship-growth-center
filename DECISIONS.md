@@ -319,3 +319,5 @@ Judgment calls made while building, with the reason for each. Corrections from t
 188. **Phone tables are stacked rows** built from the same table, with less important columns hidden.
 189. **"What you can do with it"** lists three tasks as plain rows linking to the screen that does each. `HashScroll` lands on the section once the page has loaded.
 190. **Hotfix first, redesign second.** The hotfix (no schema change) went to production and `main`; the redesign waits for a database migration, which needs the owner's yes.
+191. **Replies are joined without a newline** between parts, and draft IDs and status codes are removed from them.
+192. **"Warm brands"** in the action and on the front page, because the 11 are the warm part of 18 interested brands with no deal.

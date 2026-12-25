@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { MAX_HISTORY_CHARS, oversized, trimHistory, writeBlock } from '../lib/server/guard.ts';
+import { MAX_HISTORY_CHARS, oversized, trimHistory, writeBlock, replyText } from '../lib/server/guard.ts';
 import { NEVER_FROM_APP } from '../lib/server/scope.ts';
 import { ipKey, signContents, verifyContents } from '../lib/server/integrity.ts';
 
@@ -39,4 +39,13 @@ describe('public demo: what an anonymous visitor cannot do', () => {
     assert.ok(!ipKey('203.0.113.7').includes('203.0.113.7'));
     assert.match(ipKey('203.0.113.7'), /^ip-[0-9a-f]{32}$/);
   });
+});
+
+test('a reply split across parts keeps words and tags whole, and hides draft bookkeeping', () => {
+  assert.equal(replyText([{ text: 'Draft' }, { text: 'ed 11 tasks as of 15 Mar [' }, { text: 'D] .' }]), 'Drafted 11 tasks as of 15 Mar [D] .');
+  assert.equal(replyText([{ text: 'Proposed 11 tasks under initiative B2.\n- Draft ID: `draft-my31zl85` (status: DRAFT_NOT_SAVED) [S].\n- Press Confirm.' }]), 'Proposed 11 tasks.\n- Press Confirm.');
+  // codes inside a sentence are replaced; the sentence, and a one-line reply, are never thrown away
+  assert.equal(replyText([{ text: 'Draft draft-my31zl85 is DRAFT_NOT_SAVED; press Confirm to save 11 tasks.' }]), 'Draft the draft is not saved; press Confirm to save 11 tasks.');
+  assert.equal(replyText([{ text: 'A draft-stage deal stays as written.' }]), 'A draft-stage deal stays as written.');
+  assert.equal(replyText([{ text: 'hidden', thought: true }, { text: 'Shown.' }]), 'Shown.');
 });

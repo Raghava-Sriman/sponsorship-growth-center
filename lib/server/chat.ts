@@ -10,7 +10,7 @@ import {
 import { compactSystemPrompt, toolNamesForQuestion } from './slim';
 import { devLog } from './llm';
 import { createHash } from 'node:crypto';
-import { cacheKeyParts, visitorLimitNote, IP_QUESTION_LIMIT, isFollowUp } from './guard';
+import { cacheKeyParts, visitorLimitNote, IP_QUESTION_LIMIT, isFollowUp, replyText } from './guard';
 import { take } from './limit';
 import { displayDeep } from '../names';
 import storedAnswers from '../../data/stored_answers.json';
@@ -652,7 +652,7 @@ async function attempt(provider: Provider, base: Content[], message: string, day
     history.push({ role: 'user', parts: responses });
   }
   const last = [...history].reverse().find((c) => c.role === 'model');
-  const reply = (last?.parts ?? []).filter((p) => p.text && !p.thought).map((p) => p.text).join('\n').trim();
+  const reply = replyText(last?.parts ?? []);
   if (!reply) throw new ProviderError('error', `${model}: stopped before writing an answer`);
   return { history, toolCalls, ctx, model, reply };
 }

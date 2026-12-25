@@ -67,9 +67,9 @@ export default function DealTable({ rows, asOf, maxH = '38rem' }: { rows: DealRo
                   {o.close_reason && !o.is_open && <div className="text-[11px] text-bad">{label(o.stage)}: {o.close_reason}</div>}</td>
                 <td>{o.is_open && o.days_since_change >= 14 ? <b className="text-bad">Quiet {o.days_since_change} days. </b> : null}{NEXT[o.stage] ?? '–'}</td>
                 <td className="r">{o.confirmed_value_inr ? <>{inr(o.confirmed_value_inr)}<div className="text-[10px] text-muted">confirmed</div></> : <>{inr(o.proposed_value_inr)}<div className="text-[10px] text-muted">{['prospecting', 'contacted'].includes(o.stage) ? 'estimate' : 'proposed'}</div></>}</td>
-                <td className="r">{o.is_open && o.chance !== null ? pct(o.chance) : '–'}</td>
+                <td className="r minor">{o.is_open && o.chance !== null ? pct(o.chance) : '–'}</td>
                 <td className="whitespace-nowrap">{o.owner_name}</td>
-                <td className={`r ${o.is_open && o.days_since_change >= 14 ? 'font-semibold text-bad' : ''}`}>{o.days_since_change}</td>
+                <td className={`r minor ${o.is_open && o.days_since_change >= 14 ? 'font-semibold text-bad' : ''}`}>{o.days_since_change}</td>
                 <td><StageChanger opportunityId={o.opportunity_id} stage={o.stage} asOf={asOf} /></td>
                 <td className="minor"><TierPicker opportunityId={o.opportunity_id} tier={o.tier} addon={o.addon} asOf={asOf} /></td>
               </tr>

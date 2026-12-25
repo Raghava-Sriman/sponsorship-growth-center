@@ -36,7 +36,7 @@ async function live(asOf: string): Promise<Example | null> {
 // Each row links to the exact screen that does the task.
 const TASKS: [string, string, string][] = [
   ['See if we are on track to hit the target, and why', 'This week', '/dashboard'],
-  ['Decide which sponsors to contact this week', 'Interested brands with no deal', '/pipeline#interested'],
+  ['Decide which sponsors to contact this week', 'Brands waiting for a proposal', '/pipeline#interested'],
   ['Test a plan before committing to it', 'Next year\u2019s plan, nothing saved', '/plan?try=1#try'],
 ];
 
@@ -82,7 +82,7 @@ export default async function FrontPage({ searchParams }: { searchParams: Promis
         <section className="border-t border-line py-12">
           <h2 className={h2}>Two mistakes cost a fest its sponsor money</h2>
           <div className="mt-4 grid gap-8 md:grid-cols-2">
-            <p className="text-base"><b>Chasing quiet deals while interested sponsors wait.</b> On {istDate(x.asOf)} this team had {x.stale} deals with no movement in two weeks, and {x.idle} brands that had shown interest and never received a proposal.</p>
+            <p className="text-base"><b>Chasing quiet deals while interested sponsors wait.</b> On {istDate(x.asOf)} this team had {x.stale} deals with no movement in two weeks, and {x.idle} warm brands that had shown interest and never received a proposal.</p>
             <p className="text-base"><b>Counting a signature as money.</b> {lakh(x.signedCash)} of cash had been signed, but only {lakh(x.received)} had arrived (simulated payments). Money that lands after the fest cannot pay for it.</p>
           </div>
         </section>
@@ -93,7 +93,7 @@ export default async function FrontPage({ searchParams }: { searchParams: Promis
           <dl className="mt-5 max-w-3xl border-t border-ink">
             {([
               ['Behind', <><Metric id="deals_signed" asOf={x.asOf}>{x.signed}</Metric> of <Metric id="deals_target" asOf={x.asOf}>{x.goal}</Metric> deals signed. The forecast ends at {x.forecastDeals.toFixed(1)}.</>],
-              ['Found', <>{x.idle} brands that already showed interest have no proposal.</>],
+              ['Found', <>{x.idle} warm brands that already showed interest have no proposal.</>],
               ['Action', <>Send those {x.idle} proposals this week, one owner each.</>],
               ['Effect', <>Forecast cash before the fest goes from <b className="num"><Metric id="forecast_cash" asOf={x.asOf}>{lakh(x.forecastCash)}</Metric></b> to about <b className="num">{lakh(after)}</b>. An estimate, using simulated payments.</>],
             ] as [string, React.ReactNode][]).map(([k, v]) => (

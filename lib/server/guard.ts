@@ -67,3 +67,14 @@ export function trimHistory<T extends Turn>(turns: T[]): T[] {
 export function clientIp(headers: Headers): string {
   return headers.get('x-real-ip') ?? headers.get('x-forwarded-for')?.split(',')[0].trim() ?? 'unknown';
 }
+
+// One reply can arrive as several text parts that split a word or a tag, so they are joined with nothing between them.
+// Draft bookkeeping (ids, status codes, initiative codes) is for the app, not the reader.
+export function replyText(parts: { text?: string; thought?: boolean }[]): string {
+  return parts.filter((p) => p.text && !p.thought).map((p) => p.text).join('')
+    .replace(/^[ \t]*(?:[-*][ \t]*)?\**draft[ _-]?id\b[^\n]{0,80}(\n|$)/gim, '') // a line that is only the draft's ID
+    .replace(/[ \t]*\(status:?[ \t]*`?DRAFT_NOT_SAVED`?\)/gi, '').replace(/\bDRAFT_NOT_SAVED\b/g, 'not saved')
+    .replace(/`?\bdraft-(?=[a-z0-9]*\d)[a-z0-9]{6,}\b`?/g, 'the draft')
+    .replace(/\s*\b(under|in|for) initiative B[1-5]\b/gi, '')
+    .trim();
+}

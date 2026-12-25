@@ -9,6 +9,8 @@ import PrintButton from '@/components/PrintButton';
 
 // "Bet 2 7-day rule: Proposal sent…" reads as "Proposal sent…"; the full name stays in the tooltip.
 const plain = (title: string) => title.replace(/^[^:]*(rule|target): /i, '');
+// The same sentences without source tags or planning shorthand.
+const words = (text: unknown) => String(text ?? '').replace(/ \[[DAGS]\]/g, '').replace(/T-(\d+)/g, '$1 days before the fest').replace(/2025 curve x \d+\/\d+/g, "from last season's curve");
 
 export const dynamic = 'force-dynamic';
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -41,14 +43,14 @@ export default async function Brief({ searchParams }: { searchParams: Promise<Re
       </dl>
       {pace && (
         <Card title={pace.title} right={pace.flag ? <Flag flag={pace.flag} /> : undefined}>
-          <p className="text-sm">{pace.detail}</p>
+          <p className="text-sm">{words(pace.detail)}</p>
         </Card>
       )}
       <Card title={`Red and amber flags (${flags.length})`}>
         {flags.length === 0 ? <p className="text-sm text-muted">No red or amber flags.</p> : (
           <ul className="space-y-2">
             {flags.map((f) => (
-              <li key={f.ord} className="flex gap-2 text-sm"><Flag flag={f.flag} /><span><b title={f.title}>{plain(String(f.title))}.</b> {f.detail}</span></li>
+              <li key={f.ord} className="flex gap-2 text-sm"><Flag flag={f.flag} /><span><b title={f.title}>{words(plain(String(f.title)))}.</b> {words(f.detail)}</span></li>
             ))}
           </ul>
         )}
@@ -63,7 +65,7 @@ export default async function Brief({ searchParams }: { searchParams: Promise<Re
           <ol className="space-y-3">
             {actions.map((a, i) => (
               <li key={a.ord} className="flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3">
-                <div className="text-sm"><b>{i + 1}. {a.title}</b><div className="text-xs text-muted">{a.detail} · owner <b>{a.owner_name ?? 'unassigned'}</b> · due {istDate(a.due_date)}</div></div>
+                <div className="text-sm"><b>{i + 1}. {a.title}</b><div className="text-xs text-muted">{words(a.detail)} · owner <b>{a.owner_name ?? 'unassigned'}</b> · due {istDate(a.due_date)}</div></div>
                 <TaskDraftButton small label="Turn into task" tasks={tasksFor({ ...a, owners: ownersOf.get(a.title) })} />
               </li>
             ))}

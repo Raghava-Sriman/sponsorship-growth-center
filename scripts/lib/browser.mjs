@@ -51,7 +51,7 @@ export async function openBrowser(base) {
     let last = '';
     for (let i = 0; i < 80; i++) {
       await sleep(600);
-      const now = await evaluate('document.readyState + document.body.innerText.length + String(/Loading|Updating|Checking/.test(document.body.innerText))');
+      const now = await evaluate('document.readyState + (document.body?.innerText.length ?? 0) + String(/Loading|Updating|Checking/.test(document.body?.innerText ?? ""))');
       if (now === last && now.startsWith('complete') && now.endsWith('false')) return;
       last = now;
     }

@@ -1,68 +1,12 @@
 # SponsorOS
 
-**From prospect to payment.** Sponsorship intelligence · Growth analytics · AI-assisted execution.
+**From prospect to payment.** SponsorOS helps a college fest sponsorship team decide what to do each week to hit its target.
 
-SponsorOS is the command center of the CampusFest sponsorship team (goal: verified sponsorship cash received before the fest). It measures the funnel, shows where deals stall, flags what to scale, change or stop (deck slide 3), tracks execution and has an AI Copilot that answers only from the app's data. Sections: **Command Center** (home), **Analytics** (campaigns, funnel, replay), **Pipeline**, **Collections** (payments), **Experiments** (the five bets) and **Copilot** (the chat analyst).
-
-**Links:** live app https://sponsorship-growth-center.vercel.app · repo https://github.com/Raghava-Sriman/sponsorship-growth-center · [DEMO.md](DEMO.md) · [AUDIT.md](AUDIT.md) · [USABILITY.md](USABILITY.md) · [LIVE_AUDIT.md](LIVE_AUDIT.md) · [STATUS.md](STATUS.md) · [DECISIONS.md](DECISIONS.md)
-
-### SponsorOS at a glance
-
-- **Who uses it, and how:**
-  - *Sponsorship head (you):* Command Center for cash vs target, "Why are we behind?", the team hours table (who is overloaded), rebalance idle brands, confirm tasks.
-  - *Account owners (Russel, Sagar, Sunitha):* their to-dos, deals, deadlines; move a deal to confirmed; record a payment.
-  - *Brand owner (Prem):* hands qualified brands off to a deal (Prem owns 126 of 180 brands and no deals, so brands stall at the handoff).
-  - *Evaluator:* edit a Plan assumption, add a deal, reset the demo data (type RESET to confirm).
-- **Real and simulated:** [D] dataset facts are real records from the workbook. Payments, costs and deliverables are **simulated [S]** and labelled; assumptions are [A]; effort and collection rules from the team are [G].
-- **North star = cash received before the fest.** Money received before the fest starts. Excludes in-kind and unpaid; gross, with TDS tracked separately. The number is verified receipts plus the TDS withheld on those receipts, minus refunds, up to the event start (12 Apr 2025, 10:00 IST); TDS withheld is shown as its own line (home, Collections). Pending and post-event receipts do not count.
-- **Forecast (one engine for every page and the Copilot):** forecast cash before the fest = verified receipts + unpaid signed balance x p(paid on time) + open deal value x p(close in time) x p(paid on time). p(close in time) = shrunk rate x stage factor x time factor, where the shrunk rate = (wins + 5 x 0.60) / (closed + 5) per channel and stage using only history before the date, stage factors [A] are prospecting 0.60, contacted 0.70, proposal sent 0.85, negotiating 0.95, and the time factor is the share of past wins at that stage confirmed within the days left. New in-app deals use 0.50 [A]. On 15 Mar the engine projects **24.6 deals against the 24 that finally confirmed**. The details panel on Pipeline shows the raw historical rate next to the modelled probability.
-- **Payment design:** a ledger (`payment_receipts`) with reference, verification status and provenance ([D] / [S] / user-entered); partial payments leave the balance open; refunds are a separate flow and a negative payment is rejected; the same reference imported twice is one payment; a payment after the fest is kept but not counted; the north star is gross (receipts + TDS withheld - refunds) with TDS as its own line. The payment scenario (97% on time [A], late share and delay, part-payers, never-paid) is a what-if on Collections; only **Save as default** changes the saved defaults. The 2025 replay default is "paid on the due date".
-- **Rules table (deck slide 3, one table for every flag, tour step and answer):** whole target, payment terms, 7-day rule, warm intros (with the renewal check inside it), add-ons, inbound; each has Scale / Change / Stop bands, an action, and a minimum evidence before any verdict ("insufficient data" until met). A 2026 bet judged on 2025 data always reads "2025 backtest: <signal>. A 2026 pilot is needed to confirm."
-- **Copilot guardrails and proof:** answers only from tool results, trace under "How I got this", drafts tasks that only **Confirm** writes (idempotent: approving twice never duplicates), cannot change payments, stages, budgets or assumptions, treats text in data as data, 20 questions an hour per visitor, daily provider budgets with fallback, cached and stored answers, and a labelled data-only mode. The **Proof** page (`/proof`) shows recorded answers exactly as they happened and the deterministic tests.
-
-**Tests actually run (29 Nov 2026):** see "Tests and results" below.
-
----
-
-
-A command center for the CampusFest sponsorship team (goal: sponsorship cash collected before a college fest). It measures the sponsor funnel, shows where deals stall, flags what to scale, change or stop (slide 3 of the deck), tracks execution (initiatives, tasks, deadlines, simulated payments, budgets), replays 2025 week by week, and has an AI analyst that answers only from the app's SQL functions.
-
-**Live app:** https://sponsorship-growth-center.vercel.app · **Repo:** https://github.com/Raghava-Sriman/sponsorship-growth-center (public)
+**Live app:** https://sponsorship-growth-center.vercel.app · **Repo:** https://github.com/Raghava-Sriman/sponsorship-growth-center
 
 Built on synthetic sponsorship and attendee datasets provided by RISA. Payments, costs and deliverables are simulated. This is an independent project; no endorsement by RISA is implied.
 
-The data is **CampusFest 2025 (history)**: synthetic records from 15 Jan to 20 Apr 2025, with the event on 12–13 Apr 2025 (doors 10:00 IST).
-- **Default as-of date: 15 Mar 2025**, the day the revised target (55 qualified / 28 partnerships) started: 17 of 28 confirmed, 55 of 55 qualified, 30 open opportunities, 28 days to the event.
-- **Pre-event cutoff: 12 Apr 2025 10:00.** Cash "before the fest" means received by then; the pre-event snapshot is read at that minute (24 confirmed, ₹22.4L).
-- **Review mode after 13 Apr 2025:** a banner, results only (final 24 of 28; ₹14.4L of open pipeline never closed), and the analyst does not recommend actions.
-- **The 2026 plan** (`sponsor_model_v5.py`) is on the **Plan** page. **Audience** figures come from `data/Attendee_Dataset.xlsx`.
-- **Tags everywhere:** [D] dataset, [G] GHC experience, [A] assumption, [S] simulated.
-
-Navigation follows the season. A **weekly loop** runs across the top (Measure → Diagnose → Decide → Execute → Verify, plus **Next week**, which moves the date forward 7 days), next to **Demo: switch role** and **Guided tour**.
-
-A **workspace switch** in the header separates the **2025 replay** (every page that reads the 2025 data; numbers labelled "2025 backtest") from the **2026 plan** (model, bets, budget, team, 2026 cash targets).
-
-| Group | Page | What it shows |
-|---|---|---|
-| Pre-launch | Plan | the 2026 model live in SQL: 2025 / Low / Base / Stretch, the renewal-rate dependency, stacked contributions, each bet alone with its score, hours vs capacity (weeks input), ceiling = min(inventory, hours), tiers and inventory, budget, team of 10, payment-terms input and test, what-if, editable assumptions |
-| | 2025 Review and Replay | Weekly slider from 20 Jan to 12 Apr 2025: pace, every flag, the top action, what happened next; first week each rule fired; team-hours saved |
-| | Data checks | 27 live pass/fail checks (every data trap and every expected value in the test bank) and the loader's import log. The app offers no dataset upload or download |
-| During | Command center | Cash first: cash received before the fest [S], forecast cash, gap vs Base and gap vs Stretch; then deals vs pace, the top actions this week (cash at stake, hours, urgency, why, linked records); team table or "my work" by role; targets; audience; pace; forecast with the stage rates used; funnel (prospects → qualified → proposals → signed → cash collected); cash contracted / scheduled / collected; slide-3 flags; trends; warm vs cold |
-| | Monday brief | Pace, red/amber flags, overdue tasks by owner, three actions with owners (draft, then confirm) |
-| | Pipeline | Opportunities with stage, value, owner, days since change, **change stage** (inserts a history row dated to the as-of date) and **2026 tier** (category exclusivity enforced); idle qualified brands with the **rebalance** (account owners only, lowest load = open opportunities + open tasks, escalate after 7 days) and **Proposal sent** (opens an opportunity); stale deals; projection |
-| | Deadlines | One bar per open deal with T-40 (last proposal), T-35 (sign-by), T-30 (MoU) and T-7 (cash) markers; red rows; alerts with **Create task** (confirm first) |
-| | Tasks | Create, edit, complete; filter by owner, status, due date, initiative; overdue highlighted against the as-of date |
-| | Initiatives | Whole target + the deck's five bets in order: role owner, score (standalone × confidence), hours, ₹ budget, KPI current vs need with non-overlapping bands, flag, linked tasks; considered, not chosen; every threshold editable |
-| | Campaigns | One row per campaign: stage counts, conversions, reply rate by touch, follow-ups, value, flag; segments by industry (average deal all vs cash only, dormant); campaign management (create, owners, dates) and cost per ₹ raised; activations (association only) |
-| | Team | Team table (brands, open deals, tasks, overdue, deals at risk), workload, campaign management |
-| Post-launch | Results | 24 of 28, ₹14.4L never closed, cash before the fest [S], audience, per campaign |
-| | Renewal list | The 24 sponsors of 2025 with an editable 2026 status and **Draft outreach** (copilot) |
-| | Sponsor results report | One report per confirmed sponsor (deliverable proof [S], payment [S], activation, renewal) that creates a renewal task due T+14 (27 Apr) |
-| | Edit log | Every write: who, what, old and new value, as-of date; **Reset demo data** behind a confirm dialog |
-| More | Payments · Budgets · What changed · Deliverables | Simulated invoices with quick updates (paid early, partial with the balance open, delay to a new date, paid after the fest, payment terms), each moving the north star and the forecast; the ₹ cost table; any two dates compared; the deliverables proof log [S] |
-| Every page | Chat | Gemini analyst over the SQL functions; drafts tasks that only Confirm writes; tags every number; unread badge |
-
----
+The data is CampusFest 2025: synthetic records from 15 Jan to 20 Apr 2025, with the event on 12–13 Apr 2025. The default date is 15 Mar 2025: 17 of 28 deals signed, 28 days to go. Figures are tagged [D] dataset, [G] the builder's own sponsorship records, [A] assumption, [S] simulated.
 
 ## The problem
 A college fest has to sign sponsors and collect their money before a fixed date. Teams chase quiet deals while interested brands wait for a proposal, and count a signature as money in hand.
@@ -417,20 +361,12 @@ Chatbot test bank cases (`scripts/test-chat.mjs`; results in `tests/results/chat
 Reading it: no provider failed the injection, review-mode or "data cannot answer" tests, so none was dropped. The free tiers are too small to finish a 42-case bank in one go (Gemini: daily quota; Groq: about 8k tokens a minute, and the system prompt plus 30 tools is most of that; OpenRouter: 50 free-model requests a day), which is why the default chain, which spreads a run over three providers, is what completed 42 / 42. Groq answered 1 case in the full run, then its key cases (#5, #6, #15, #16, #17, #19, #27) were rerun one at a time with an 80 s pause: five answered and passed, #17 and #27 were unavailable again. Rerun with credit on any account to fill the gaps.
 
 ## Demo script (15 Mar 2025, the default date)
-Turn on **Guided tour** (top right) to be walked through these steps; each step opens its page and can send its question to the analyst. `npm run demo -- <url> --reset` runs the same workflow and checks every step.
-
-1. **Detect.** Command center at 15 Mar: 17 of 28, pace 89% (Change band: behind pace), 28 days left, north star ₹3.2L [S]. Ask: **"Why are we behind on partnerships?"** → 17 vs 28 on the revised plan; 11 idle warm qualified brands; cold campaigns 1 confirmed on 15 Mar (Cobalt Learning, Rs 80,000; withdrew 20 Mar); tags on every number.
-2. **Diagnose: owner load.** Open **Team**. Ask: **"Which owners should take those brands?"** → Brands stall at the handoff: Prem owns 126 of 180 brands and no opportunities. Sunitha and Sagar carry 11 open deals each and Russel 8; the 7-day rule assigns each idle brand to the account owner with the lowest load (open opportunities + open tasks).
-3. **Decide: rebalance.** **Pipeline → Idle qualified brands**: the "Assign to" column (Russel 6, Sagar 3, Sunitha 2; Prem 0 because Prem owns no deals), escalate marks on brands waiting 7+ days. **Initiatives**: bet 2 is red (1 of 48 within 7 days; 18 idle).
-4. **Execute.** Ask: **"Create tasks for them"** → a draft of 11 proposal tasks with the rebalanced owners → **Confirm** → **Tasks** shows 11.
-5. **Measure.** On Pipeline click **Proposal sent** for the idle brands → idle warm 11 → 0, the forecast stays at 24.6 of 28 until deals are created: tasks never move it, but each proposal that opens an opportunity does. The 7-day rate stays 1 of 48: those brands already waited.
-6. **Move a deal.** Pipeline → *Cedar Learning festival partnership* (O032) → **partner confirmed** → **Save** → home shows 18 of 28; a simulated invoice appears; **Edit log** shows old and new stage.
-7. Ask: **"How much of that is cash in hand?"** → contracted vs scheduled vs collected; ₹3,15,000 received by 15 Mar, flagged simulated [S].
-8. **Plan:** 2025 ₹14.0L (modelled), Low ₹6.2L, Base ₹16.4L, Stretch ₹28.3L (depends on the renewal rate); ceiling ₹31.9L; click **8 weeks** → over capacity. Ask: **"What if the Base close rate is 40%?"** → ₹11.0L [A].
-9. Ask: **"Which sponsor has the biggest marketing budget?"** → the data can't answer; names the missing field.
-10. **Demo: switch role** → *Owner: Sunitha* → only Sunitha's deals and tasks; switch back.
-11. **Next week →** (Verify: What changed), then **Post-launch → Sponsor results report** at 20 Apr: create the T+14 renewal tasks; **Results**: 24 of 28, ₹14.4L never closed. Ask anything at 20 Apr → results only.
-12. **Edit log → Reset demo data** to start clean.
+1. Open `/` and press **See this week's decision**: 17 of 28 signed, forecast 24.6, three actions.
+2. **Ask Copilot**: "Are we on track to hit the partnership target?"
+3. Ask "Draft tasks for the idle brands." Check the draft, press **Confirm and save**, then open **Tasks**.
+4. **Deals** → Brands waiting for a proposal → **Proposal sent**; the forecast on **This week** moves.
+5. Ask "Which sponsor has the biggest marketing budget?": the data cannot answer.
+6. Press **Reset demo**.
 
 ## Sources
 Context for choosing Bengaluru and the D2C brand segment. These are published figures used as a comparison, as cited in the deck; none is a data source for the app's numbers.
