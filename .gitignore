@@ -29,3 +29,7 @@ service-account*.json
 # old deck versions and working copies (the current deck PDF is the one tracked)
 *.pptx
 RISA*Sponsorship Growth.pdf
+
+# local AI tooling (third-party skills and settings)
+.claude/
+PRODUCT.md.bak
