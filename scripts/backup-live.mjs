@@ -16,11 +16,17 @@ let failed = 0;
 for (const table of tables) {
   const rows = [];
   for (let from = 0; ; from += 1000) {
-    const res = await fetch(`${URL_}/rest/v1/${table}?select=*`, { headers: { ...headers, range: `${from}-${from + 999}` } });
+    // Ordered by the first column, so pages cannot skip or repeat rows.
+    const order = Object.keys(spec.definitions[table].properties)[0];
+    const res = await fetch(`${URL_}/rest/v1/${table}?select=*&order=${order}`, { headers: { ...headers, prefer: 'count=exact', range: `${from}-${from + 999}` } });
     if (!res.ok) { console.log('FAIL', table, res.status); failed++; break; }
     const page = await res.json();
     rows.push(...page);
-    if (page.length < 1000) break;
+    const total = Number(res.headers.get('content-range')?.split('/')[1]);
+    if (page.length < 1000) {
+      if (rows.length !== total) { console.log('FAIL', table, `saved ${rows.length} of ${total}`); failed++; }
+      break;
+    }
   }
   fs.writeFileSync(`${out}/${table}.json`, JSON.stringify(rows));
   console.log(table, rows.length);

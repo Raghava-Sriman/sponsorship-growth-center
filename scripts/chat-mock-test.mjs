@@ -5,6 +5,15 @@
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 
+// One visitor, like a browser: edits go to a private copy that only the cookie can reach.
+const jar = new Map();
+const plainFetch = globalThis.fetch;
+globalThis.fetch = async (url, init = {}) => {
+  const res = await plainFetch(url, { ...init, headers: { ...init.headers, cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') } });
+  for (const c of res.headers.getSetCookie()) { const [k, ...v] = c.split(';')[0].split('='); jar.set(k, v.join('=')); }
+  return res;
+};
+
 const PORT = 3077; const BASE = `http://localhost:${PORT}`; const AS = '2025-03-15';
 const srv = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['next', 'dev', '-p', String(PORT)], {
   env: { ...process.env, DATA_BACKEND: 'pglite', LLM_MOCK: '1' }, stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32',
@@ -118,12 +127,13 @@ try {
   check('post-edit stage change: confirmed goes up by one, before and after in the reply, no refusal',
     ed.ok && names(pe_r2).includes('explain_edit') && pe_e2 && num(pe_e2.after.confirmed) === num(pe_e2.before.confirmed) + 1 && !REFUSE.test(pe_r2.reply), { names: names(pe_r2), pe_e2 }, 'stage change');
   // payment marked
-  const inv = (await (await fetch(`${BASE}/api/tour?asof=${AS}`)).json()).invoice;
+  // The first unpaid invoice in the seeded data at 15 Mar (payments are seeded the same way every time).
+  const inv = { id: 11, brand: 'Aster Learning' };
   ed = inv ? await post('update_payment', { id: inv.id, patch: { received_amount_inr: 10000, received_at: `${AS}T12:00:00+05:30`, note: 'mock test' } }) : { ok: false };
   const pe_r3 = await askAfterEdit('I marked the invoice for ' + (inv?.brand ?? 'the sponsor') + ' as paid. What is our cash position now?', 'update_payment');
   const pe_e3 = tool(pe_r3, 'explain_edit')?.edits_newest_first?.[0];
   check('post-edit payment marked: explain_edit and get_cash_position called, simulated caveat, no refusal',
-    (ed.ok || ed.error) && names(pe_r3).includes('explain_edit') && names(pe_r3).includes('get_cash_position') && /simulated/i.test(pe_r3.reply) && !REFUSE.test(pe_r3.reply), { names: names(pe_r3), ed: ed.error ?? 'ok', pe_e3 }, 'payment marked');
+    ed.ok && names(pe_r3).includes('explain_edit') && names(pe_r3).includes('get_cash_position') && /simulated/i.test(pe_r3.reply) && !REFUSE.test(pe_r3.reply), { names: names(pe_r3), ed: ed.error ?? 'ok', pe_e3 }, 'payment marked');
   // deal withdrawn
   ed = await post('close_deal', { opportunity_id: 'O053', outcome: 'withdrawn', reason: 'mock test', effective_at: EOD });
   const pe_r4 = await askAfterEdit('The sponsor withdrew Evergreen Living (O053). What is the forecast now?', 'O053');

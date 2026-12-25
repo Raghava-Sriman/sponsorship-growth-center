@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-29T14:21:20.006Z",
+  "at": "2026-12-25T14:21:57.786Z",
   "as_of": "2025-03-15",
   "live_ai_calls": 0,
   "results": [
@@ -245,11 +245,11 @@
         "confirmed_value_inr": 600000,
         "confirmed_value_inr_text": "₹6,00,000 (₹6.0L)",
         "confirmed_cash_inr": 455000,
-        "confirmed_cash_inr_text": "₹4,55,000 (₹4.5L)",
+        "confirmed_cash_inr_text": "₹4,55,000 (₹4.6L)",
         "confirmed_in_kind_inr": 145000,
-        "confirmed_in_kind_inr_text": "₹1,45,000 (₹1.4L)",
+        "confirmed_in_kind_inr_text": "₹1,45,000 (₹1.5L)",
         "open_pipeline_inr": 95000,
-        "open_pipeline_inr_text": "₹95,000 (₹0.9L)",
+        "open_pipeline_inr_text": "₹95,000 (₹1.0L)",
         "idle_qualified_brands": 1,
         "rate_prospect_to_positive": 1,
         "rate_qualified_to_opportunity": 0.875,
@@ -382,7 +382,7 @@
         ],
         "pe_e1": {
           "id": 3,
-          "at": "2026-11-29T14:21:14.468Z",
+          "at": "2026-12-25T19:51:47.819+05:30",
           "as_of": "2025-03-15",
           "action": "change_stage",
           "summary": "change_stage: opportunity_id=O048, stage=negotiating, effective_at=2025-03-15T23:59:00+05:30, proposed_value_inr=180000",
@@ -398,7 +398,7 @@
             "invoiced_unpaid_inr": 930000,
             "invoiced_unpaid_inr_text": "₹9,30,000 (₹9.3L)",
             "received_before_event_inr": 315000,
-            "received_before_event_inr_text": "₹3,15,000 (₹3.1L)"
+            "received_before_event_inr_text": "₹3,15,000 (₹3.2L)"
           },
           "after": {
             "confirmed": 17,
@@ -412,7 +412,7 @@
             "invoiced_unpaid_inr": 930000,
             "invoiced_unpaid_inr_text": "₹9,30,000 (₹9.3L)",
             "received_before_event_inr": 315000,
-            "received_before_event_inr_text": "₹3,15,000 (₹3.1L)"
+            "received_before_event_inr_text": "₹3,15,000 (₹3.2L)"
           }
         }
       },
@@ -429,7 +429,7 @@
         ],
         "pe_e2": {
           "id": 4,
-          "at": "2026-11-29T14:21:15.507Z",
+          "at": "2026-12-25T19:51:49.82+05:30",
           "as_of": "2025-03-15",
           "action": "change_stage",
           "summary": "change_stage: opportunity_id=O058, stage=partner_confirmed, effective_at=2025-03-15T23:59:00+05:30",
@@ -445,7 +445,7 @@
             "invoiced_unpaid_inr": 930000,
             "invoiced_unpaid_inr_text": "₹9,30,000 (₹9.3L)",
             "received_before_event_inr": 315000,
-            "received_before_event_inr_text": "₹3,15,000 (₹3.1L)"
+            "received_before_event_inr_text": "₹3,15,000 (₹3.2L)"
           },
           "after": {
             "confirmed": 18,
@@ -455,11 +455,11 @@
             "forecast_cash_inr": 1766949,
             "forecast_cash_inr_text": "₹17,66,949 (₹17.7L)",
             "confirmed_value_inr": 1595000,
-            "confirmed_value_inr_text": "₹15,95,000 (₹15.9L)",
+            "confirmed_value_inr_text": "₹15,95,000 (₹16.0L)",
             "invoiced_unpaid_inr": 1020000,
             "invoiced_unpaid_inr_text": "₹10,20,000 (₹10.2L)",
             "received_before_event_inr": 315000,
-            "received_before_event_inr_text": "₹3,15,000 (₹3.1L)"
+            "received_before_event_inr_text": "₹3,15,000 (₹3.2L)"
           }
         }
       },
@@ -476,10 +476,10 @@
         "ed": "ok",
         "pe_e3": {
           "id": 5,
-          "at": "2026-11-29T14:21:16.497Z",
+          "at": "2026-12-25T19:51:51.949+05:30",
           "as_of": "2025-03-15",
           "action": "update_payment",
-          "summary": "update_payment: id=2",
+          "summary": "update_payment: id=11",
           "before": {
             "confirmed": 18,
             "qualified": 55,
@@ -488,11 +488,11 @@
             "forecast_cash_inr": 1766949,
             "forecast_cash_inr_text": "₹17,66,949 (₹17.7L)",
             "confirmed_value_inr": 1595000,
-            "confirmed_value_inr_text": "₹15,95,000 (₹15.9L)",
+            "confirmed_value_inr_text": "₹15,95,000 (₹16.0L)",
             "invoiced_unpaid_inr": 1020000,
             "invoiced_unpaid_inr_text": "₹10,20,000 (₹10.2L)",
             "received_before_event_inr": 315000,
-            "received_before_event_inr_text": "₹3,15,000 (₹3.1L)"
+            "received_before_event_inr_text": "₹3,15,000 (₹3.2L)"
           },
           "after": {
             "confirmed": 18,
@@ -502,7 +502,7 @@
             "forecast_cash_inr": 1766949,
             "forecast_cash_inr_text": "₹17,66,949 (₹17.7L)",
             "confirmed_value_inr": 1595000,
-            "confirmed_value_inr_text": "₹15,95,000 (₹15.9L)",
+            "confirmed_value_inr_text": "₹15,95,000 (₹16.0L)",
             "invoiced_unpaid_inr": 1010000,
             "invoiced_unpaid_inr_text": "₹10,10,000 (₹10.1L)",
             "received_before_event_inr": 325000,
@@ -522,7 +522,7 @@
         ],
         "pe_e4": {
           "id": 6,
-          "at": "2026-11-29T14:21:17.427Z",
+          "at": "2026-12-25T19:51:53.946+05:30",
           "as_of": "2025-03-15",
           "action": "close_deal",
           "summary": "close_deal: opportunity_id=O053, outcome=withdrawn, reason=mock test, effective_at=2025-03-15T23:59:00+05:30",
@@ -534,7 +534,7 @@
             "forecast_cash_inr": 1766949,
             "forecast_cash_inr_text": "₹17,66,949 (₹17.7L)",
             "confirmed_value_inr": 1595000,
-            "confirmed_value_inr_text": "₹15,95,000 (₹15.9L)",
+            "confirmed_value_inr_text": "₹15,95,000 (₹16.0L)",
             "invoiced_unpaid_inr": 1010000,
             "invoiced_unpaid_inr_text": "₹10,10,000 (₹10.1L)",
             "received_before_event_inr": 325000,
@@ -548,7 +548,7 @@
             "forecast_cash_inr": 1725704,
             "forecast_cash_inr_text": "₹17,25,704 (₹17.3L)",
             "confirmed_value_inr": 1595000,
-            "confirmed_value_inr_text": "₹15,95,000 (₹15.9L)",
+            "confirmed_value_inr_text": "₹15,95,000 (₹16.0L)",
             "invoiced_unpaid_inr": 1010000,
             "invoiced_unpaid_inr_text": "₹10,10,000 (₹10.1L)",
             "received_before_event_inr": 325000,
@@ -595,7 +595,7 @@
       "case": "E15"
     },
     {
-      "name": "E17 five extra hours: get_monday_brief; ranked by cash per hour with urgency as the tie-break, hours tagged [G]",
+      "name": "E17 five extra hours: get_monday_brief; ranked by cash, with cash per hour for extra hours and urgency as the tie-break, hours tagged [G]",
       "ok": true,
       "detail": [
         "get_monday_brief"
