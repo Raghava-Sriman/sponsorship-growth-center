@@ -3,16 +3,12 @@ import { rpc, rpcOne, visitorScope } from '@/lib/server/db';
 import { istDate, lakh, pct } from '@/lib/format';
 import { Card, ErrorBox, Flag, Note, PageHeader, TableWrap } from '@/components/ui';
 import { WeekSlider } from '@/components/insights';
+import { flagName } from '@/lib/labels';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-const FLAG_LABEL: Record<string, string> = {
-  pace: 'Whole target: deal pace', cash_plan: 'Whole target: cash vs plan [S]', payment_terms: 'Bet 1 Payment terms [S]',
-  seven_day: 'Bet 2 7-day rule (proposal)', idle_qualified: 'Bet 2 Idle qualified', warm_intros: 'Bet 3 Warm intros',
-  addons: 'Bet 4 Outcome add-ons', inbound_page: 'Bet 5 Inbound data room',
-};
 
 export default async function Replay({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
@@ -67,8 +63,8 @@ export default async function Replay({ searchParams }: { searchParams: Promise<R
 
       <Card title="Every flag that week">
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          {Object.entries(FLAG_LABEL).map(([k, l]) => (
-            <div key={k} className="flex items-center justify-between rounded-lg bg-surface-2 px-3 py-2 text-sm"><span>{l}</span><Flag flag={flags[k] ?? 'no data'} /></div>
+          {Object.keys(flags).map((k) => (
+            <div key={k} className="flex items-center justify-between rounded-lg bg-surface-2 px-3 py-2 text-sm"><span>{flagName(k, k)}</span><Flag flag={flags[k] ?? 'no data'} /></div>
           ))}
         </div>
       </Card>

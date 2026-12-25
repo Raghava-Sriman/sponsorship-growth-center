@@ -17,7 +17,7 @@ export default function About() {
         subtitle="SponsorOS is for the sponsorship team of CampusFest 2026, not for sponsors. It measures the funnel, shows where deals stall, helps decide what to scale or stop, tracks the work and has an analyst that answers only from the app's data." />
       <Card title="What it does" subtitle="Where we are against target, where we are ahead or behind, why, and what to do next.">
         <ul className="list-disc space-y-1 pl-5 text-sm">
-          <li><b>Pre-launch:</b> 2026 plan model, 2025 replay, data checks.</li>
+          <li><b>Pre-launch:</b> 2026 plan model, last year replayed week by week, data checks.</li>
           <li><b>During:</b> command center, weekly loop, pipeline, deadlines (T-40, T-35, T-30, T-7), tasks, initiatives, campaigns, team.</li>
           <li><b>Post-launch:</b> results, sponsor results reports, renewal list.</li>
           <li>Every number comes from SQL functions over the 2025 dataset as of the selected date (IST). Payments, costs and deliverables are simulated and labelled as such. Sponsor activations are associations with attendee campaigns, not proof of uplift.</li>

@@ -106,7 +106,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
           </Card>
           <Card title="Forecast (one engine)" subtitle="p(close by the event) = (wins + 5 x 0.60) / (closed + 5) per channel and stage, x a time factor; new in-app deals use 0.50 [A]. Same numbers as the command center and the analyst.">
             <table className="data">
-              <thead><tr><th>Stage</th><th className="r">Open</th><th className="r">Modelled p</th><th className="r">Expected deals</th><th className="r">Expected value</th></tr></thead>
+              <thead><tr><th>Stage</th><th className="r">Open</th><th className="r">Chance of closing</th><th className="r">Expected deals</th><th className="r">Expected value</th></tr></thead>
               <tbody>
                 {projection.filter((p) => p.open_opportunities > 0).map((p) => (
                   <tr key={p.kind + p.stage}>

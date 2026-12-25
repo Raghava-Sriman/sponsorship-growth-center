@@ -12,11 +12,13 @@ type Item = { href: string; label: string; asOf?: string; note?: string };
 const GROUPS: { key: string; label: string; items: Item[] }[] = [
   { key: 'pre', label: 'Pre-launch', items: [
     { href: '/plan', label: 'Plan' },
-    { href: '/replay', label: 'Analytics: 2025 replay' },
+    { href: '/replay', label: 'Last year, replayed week by week' },
     { href: '/data', label: 'Data checks' },
   ] },
   { key: 'during', label: 'During', items: [
-    { href: '/', label: 'Command Center' },
+    { href: '/', label: 'This week' },
+    { href: '/details', label: 'The full picture' },
+    { href: '/forecast', label: 'How the forecast works' },
     { href: '/brief', label: 'Monday brief' },
     { href: '/pipeline', label: 'Pipeline' },
     { href: '/deadlines', label: 'Deadlines' },
@@ -44,7 +46,7 @@ const GROUPS: { key: string; label: string; items: Item[] }[] = [
 
 // The weekly loop. Each step opens the page where that step happens.
 const STEPS = [
-  { key: 'Measure', href: '/', hint: 'Command center: north star, KPIs, pace' },
+  { key: 'Measure', href: '/', hint: 'This week: deals, cash and days left' },
   { key: 'Diagnose', href: '/campaigns', hint: 'Where deals stall, by campaign and stage' },
   { key: 'Decide', href: '/initiatives', hint: 'Slide-3 flags: scale, change or stop each bet' },
   { key: 'Execute', href: '/tasks', hint: 'Tasks and owners for the week' },
@@ -78,7 +80,7 @@ function ReviewBanner({ asOf }: { asOf: string }) {
 }
 
 function stepFor(pathname: string) {
-  if (pathname === '/' || pathname.startsWith('/brief')) return 'Measure';
+  if (pathname === '/' || pathname.startsWith('/details') || pathname.startsWith('/brief')) return 'Measure';
   if (['/campaigns', '/pipeline', '/deadlines'].some((p) => pathname.startsWith(p))) return 'Diagnose';
   if (['/initiatives', '/plan'].some((p) => pathname.startsWith(p))) return 'Decide';
   if (['/tasks', '/owners'].some((p) => pathname.startsWith(p))) return 'Execute';
@@ -128,7 +130,8 @@ function WeeklyLoop({ asOf, pathname, go }: { asOf: string; pathname: string; go
   const here = stepFor(pathname);
   const status = (k: string) => steps.find((x) => x.step === k);
   return (
-    <div className="relative border-b border-line bg-surface-2/60" data-tour="weekly-loop">
+    // Kept off the home page so it shows only the status, the actions and the forecast; it still records the visit there.
+    <div className={`relative border-b border-line bg-surface-2/60 ${pathname === '/' ? 'hidden' : ''}`} data-tour="weekly-loop">
       <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-2 px-4 py-1.5">
         <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">Weekly loop · {asOf.slice(8)}/{asOf.slice(5, 7)}</span>
         <ol className="flex flex-wrap items-center gap-1">
@@ -186,8 +189,9 @@ const VIEWS: { prefix: string; phase: string; decision: string; purpose?: string
   { prefix: '/budgets', phase: 'During (now)', decision: 'Is each campaign and bet worth its cost per rupee raised.' },
   { prefix: '/changes', phase: 'During (now)', decision: 'Did the actions from the week before move the numbers (the Verify step).' },
   { prefix: '/deliverables', phase: 'Post-launch (past)', decision: 'Which promised sponsor deliverables have proof, and which are still owed.' },
+  { prefix: '/details', phase: 'During (now)', decision: 'Where the team stands in detail: flags, funnel, cash, team and sourcing.' },
+  { prefix: '/forecast', phase: 'About the numbers', decision: 'Whether to trust the forecast: its inputs, its formula and where it has been wrong.' },
   { prefix: '/about', phase: 'About', decision: 'What this tool does, how it is built, and what is deliberately not built yet.' },
-  { prefix: '/', phase: 'During (now)', decision: 'Are we on track for the target, and what are the top three actions this week.' },
 ];
 
 function ViewStrip({ pathname }: { pathname: string }) {
@@ -219,7 +223,8 @@ function ViewStrip({ pathname }: { pathname: string }) {
 
 // "?" popover text per page: what it is for and the first thing to do.
 const HELP: Record<string, { purpose: string; first: string }> = {
-  '/': { purpose: 'The command center: where you are against the 28-partnership target and the north star: cash received before the fest (money received before the fest starts; excludes in-kind and unpaid; gross, with TDS tracked separately).', first: 'Read the four KPI cards, then open the top action this week.' },
+  '/details': { purpose: 'Where you are against the 28-partnership target and the north star: cash received before the fest (money received before the fest starts; excludes in-kind and unpaid; gross, with TDS tracked separately).', first: 'Read the four cards, then the decision flags.' },
+  '/forecast': { purpose: 'The inputs, formula, assumptions and past accuracy of the forecast.', first: 'Read where it is likely to be wrong.' },
   '/plan': { purpose: 'The 2026 model: the funnel, scenarios, bets and capacity behind the deck, recalculated from editable assumptions.', first: 'Check the Base and Stretch cash before the fest, then try the weeks input (8 weeks = over capacity).' },
   '/replay': { purpose: 'Replays 2025 week by week to test whether the flags would have warned in time.', first: 'Slide to 10 Feb and see which flags fired.' },
   '/data': { purpose: 'Every trap in the dataset and a live pass / fail against the expected values.', first: 'Confirm every row passes; upload a changed workbook to see what moves.' },
@@ -251,9 +256,9 @@ function RoleSwitcher({ owners }: { owners: { owner_id: string; owner_name: stri
     return () => window.removeEventListener('sgc-role', read);
   }, []);
   return (
-    <label className="flex items-center gap-1.5 text-xs text-muted" title="Demo only: no login. Changes what the home, deadlines, pipeline and tasks pages show.">
-      <span className="rounded bg-warn-bg px-1.5 py-0.5 font-semibold text-warn">Demo: switch role</span>
-      <select value={role} aria-label="Demo: switch role" className="max-w-[11rem] text-xs"
+    <label className="flex items-center gap-1.5 text-xs text-muted" title="No login in this demo. Choose whose work the pages show.">
+      Viewing as
+      <select value={role} aria-label="Viewing as" className="max-w-[9rem] text-xs"
         onChange={(e) => {
           const v = e.target.value;
           setRole(v);
@@ -293,7 +298,7 @@ export default function Nav({ owners = [] }: { owners?: { owner_id: string; owne
           </Link>
           <div role="group" aria-label="Workspace" className="flex rounded-md border border-line text-xs" data-tour="workspace">
             <Link href={withAsOf('/', asOf)} title="All date-based views of CampusFest 2025 (2025 targets: 28 partnerships)"
-              className={`rounded-l-md px-2 py-1 ${!isPlan ? 'bg-accent-strong font-semibold text-white' : 'hover:bg-surface-2'}`}>2025 replay</Link>
+              className={`rounded-l-md px-2 py-1 ${!isPlan ? 'bg-accent-strong font-semibold text-white' : 'hover:bg-surface-2'}`}>2025 season</Link>
             <Link href="/plan" title="The 2026 plan: model, initiative definitions, budget, team and 2026 cash targets"
               className={`rounded-r-md px-2 py-1 ${isPlan ? 'bg-accent-strong font-semibold text-white' : 'hover:bg-surface-2'}`}>2026 plan</Link>
           </div>
