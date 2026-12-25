@@ -52,29 +52,20 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
   return (
     <div className="space-y-5">
       <PageHeader title="2026 plan: cash received before the fest"
-        subtitle={<>Computed live in SQL (plan_scenarios, plan_2026, plan_bets, plan_capacity) from the assumptions table: an exact port of <code>sponsor_model_v5.py</code>.
-          Every number is a plan figure. Tags: [D] dataset, [G] GHC experience, [A] assumption, [S] simulated.</>} />
+        subtitle={<>Next year&rsquo;s plan, recalculated from editable assumptions. Every number is a plan figure. Tags: [D] dataset, [G] GHC experience, [A] assumption, [S] simulated.</>} />
 
-      <Card tour="plan-funnel" title="2026 funnel (deck slide 1): 2025 / low / base / stretch" subtitle="The same model, one row per funnel stage; counts are rounded and the unrounded deals are shown under Signed. Conversations = prospects x 39/44 positive replies [D]; proposals = the model's opportunities.">
-        <TableWrap>
-          <table className="data" data-testid="plan-funnel">
-            <thead><tr><th>Stage</th>{FUNNEL_COLS.map((c) => <th key={c} className="r">{c === '2025' ? '2025 full season (modelled)' : c}</th>)}</tr></thead>
-            <tbody>
-              {([
-                ['Prospects (warm + inbound brands only; cold excluded)', 'prospects', 0], ['Conversations (positive replies)', 'conversations', 0], ['Qualified', 'qualified', 0],
-                ['Proposals', 'opportunities', 0], ['Signed', 'deals', 0],
-              ] as [string, string, number][]).map(([lbl, k]) => (
-                <tr key={lbl}><td>{lbl}</td>{FUNNEL_COLS.map((c) => <td key={c} className="r">{Math.round(Number(byScen(c)?.[k] ?? 0))}{lbl === 'Signed' && <span className="ml-1 text-[10px] font-normal text-muted" title="unrounded">({f1(byScen(c)?.deals)})</span>}</td>)}</tr>
-              ))}
-              <tr><td>Signed cash</td>{FUNNEL_COLS.map((c) => <td key={c} className="r">{L(byScen(c)?.signed_cash_lakh)}</td>)}</tr>
-              <tr className="font-semibold"><td>Cash before fest</td>{FUNNEL_COLS.map((c) => <td key={c} className="r">{L(byScen(c)?.collected_lakh)}</td>)}</tr>
-            </tbody>
-          </table>
-        </TableWrap>
-        <p className="mt-2 text-xs text-muted" data-testid="funnel-formulas"><b>Signed:</b> low = {f1(byScen('Low').opportunities)} proposals × 40% × 0.96 = {f1(byScen('Low').deals)}; base = {Math.round(Number(byScen('Base').opportunities))} × 60% × 0.96 = {f1(byScen('Base').deals)}; stretch = 25 × 96% + 24 × 50% × 0.96 = {f1(byScen('Stretch').deals)} (the 0.96 is 1 less the 1-in-25 withdrawal rate [D]).</p>
-        <p className="mt-1 text-[11px] text-muted">Cash before fest is the north star: {NORTH_STAR}</p>
-      </Card>
-
+      <section className="border-b border-line pb-4" aria-label="Recommendation">
+        <h2 className="text-lg font-semibold">Plan on the Base case: {L(sc('Base').collected_lakh)} in the bank before the fest.</h2>
+        <p className="mt-1 max-w-3xl text-sm">Treat the Stretch ({L(stretch.collected_lakh)}) as upside, not a budget: it assumes last year&rsquo;s sponsors renew at {pct(av('close_rate_existing'))}. The Low case ({L(sc('Low').collected_lakh)}) is what to be able to survive.</p>
+        <dl className="mt-3 grid grid-cols-3 gap-4">
+          {['Low', 'Base', 'Stretch'].map((n) => (
+            <div key={n}><dt className="text-xs text-muted">{n}</dt><dd className="num text-2xl font-semibold">{L(sc(n).collected_lakh)}</dd><dd className="text-xs text-muted">{f1(sc(n).deals)} deals</dd></div>
+          ))}
+        </dl>
+      </section>
+      <details className="border-t border-line pt-2">
+        <summary className="cursor-pointer py-1 text-sm font-semibold">The scenarios and their rules</summary>
+        <div className="mt-3 space-y-5">
       <Card tour="plan-scenarios" title="Scenarios: expected cash before the fest (signed cash in brackets)" subtitle="Change any assumption below and every number on this page recalculates.">
         <TableWrap>
           <table className="data">
@@ -101,6 +92,36 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
         </Note></div>
       </Card>
 
+        </div>
+      </details>
+      <details className="border-t border-line pt-2">
+        <summary className="cursor-pointer py-1 text-sm font-semibold">The funnel, stage by stage</summary>
+        <div className="mt-3 space-y-5">
+      <Card tour="plan-funnel" title="2026 funnel: 2025, low, base and stretch" subtitle="The same model, one row per funnel stage; counts are rounded and the unrounded deals are shown under Signed. Conversations = prospects x 39/44 positive replies [D]; proposals = the model's opportunities.">
+        <TableWrap>
+          <table className="data" data-testid="plan-funnel">
+            <thead><tr><th>Stage</th>{FUNNEL_COLS.map((c) => <th key={c} className="r">{c === '2025' ? '2025 full season (modelled)' : c}</th>)}</tr></thead>
+            <tbody>
+              {([
+                ['Prospects (warm + inbound brands only; cold excluded)', 'prospects', 0], ['Conversations (positive replies)', 'conversations', 0], ['Qualified', 'qualified', 0],
+                ['Proposals', 'opportunities', 0], ['Signed', 'deals', 0],
+              ] as [string, string, number][]).map(([lbl, k]) => (
+                <tr key={lbl}><td>{lbl}</td>{FUNNEL_COLS.map((c) => <td key={c} className="r">{Math.round(Number(byScen(c)?.[k] ?? 0))}{lbl === 'Signed' && <span className="ml-1 text-[10px] font-normal text-muted" title="unrounded">({f1(byScen(c)?.deals)})</span>}</td>)}</tr>
+              ))}
+              <tr><td>Signed cash</td>{FUNNEL_COLS.map((c) => <td key={c} className="r">{L(byScen(c)?.signed_cash_lakh)}</td>)}</tr>
+              <tr className="font-semibold"><td>Cash before fest</td>{FUNNEL_COLS.map((c) => <td key={c} className="r">{L(byScen(c)?.collected_lakh)}</td>)}</tr>
+            </tbody>
+          </table>
+        </TableWrap>
+        <p className="mt-2 text-xs text-muted" data-testid="funnel-formulas"><b>Signed:</b> low = {f1(byScen('Low').opportunities)} proposals × 40% × 0.96 = {f1(byScen('Low').deals)}; base = {Math.round(Number(byScen('Base').opportunities))} × 60% × 0.96 = {f1(byScen('Base').deals)}; stretch = 25 × 96% + 24 × 50% × 0.96 = {f1(byScen('Stretch').deals)} (the 0.96 is 1 less the 1-in-25 withdrawal rate [D]).</p>
+        <p className="mt-1 text-[11px] text-muted">Cash before fest is the north star: {NORTH_STAR}</p>
+      </Card>
+
+        </div>
+      </details>
+      <details className="border-t border-line pt-2">
+        <summary className="cursor-pointer py-1 text-sm font-semibold">Which bets get there</summary>
+        <div className="mt-3 space-y-5">
       <div className="grid gap-4 lg:grid-cols-[1fr_1.1fr]">
         <Card title="Stacked contributions to the stretch [A]" subtitle="Each bet stacked on the one before it, in the model's order.">
           <ScenarioBars rows={plan.map((p) => ({
@@ -131,6 +152,11 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
         </Card>
       </div>
 
+        </div>
+      </details>
+      <details className="border-t border-line pt-2">
+        <summary className="cursor-pointer py-1 text-sm font-semibold">Team hours and limits</summary>
+        <div className="mt-3 space-y-5">
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Team hours vs capacity [A]" subtitle={`Capacity = weeks × ${cap.people} people × ${cap.hours_per_week} h. Pipeline = 44 warm brands × 1 h + 24 signed × 15.5 h [G] + 1 lost × 7.5 h [G] (effort per deal from GHC 2025 records); team of ${cap.people} [A].`}>
           <form className="mb-3 flex flex-wrap items-center gap-2 text-sm" method="get">
@@ -161,6 +187,11 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
         </Card>
       </div>
 
+        </div>
+      </details>
+      <details className="border-t border-line pt-2">
+        <summary className="cursor-pointer py-1 text-sm font-semibold">Offer, budget, team and payment terms</summary>
+        <div className="mt-3 space-y-5">
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Offer: tiers and inventory [A]" subtitle="Gold and Title carry category exclusivity: the app refuses a second Gold/Title sponsor from the same industry. Assign tiers on the Pipeline page.">
           <TableWrap>
@@ -225,11 +256,21 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
         </Card>
       </div>
 
+        </div>
+      </details>
+      <details className="border-t border-line pt-2">
+        <summary className="cursor-pointer py-1 text-sm font-semibold">Try a change (nothing is saved)</summary>
+        <div className="mt-3 space-y-5">
       <Card title="What-if (nothing saved)" subtitle="Runs the same SQL model with one input changed.">
         <WhatIf base={av('close_rate_base')} renewal={av('close_rate_existing')} />
       </Card>
 
-      <Card title="Formula (sponsor_model_v5.py)">
+        </div>
+      </details>
+      <details className="border-t border-line pt-2">
+        <summary className="cursor-pointer py-1 text-sm font-semibold">Formula and assumptions</summary>
+        <div className="mt-3 space-y-5">
+      <Card title="Formula">
         <pre className="overflow-x-auto rounded-md bg-surface-2 p-3 text-xs leading-relaxed">{`extra qualified = (warm − 44) × 36/44 + inbound × 13/17
 opportunities   = 25 + extra × 25/36                       (2025 rate)
                 = (36 + extra) × 0.90                       (7-day rule)
@@ -248,6 +289,8 @@ signed cash     = deals × 20/24 × avg cash deal ; cash before fest = signed ca
           </table>
         </TableWrap>
       </Card>
+        </div>
+      </details>
     </div>
   );
 }

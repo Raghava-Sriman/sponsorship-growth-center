@@ -146,7 +146,7 @@ export default async function Details({ searchParams }: { searchParams: Promise<
             <div><div className="num text-2xl font-semibold">{pct(p.pace_ratio)}</div><div className="text-xs text-muted">of pace</div></div>
           </div>
           <div className="mt-3 text-xs text-muted">Milestones: <b className="text-ink">{Math.round(p.pace_t45)} by T-45</b> (26 Feb) and <b className="text-ink">{Math.round(p.pace_t30)} by T-30</b> (13 Mar).
-            2 weeks ahead of pace = scale; under 100% = change; under 80% at T-30 = stop the stretch (rules table, deck slide 3). {review ? '' : p.action}</div>
+            2 weeks ahead of pace = scale; under 100% = change; under 80% at T-30 = stop the stretch. {review ? '' : p.action}</div>
         </Card>
 
         <Card title="Forecast to event day" subtitle="One engine (also used by Pipeline, Replay, top actions and the analyst): p(close) = (wins + 5 × 0.60) ÷ (closed + 5) per channel and stage, × a time factor (share of past wins at that stage confirmed within the days left). New in-app deals use 0.50 [A]. Cash × P(payment lands before the event); in-kind never counts as cash.">
@@ -222,7 +222,7 @@ export default async function Details({ searchParams }: { searchParams: Promise<
         </Card>
       </div>
 
-      <Card tour="flags-table" title="Decision flags" subtitle={review ? 'Review mode: results only, no recommendations.' : '2025 backtest: the 2026 rules (deck slide 3, one rules table) evaluated on this 2025 snapshot. Every threshold is editable.'}
+      <Card tour="flags-table" title="Decision flags" subtitle={review ? 'Review mode: results only, no recommendations.' : '2025 backtest: the 2026 rules (one rules table) evaluated on this 2025 snapshot. Every threshold is editable.'}
         right={<Link href={withAsOf('/initiatives#thresholds', asOf)} className="text-xs font-semibold text-accent">Edit thresholds →</Link>}>
         <TableWrap>
           <table className="data">

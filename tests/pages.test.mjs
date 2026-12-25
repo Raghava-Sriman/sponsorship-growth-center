@@ -124,4 +124,18 @@ describe('one number, one value', () => {
     assert.equal((await (await fetch(`${app.base}/api/tasks`)).json()).count, tasksBefore);
     assert.equal((await post({ action: 'delete_everything' })).status, 400);
   }, { timeout: 400_000 });
+
+  test('every page renders for an early, the default and an after-event date, without an error box', async () => {
+    const fs = await import('node:fs');
+    const routes = ['/', ...fs.readdirSync('app', { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(`app/${d.name}/page.tsx`)).map((d) => `/${d.name}`)];
+    assert.ok(routes.length >= 20, routes.join(' '));
+    for (const date of ['2025-02-03', '2025-03-15', '2025-04-20']) {
+      for (const route of routes) {
+        const res = await fetch(`${app.base}${route}?asof=${date}`);
+        const html = await res.text();
+        assert.equal(res.status, 200, `${route} ${date}`);
+        assert.ok(!html.includes('Could not load'), `${route} ${date} shows an error`);
+      }
+    }
+  }, { timeout: 500_000 });
 });

@@ -29,7 +29,7 @@ export default async function Initiatives({ searchParams }: { searchParams: Prom
   return (
     <div className="space-y-5">
       <PageHeader title="SponsorOS Experiments: the five 2026 bets"
-        subtitle={<>The deck&apos;s five bets in order, plus the whole-target row. Score = standalone ₹ lakh × confidence (high 1.0, medium 0.7, low-medium 0.5, low 0.4), from sponsor_model_v5.py [A].
+        subtitle={<>The five bets of the 2026 plan in order, plus the whole-target row. Score = standalone ₹ lakh × confidence (high 1.0, medium 0.7, low-medium 0.5, low 0.4), from sponsor_model_v5.py [A].
           KPIs are measured on {istDate(asOf)} with the slide-3 bands [D]; payment KPIs use simulated payments [S]. &quot;Insufficient data&quot; = under 10 cases or under 3 weeks.</>} />
 
       <div className="space-y-3">
