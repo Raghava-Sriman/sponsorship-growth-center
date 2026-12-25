@@ -112,7 +112,6 @@ const ACTIONS: Record<string, (a: Args) => { fn: RpcName; args: Args }> = {
 const NEW_COPIES_PER_HOUR = 20;
 const MAX_BATCH = 30;
 // One database write per visitor request is slow when repeated, because each one is followed by a cache re-warm; a batch re-warms once.
-export const maxDuration = 60;
 
 export async function POST(req: Request) {
   try {
