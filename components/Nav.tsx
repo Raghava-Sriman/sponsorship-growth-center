@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { DATA_LABEL, DEFAULT_AS_OF, isReviewMode, lakh, parseAsOf, withAsOf } from '@/lib/format';
 import { addDays } from '@/lib/dates';
-import Tour, { TourLauncher } from '@/components/Tour';
+import Tour from '@/components/Tour';
 import { LogoMark, Wordmark } from '@/components/Logo';
 import { HEAD_LABEL } from '@/lib/names';
 
@@ -328,7 +328,6 @@ export default function Nav({ owners = [] }: { owners?: { owner_id: string; owne
           </nav>
           <div className="ml-auto flex flex-wrap items-center gap-3">
             <RoleSwitcher owners={owners} />
-            <TourLauncher />
             <span className="hidden rounded bg-neutral-bg px-2 py-1 text-xs font-medium text-muted xl:inline">
               {isPlan ? '2026 plan model' : DATA_LABEL}
             </span>

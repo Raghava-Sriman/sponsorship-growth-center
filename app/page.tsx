@@ -8,6 +8,7 @@ import { Card, ErrorBox, Sim } from '@/components/ui';
 import { TopActionsLoader } from '@/components/TopActions';
 import { ForecastChart } from '@/components/ForecastChart';
 import { getRole } from '@/lib/server/role';
+import { TourButton } from '@/components/Tour';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,7 +52,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         <p className="mt-1 text-xs text-muted">Demonstration on synthetic data for CampusFest 2025; payments are simulated.</p>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <a href="#decision" className="rounded-md bg-accent-strong px-3 py-1.5 text-sm font-semibold text-white">See this week&rsquo;s decision</a>
-          <span data-tour-launch />
+          <TourButton />
         </div>
       </section>
 

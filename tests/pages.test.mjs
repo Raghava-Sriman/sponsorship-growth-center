@@ -92,4 +92,21 @@ describe('one number, one value', () => {
     assert.deepEqual(await titles(b), ['Only B'], 'B keeps their work');
     assert.equal(deals(await visitor()('/')), start, 'a new visitor sees the untouched data');
   }, { timeout: 400_000 });
+
+  test('the tour: sending the proposals it offers raises the forecast by the amount it quoted', async () => {
+    const jar = new Map();
+    const get = async (path, body) => {
+      const res = await fetch(app.base + path, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),
+        headers: { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; '), 'content-type': 'application/json' } });
+      for (const c of res.headers.getSetCookie()) { const [k, v] = c.split(';')[0].split('='); jar.set(k, v); }
+      assert.equal(res.status, 200, path);
+      return res.json();
+    };
+    const before_ = await get('/api/tour?asof=2025-03-15');
+    assert.ok(before_.idle.length > 0 && before_.idle_value > 0);
+    for (const b of before_.idle) await get('/api/actions', { action: 'open_opportunity', asOf: '2025-03-15', args: { brand_id: b.brand_id, owner_id: b.owner_id, effective_at: '2025-03-15T23:00:00+05:30' } });
+    const after_ = await get('/api/tour?asof=2025-03-15');
+    assert.equal(after_.idle.length, 0);
+    assert.ok(Math.abs(after_.forecast_cash - before_.forecast_cash - before_.idle_value) <= 2);
+  }, { timeout: 400_000 });
 });
