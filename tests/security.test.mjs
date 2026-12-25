@@ -41,7 +41,7 @@ describe('public demo: what an anonymous visitor cannot do', () => {
     assert.ok(JSON.stringify(out).length <= MAX_HISTORY_CHARS);
   });
   test('the address counter stores a hash, not the address', () => {
-    assert.ok(!ipKey('203.0.113.7').includes('203'));
+    assert.ok(!ipKey('203.0.113.7').includes('203.0.113.7'));
     assert.match(ipKey('203.0.113.7'), /^ip-[0-9a-f]{32}$/);
   });
 });
