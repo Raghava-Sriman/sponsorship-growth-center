@@ -55,4 +55,41 @@ describe('one number, one value', () => {
     for (const id of ['cash_received', 'deals_signed']) assert.ok(pagesWith.get(`${id} on 2025-03-15`).size >= 2, `${id} was only checked on one page`);
     assert.equal(seen.get('cash_received on 2025-03-15').value, '₹3.2L');
   }, { timeout: 400_000 });
+
+  test('two visitors cannot see or change each other\'s edits', async () => {
+    const visitor = () => {
+      const jar = new Map();
+      return async (path, body) => {
+        const res = await fetch(app.base + path, {
+          method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),
+          headers: { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; '), 'content-type': 'application/json' },
+        });
+        for (const c of res.headers.getSetCookie()) {
+          const [k, v] = c.split(';')[0].split('=');
+          if (v) jar.set(k, v); else jar.delete(k);
+        }
+        return { status: res.status, text: await res.text() };
+      };
+    };
+    const deals = (page) => metrics(page.text).find((m) => m.id === 'deals_signed').value;
+    const titles = async (who) => JSON.parse((await who('/api/tasks')).text).rows.map((t) => t.title);
+    const a = visitor(); const b = visitor();
+    const start = deals(await b('/'));
+    const act = async (who, action, args) => { const r = await who('/api/actions', { action, args, asOf: '2025-03-15' }); assert.equal(r.status, 200, r.text); };
+    await act(a, 'change_stage', { opportunity_id: 'O032', stage: 'partner_confirmed', effective_at: '2025-03-15T23:00:00+05:30' });
+    await act(a, 'create_tasks', { tasks: [{ title: 'Only A', owner_id: 'T03', due_date: '2025-03-20' }] });
+    await act(a, 'update_assumption', { key: 'close_rate_new', value: 0.4 });
+    assert.equal(Number(deals(await a('/'))), Number(start) + 1, 'A sees the new deal');
+    assert.equal(deals(await b('/')), start, 'B does not');
+    assert.deepEqual(await titles(a), ['Only A']);
+    assert.deepEqual(await titles(b), []);
+    await act(b, 'create_tasks', { tasks: [{ title: 'Only B' }] });
+    assert.deepEqual(await titles(a), ['Only A']);
+    assert.deepEqual(await titles(b), ['Only B']);
+    await act(a, 'reset_demo', { confirm: 'RESET' });
+    assert.equal(deals(await a('/')), start, 'A is back to the start');
+    assert.deepEqual(await titles(a), []);
+    assert.deepEqual(await titles(b), ['Only B'], 'B keeps their work');
+    assert.equal(deals(await visitor()('/')), start, 'a new visitor sees the untouched data');
+  }, { timeout: 400_000 });
 });

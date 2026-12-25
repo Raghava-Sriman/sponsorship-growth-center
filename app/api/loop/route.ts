@@ -18,7 +18,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const blocked = writeBlock('loop_mark');
+    const blocked = writeBlock();
     if (blocked) return NextResponse.json({ error: blocked }, { status: 403 });
     const b = await req.json();
     const week = parseAsOf(typeof b?.asof === 'string' ? b.asof : undefined);

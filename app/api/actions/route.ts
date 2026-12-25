@@ -1,6 +1,7 @@
 import { NextResponse, after } from 'next/server';
 import { prewarm } from '@/lib/server/prewarm';
-import { rpc, type RpcName } from '@/lib/server/db';
+import { dropSession, rpc, visitorScope, type RpcName } from '@/lib/server/db';
+import { COPY_COOKIE, SESSION_COOKIE, SESSION_HOURS } from '@/lib/server/scope';
 import { DEFAULT_AS_OF } from '@/lib/format';
 import { MAX_BODY_CHARS, WRITE_HOURLY_LIMIT, clientIp, oversized, writeBlock } from '@/lib/server/guard';
 import { ipKey } from '@/lib/server/integrity';
@@ -107,50 +108,59 @@ const ACTIONS: Record<string, (a: Args) => { fn: RpcName; args: Args }> = {
   todo_accept: (a) => ({ fn: 'todo_accept', args: { p_rule_key: str(a.rule_key), p_ref_id: str(a.ref_id), p_as_of: str(a.as_of) ?? null, p_owner_id: str(a.owner_id) ?? null } }),
   todo_dismiss: (a) => ({ fn: 'todo_dismiss', args: { p_rule_key: str(a.rule_key), p_ref_id: str(a.ref_id) } }),
   create_renewal_task: (a) => ({ fn: 'create_renewal_task', args: { p_opportunity_id: str(a.opportunity_id), p_as_of: str(a.as_of) ?? null } }),
-  reset_demo: (a) => {
-    if (a.confirm !== 'RESET') throw new Error('Reset needs confirmation');
-    return { fn: 'reset_demo_data', args: {} };
-  },
 };
+const NEW_COPIES_PER_HOUR = 20;
 
 export async function POST(req: Request) {
   try {
     const text = await req.text();
     if (text.length > MAX_BODY_CHARS) return NextResponse.json({ error: 'Request too large' }, { status: 413 });
     const body = JSON.parse(text);
+    const reset = body?.action === 'reset_demo';
     const make = Object.hasOwn(ACTIONS, String(body?.action)) ? ACTIONS[body.action] : undefined;
-    if (!make) return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
-    const blocked = writeBlock(String(body.action));
+    if (!make && !reset) return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
+    const blocked = writeBlock();
     if (blocked) return NextResponse.json({ error: blocked }, { status: 403 });
     if (oversized(body.args)) return NextResponse.json({ error: 'Text is too long' }, { status: 413 });
     if (await take(ipKey(clientIp(req.headers)) + '-w') > WRITE_HOURLY_LIMIT) return NextResponse.json({ error: 'Too many edits this hour. Try again later.' }, { status: 429 });
-    const { fn, args } = make(body.args ?? {});
+    const visitor = await visitorScope();
+    const sid = visitor.sid ?? crypto.randomUUID();
+    const secure = new URL(req.url).protocol === 'https:';
+    const cookie = { path: '/', httpOnly: true, sameSite: 'lax' as const, secure };
+    if (reset) {
+      if (body.args?.confirm !== 'RESET') return NextResponse.json({ error: 'Reset needs confirmation' }, { status: 400 });
+      await dropSession(sid);   // only this visitor's copy
+      const done = NextResponse.json({ ok: true, rows: [] });
+      done.cookies.delete(COPY_COOKIE);
+      return done;
+    }
+    if (!visitor.copy && await take(ipKey(clientIp(req.headers)) + '-s') > NEW_COPIES_PER_HOUR) return NextResponse.json({ error: 'Too many new demo sessions from this network this hour. Try again later.' }, { status: 429 });
+    const { fn, args } = make!(body.args ?? {});
     const actor = body?.args?.created_by === 'chatbot' ? 'chatbot draft, confirmed by web user' : 'web user';
     const asOf = typeof body?.asOf === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.asOf) ? body.asOf : DEFAULT_AS_OF;
     // Headline numbers before the edit: the last snapshot's "after" when it is for the same date (no extra query), else computed once.
+    const was = { sid, copy: visitor.copy };
     let before: unknown = null;
-    if (fn !== 'reset_demo_data') {
+    try {
+      const last = (await rpc<{ as_of: string; after: unknown }>('get_edit_snapshots', { p_limit: 1 }, was))[0];
+      before = last && String(last.as_of).slice(0, 10) === asOf && last.after ? last.after : (await rpc('get_headline', { as_of: asOf }, was))[0] ?? null;
+    } catch { before = null; }
+    const rows = await rpc(fn, args, { actor, asOf, sid });
+    const now = { sid, copy: Date.now().toString(36) };
+    // The write has answered. In the background: refill the cache entries the next page needs, then record what the edit changed
+    // (headline numbers before and after) so the Copilot can explain it. Nothing here is on the request path.
+    const summary = `${String(body.action)}: ${Object.entries(args).filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object').map(([k, v]) => `${k.replace(/^p_/, '')}=${String(v).slice(0, 40)}`).join(', ')}`.slice(0, 300);
+    after(async () => {
+      await prewarm(asOf, now);
       try {
-        const last = (await rpc<{ as_of: string; after: unknown }>('get_edit_snapshots', { p_limit: 1 }))[0];
-        before = last && String(last.as_of).slice(0, 10) === asOf && last.after ? last.after : (await rpc('get_headline', { as_of: asOf }))[0] ?? null;
-      } catch { before = null; }
-    }
-    const rows = await rpc(fn, args, { actor, asOf });
-    // The precomputed Replay is NOT rebuilt here: on the free-tier database a rebuild competes with the user's next page loads.
-    // The Replay page rebuilds a stale copy in the background when it is opened (app/replay/page.tsx).
-    if (fn !== 'reset_demo_data') {
-      // The write has answered. In the background: refill the cache entries the next page needs, then record what the edit changed
-      // (headline numbers before and after) so the Copilot can explain it. Nothing here is on the request path.
-      const summary = `${String(body.action)}: ${Object.entries(args).filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object').map(([k, v]) => `${k.replace(/^p_/, '')}=${String(v).slice(0, 40)}`).join(', ')}`.slice(0, 300);
-      after(async () => {
-        await prewarm(asOf);
-        try {
-          const aft = (await rpc('get_headline', { as_of: asOf }))[0] ?? null;
-          await rpc('record_edit_snapshot', { p_as_of: asOf, p_action: String(body.action), p_summary: summary, p_before: before, p_after: aft });
-        } catch { /* a missing snapshot only means the Copilot has no before/after for this edit */ }
-      });
-    }
-    return NextResponse.json({ ok: true, rows });
+        const aft = (await rpc('get_headline', { as_of: asOf }, now))[0] ?? null;
+        await rpc('record_edit_snapshot', { p_as_of: asOf, p_action: String(body.action), p_summary: summary, p_before: before, p_after: aft }, now);
+      } catch { /* a missing snapshot only means the Copilot has no before/after for this edit */ }
+    });
+    const res = NextResponse.json({ ok: true, rows });
+    res.cookies.set(SESSION_COOKIE, sid, { ...cookie, maxAge: 60 * 60 * 24 * 30 });
+    res.cookies.set(COPY_COOKIE, now.copy, { ...cookie, maxAge: 60 * 60 * SESSION_HOURS });
+    return res;
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 400 });
   }

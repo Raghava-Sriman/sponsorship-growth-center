@@ -27,18 +27,13 @@ export function visitorLimitNote(n: number): string | null {
 // ---------- public demo guards ----------
 // The demo has no login, so anything an anonymous visitor can call must be safe for the next visitor.
 
-// Actions that change what every visitor sees (model inputs, budgets, campaigns) or wipe data. Off on a deployed site.
-export const ADMIN_ACTIONS = new Set(['reset_demo', 'update_assumption', 'update_setting', 'update_threshold', 'update_initiative',
-  'upsert_budget', 'upsert_cost', 'delete_cost', 'upsert_campaign']);
-
 type Env = Record<string, string | undefined>;
+
 export const isDeployed = (env: Env = process.env) => Boolean(env.VERCEL);
 
-// PUBLIC_WRITES=off freezes every write. ALLOW_ADMIN_WRITES=true re-enables the admin actions on a deployment.
-export function writeBlock(action: string, env: Env = process.env): string | null {
-  if (env.PUBLIC_WRITES === 'off') return 'Editing is paused on this demo.';
-  if (ADMIN_ACTIONS.has(action) && isDeployed(env) && env.ALLOW_ADMIN_WRITES !== 'true') return 'This setting is read-only on the public demo.';
-  return null;
+// PUBLIC_WRITES=off freezes every edit. Otherwise edits are safe to allow: they only ever change the visitor's own copy (lib/server/scope.ts).
+export function writeBlock(env: Env = process.env): string | null {
+  return env.PUBLIC_WRITES === 'off' ? 'Editing is paused on this demo.' : null;
 }
 
 export const MAX_BODY_CHARS = 100_000;

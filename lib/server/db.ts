@@ -2,6 +2,7 @@ import 'server-only';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { displayDeep } from '../names';
 import logicVersion from './logic-version.json';
+import { COPY_COOKIE, COPY_ONLY_WRITES, DEMO_WRITES, NEVER_FROM_APP, SESSION_COOKIE, SHARED_FNS, validSid } from './scope';
 
 // Every metric is a SQL function. The UI and the chatbot both go through rpc(), which only calls allow-listed functions.
 //   DATA_BACKEND=pglite -> in-memory Postgres seeded from data/Sponsor_Dataset.xlsx (local runs without Supabase)
@@ -61,7 +62,20 @@ function supabase(): SupabaseClient {
 }
 
 // Who/when for the edit log: sent as request headers (PostgREST exposes them to SQL as request.headers).
-export type WriteContext = { actor?: string; asOf?: string };
+// sid / copy: the visitor's demo session. Left out, they are read from the request's cookies; route handlers that have just
+// created a session or written to a copy pass them explicitly.
+export type WriteContext = { actor?: string; asOf?: string; sid?: string; copy?: string | null };
+export type Scope = { sid: string | null; copy: string | null };
+
+// The visitor behind the current request. Outside a request (scripts, build) there is none.
+export async function visitorScope(): Promise<Scope> {
+  try {
+    const { cookies } = await import('next/headers');
+    const jar = await cookies();
+    const sid = jar.get(SESSION_COOKIE)?.value;
+    return validSid(sid) ? { sid, copy: jar.get(COPY_COOKIE)?.value ?? null } : { sid: null, copy: null };
+  } catch { return { sid: null, copy: null }; }
+}
 
 function headersFor(ctx?: WriteContext): Record<string, string> {
   const h: Record<string, string> = {};
@@ -154,30 +168,72 @@ function sharedPut(key: string, value: unknown[]) {
   void rawRpc('put_read_result', { p_key: key, p_value: value }).catch(() => undefined);
 }
 
+// Runs a function inside the visitor's private copy. null: there is no copy (never edited, or expired after a day).
+async function inCopy<T>(sid: string, fn: RpcName, args: Record<string, unknown>, write: boolean, ctx?: WriteContext): Promise<T[] | null> {
+  const clean = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
+  const [raw] = await rawRpcSource<Row>('session_call' as RpcName, { p_sid: sid, p_fn: fn, p_args: clean, p_write: write }, ctx);
+  const r = (raw?.session_call ?? raw) as { found: boolean; rows?: T[] };
+  return r?.found ? displayDeep(r.rows ?? []) : null;
+}
+
+export async function dropSession(sid: string): Promise<void> {
+  if (!validSid(sid)) return;
+  await rawRpcSource('session_drop' as RpcName, { p_sid: sid });
+}
+export async function cleanupSessions(): Promise<void> { await rawRpcSource('session_cleanup' as RpcName, {}); }
+
+function remember(key: string, load: () => Promise<unknown[]>): Promise<unknown[]> {
+  let p = readCache.get(key);
+  if (!p) {
+    p = load().catch((e) => { readCache.delete(key); throw e; });
+    readCache.set(key, p);
+    if (readCache.size > 3000) readCache.delete(readCache.keys().next().value as string);
+  }
+  return p;
+}
+
 export async function rpc<T = Row>(fn: RpcName, args: Record<string, unknown> = {}, ctx?: WriteContext): Promise<T[]> {
   if (!RPC_FUNCTIONS.includes(fn)) throw new Error(`Function not allowed: ${fn}`);
+  if (NEVER_FROM_APP.has(fn)) throw new Error(`Function not allowed from the app: ${fn}`);
   const t0 = Date.now();
-  if (!isRead(fn) || ctx || process.env.RPC_CACHE === 'off') {
+  const scope: Scope = SHARED_FNS.has(fn) ? { sid: null, copy: null } : ctx?.sid ? { sid: ctx.sid, copy: ctx.copy ?? null } : await visitorScope();
+
+  if (DEMO_WRITES.has(fn)) {
+    if (!validSid(scope.sid)) throw new Error('No demo session. Allow cookies for this site and try again.');
+    const rows = await inCopy<T>(scope.sid, fn, args, true, ctx);
+    if (rows === null) throw new Error('The demo copy could not be created');
+    return rows;
+  }
+  if (COPY_ONLY_WRITES.has(fn)) return scope.sid && scope.copy ? (await inCopy<T>(scope.sid, fn, args, false, ctx)) ?? [] : [];
+
+  if (scope.sid && scope.copy) {
+    const sid = scope.sid;
+    const read = () => inCopy<T>(sid, fn, args, false);
+    const rows = isRead(fn) && !ctx?.actor && process.env.RPC_CACHE !== 'off'
+      ? await remember(`C|${logicVersion.logic_version}|${sid}|${scope.copy}|${fn}|${JSON.stringify(args)}`, async () => (await read()) ?? [NO_COPY])
+      : (await read()) ?? [NO_COPY];
+    if (rows[0] !== NO_COPY) return rows as T[];
+    // the copy has expired: fall through to the shared data
+  }
+
+  if (!isRead(fn) || ctx?.actor || process.env.RPC_CACHE === 'off') {
     try { return await rawRpc<T>(fn, args, ctx); }
     finally { if (!isRead(fn) && !NEVER_CACHE.has(fn) && !OPS_WRITES.has(fn)) noteWrite(); rpcTimings.push({ fn, ms: Date.now() - t0, cached: false }); }
   }
   const key = await cacheKeyFor(fn, args);
   if (key === null) return rawRpc<T>(fn, args, ctx);
   const hit = readCache.has(key);
-  if (!hit) {
-    const p = (async () => {
-      const shared = await sharedGet(key);
-      if (shared !== undefined) return shared as T[];
-      const v = await rawRpc<T>(fn, args);
-      sharedPut(key, v as unknown[]);
-      return v;
-    })().catch((e) => { readCache.delete(key); throw e; });
-    readCache.set(key, p as Promise<unknown[]>);
-    if (readCache.size > 3000) readCache.delete(readCache.keys().next().value as string);
-  }
-  try { return (await readCache.get(key)!) as T[]; }
+  const p = remember(key, async () => {
+    const shared = await sharedGet(key);
+    if (shared !== undefined) return shared;
+    const v = await rawRpc<T>(fn, args);
+    sharedPut(key, v as unknown[]);
+    return v as unknown[];
+  });
+  try { return (await p) as T[]; }
   finally { rpcTimings.push({ fn, ms: Date.now() - t0, cached: hit }); if (rpcTimings.length > 500) rpcTimings.splice(0, 250); }
 }
+const NO_COPY = Symbol('no copy') as unknown as Row;
 
 // At most MAX_DB_CALLS database calls in flight per server instance. A cold page used to fire 25 queries at once; on the free database that
 // starved the CPU and some of them took 10 to 15 s (see postgres logs, 28 Nov). A short queue is much faster than a pile-up.
@@ -244,6 +300,6 @@ export async function insertRows(table: string, columns: string[], rows: Record<
   }
 }
 
-export async function rpcOne<T = Row>(fn: RpcName, args: Record<string, unknown> = {}): Promise<T | undefined> {
-  return (await rpc<T>(fn, args))[0];
+export async function rpcOne<T = Row>(fn: RpcName, args: Record<string, unknown> = {}, ctx?: WriteContext): Promise<T | undefined> {
+  return (await rpc<T>(fn, args, ctx))[0];
 }

@@ -101,5 +101,6 @@ export async function seedDatabase(db, { log = () => {} } = {}) {
     await db.exec(sqlFile('04_security.sql'));
     log('security: RLS on, functions restricted to service_role');
   }
+  await db.exec(sqlFile('10_sessions.sql')); // per-visitor demo copies; after 04 because it takes its own grants away
   return report;
 }

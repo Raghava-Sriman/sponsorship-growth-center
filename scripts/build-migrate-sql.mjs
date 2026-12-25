@@ -10,8 +10,17 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { ROOT } from './lib/db.mjs';
 
-const files = ['00_schema_additions.sql', '02_metrics.sql', '03_app.sql', '05_insights.sql', '06_deals.sql', '07_todos.sql', '08_chat.sql', '09_ops.sql', '04_security.sql'];
-const prelude = `-- Drop every function in public (extension functions excluded). Tables and data are untouched.
+const files = ['00_schema_additions.sql', '02_metrics.sql', '03_app.sql', '05_insights.sql', '06_deals.sql', '07_todos.sql', '08_chat.sql', '09_ops.sql', '04_security.sql', '10_sessions.sql'];
+const prelude = `-- Visitors' demo copies go first: dropping the functions below would strip their triggers and leave them half working.
+do $$
+declare s text;
+begin
+  for s in select nspname from pg_namespace where nspname ~ '^demo_[0-9a-f]{24}$' loop
+    execute format('drop schema %I cascade', s);
+  end loop;
+  if to_regclass('public.demo_sessions') is not null then delete from public.demo_sessions where true; end if;
+end $$;
+-- Drop every function in public (extension functions excluded). Tables and data are untouched.
 do $$
 declare f record;
 begin

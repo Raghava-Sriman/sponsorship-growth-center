@@ -111,7 +111,7 @@ export function NewCampaign({ owners }: { owners: Owner[] }) {
 }
 
 // Reset demo data, behind a confirm dialog that requires typing RESET.
-export function ResetDemo() {
+export function ResetDemo({ label = 'Reset demo…' }: { label?: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState('');
@@ -120,15 +120,14 @@ export function ResetDemo() {
   return (
     <>
       <button className="rounded-md border border-bad/50 px-3 py-1.5 text-xs font-semibold text-bad hover:bg-bad-bg" onClick={() => { setOpen(true); setTyped(''); setMsg(null); }}>
-        Reset demo data…
+        {label}
       </button>
       {msg && <span className="ml-2 text-xs text-good">{msg}</span>}
       {open && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Reset demo data">
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Reset my demo">
           <div className="w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-2xl">
-            <h3 className="text-base font-semibold">Reset demo data?</h3>
-            <p className="mt-2 text-sm text-muted">This removes every task, every stage or qualification change made in the app, new and edited campaigns, and edited budgets.
-              It re-seeds settings, assumptions, flag thresholds, initiatives and simulated payments. The source dataset and the edit log are kept.</p>
+            <h3 className="text-base font-semibold">Reset your demo?</h3>
+            <p className="mt-2 text-sm text-muted">This throws away the edits made in this browser and goes back to the starting data. Nobody else&rsquo;s view changes.</p>
             <label className="mt-3 block text-xs text-muted">Type RESET to confirm
               <input className="mt-1 w-full" value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus /></label>
             <div className="mt-4 flex justify-end gap-2">

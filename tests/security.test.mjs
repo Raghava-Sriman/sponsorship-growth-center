@@ -1,25 +1,20 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { ADMIN_ACTIONS, MAX_HISTORY_CHARS, oversized, trimHistory, writeBlock } from '../lib/server/guard.ts';
+import { MAX_HISTORY_CHARS, oversized, trimHistory, writeBlock } from '../lib/server/guard.ts';
+import { NEVER_FROM_APP } from '../lib/server/scope.ts';
 import { ipKey, signContents, verifyContents } from '../lib/server/integrity.ts';
-
-const deployed = { VERCEL: '1' };
 
 describe('public demo: what an anonymous visitor cannot do', () => {
   test('no route uploads or downloads the dataset', () => {
     assert.equal(fs.existsSync('app/api/dataset/route.ts'), false);
     assert.equal(fs.existsSync('lib/server/reseed.ts'), false);
   });
-  test('reset and shared settings are refused on a deployment', () => {
-    for (const a of ADMIN_ACTIONS) assert.ok(writeBlock(a, deployed), a);
-    assert.ok(writeBlock('reset_demo', deployed));
-  });
-  test('demo actions still work; local runs keep every action; one switch freezes all writes', () => {
-    assert.equal(writeBlock('create_tasks', deployed), null);
-    assert.equal(writeBlock('change_stage', deployed), null);
-    assert.equal(writeBlock('reset_demo', {}), null);
-    assert.ok(writeBlock('create_tasks', { PUBLIC_WRITES: 'off' }));
+  // What a visitor may edit is safe because it only ever reaches their own copy: tests/sessions.test.mjs.
+  test('the app cannot run dataset-wide maintenance, and one switch freezes all edits', () => {
+    for (const fn of ['reset_demo_data', 'clear_all_data', 'record_import', 'seed_app_data']) assert.ok(NEVER_FROM_APP.has(fn), fn);
+    assert.equal(writeBlock({}), null);
+    assert.ok(writeBlock({ PUBLIC_WRITES: 'off' }));
   });
   test('oversized text is refused', () => {
     assert.equal(oversized({ tasks: [{ title: 'x'.repeat(201) }] }), true);

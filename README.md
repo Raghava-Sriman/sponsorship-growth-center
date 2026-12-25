@@ -556,7 +556,7 @@ The free-tier model quotas are shared (one Google project, one OpenRouter accoun
 - **No login:** "who" in the Edit log is the channel (web user, chatbot draft confirmed by a user, system). Roles are a demo view, not access control.
 - **History edits are append-only;** back-dating before the latest version is blocked.
 - **Gemini free tier:** about 20 requests per model per day. When quotas run out, the Copilot moves down the provider chain and ends in a labelled data-only mode; a billed key removes the limit.
-- **Public demo guards.** There is no login. On a deployment, reset and every shared setting (assumptions, thresholds, budgets, costs, campaigns) are refused (`ALLOW_ADMIN_WRITES=true` re-enables them), `PUBLIC_WRITES=off` freezes all writes, `/api/perf` needs `CRON_SECRET`, chat history must carry the server's signature, and writes and AI questions are limited per address.
+- **Each visitor edits a private copy.** There is no login. The first edit copies the writable tables into a schema for that browser session (`sql/10_sessions.sql`); every page then reads the copy, nobody else sees it, "Reset demo" throws it away and it expires after 24 hours. `PUBLIC_WRITES=off` freezes all edits. Text is size-limited, edits and AI questions are rate-limited per address, and chat history must carry the server's signature.
 
 ## Future scope (NOT built; also listed on the in-app **About and future scope** page, `/about`)
 - **Contact scraping / enrichment:** job titles, LinkedIn and company size for each sponsor contact, so outreach goes to the partnerships or marketing lead (the contact on all 58 opportunities in 2025).

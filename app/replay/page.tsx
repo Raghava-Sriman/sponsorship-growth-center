@@ -1,5 +1,5 @@
 import { after } from 'next/server';
-import { rpc, rpcOne } from '@/lib/server/db';
+import { rpc, rpcOne, visitorScope } from '@/lib/server/db';
 import { istDate, lakh, pct } from '@/lib/format';
 import { Card, ErrorBox, Flag, Note, PageHeader, TableWrap } from '@/components/ui';
 import { WeekSlider } from '@/components/insights';
@@ -20,10 +20,11 @@ export default async function Replay({ searchParams }: { searchParams: Promise<R
   try {
     // The replay is precomputed per data version (sql/09_ops.sql: refresh_replay_store), so this page runs no heavy SQL.
     // After an edit the stored copy is stale: it is shown with a note while a background refresh rebuilds it.
+    const scope = await visitorScope(); // read now: cookies cannot be read inside after() on a page
     let store = await rpcOne<R>('get_replay_store');
     if (!store) { await rpc('refresh_replay_store'); store = await rpcOne<R>('get_replay_store'); }
     if (!store) throw new Error('No replay data');
-    if (store.stale) after(async () => { try { await rpc('refresh_replay_store'); } catch { /* next view retries */ } });
+    if (store.stale) after(async () => { try { await rpc('refresh_replay_store', {}, { sid: scope.sid ?? undefined, copy: scope.copy }); } catch { /* next view retries */ } });
     const p = store.payload as R;
     const weeks = (p.weeks as string[]).map(String);
     const wanted = Array.isArray(sp.week) ? sp.week[0] : sp.week;

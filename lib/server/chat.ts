@@ -1,6 +1,6 @@
 import 'server-only';
 import { mockEnabled, mockSession } from '@/lib/server/mock-llm';
-import { rpc } from './db';
+import { rpc, visitorScope } from './db';
 import { addDays } from '../dates';
 import { DEFAULT_AS_OF, isReviewMode, lakh } from '../format';
 import {
@@ -646,7 +646,9 @@ export async function chat({ contents, message, asOf, provider, sid, ip, mockFai
   // Answer cache: same normalised question, same earlier questions in the conversation, same as-of date and same data version
   // -> the stored answer, with no LLM call. Any write bumps the data version, so a cached answer never outlives its data.
   const mock = mockEnabled(); // tests only: the scripted analyst, no cache and no visitor limit
-  const version = mock ? null : await dataVersion();
+  // A visitor with their own edited copy gets no shared cache: two copies can carry the same version number with different data.
+  const ownCopy = Boolean((await visitorScope()).copy);
+  const version = mock || ownCopy ? null : await dataVersion();
   if (version === 0) await loadStoredAnswers(); // the clean seeded state: stored answers fill the cache, no AI call
   const key = cacheKey(message, base, day, version, forced);
   const hit = version === null ? null : await cacheGet(key);
