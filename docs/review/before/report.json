@@ -1,0 +1,254 @@
+[
+ {
+  "route": "/",
+  "width": 390,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/",
+  "width": 768,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/",
+  "width": 1440,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/details",
+  "width": 390,
+  "status": 200,
+  "overflow": 208,
+  "errors": []
+ },
+ {
+  "route": "/details",
+  "width": 768,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/details",
+  "width": 1440,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/pipeline",
+  "width": 390,
+  "status": 200,
+  "overflow": 729,
+  "errors": []
+ },
+ {
+  "route": "/pipeline",
+  "width": 768,
+  "status": 200,
+  "overflow": 351,
+  "errors": []
+ },
+ {
+  "route": "/pipeline",
+  "width": 1440,
+  "status": 200,
+  "overflow": 227,
+  "errors": []
+ },
+ {
+  "route": "/brief",
+  "width": 390,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/brief",
+  "width": 768,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/brief",
+  "width": 1440,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/plan",
+  "width": 390,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/plan",
+  "width": 768,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/plan",
+  "width": 1440,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/forecast",
+  "width": 390,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/forecast",
+  "width": 768,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/forecast",
+  "width": 1440,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/tasks",
+  "width": 390,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/tasks",
+  "width": 768,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/tasks",
+  "width": 1440,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/payments",
+  "width": 390,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/payments",
+  "width": 768,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/payments",
+  "width": 1440,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/campaigns",
+  "width": 390,
+  "status": 200,
+  "overflow": 353,
+  "errors": []
+ },
+ {
+  "route": "/campaigns",
+  "width": 768,
+  "status": 200,
+  "overflow": 12,
+  "errors": []
+ },
+ {
+  "route": "/campaigns",
+  "width": 1440,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/deadlines",
+  "width": 390,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/deadlines",
+  "width": 768,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/deadlines",
+  "width": 1440,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/replay",
+  "width": 390,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/replay",
+  "width": 768,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/replay",
+  "width": 1440,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/about",
+  "width": 390,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/about",
+  "width": 768,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ },
+ {
+  "route": "/about",
+  "width": 1440,
+  "status": 200,
+  "overflow": 0,
+  "errors": []
+ }
+]

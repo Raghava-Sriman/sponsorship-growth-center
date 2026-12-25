@@ -1304,3 +1304,20 @@ describe('final build: forecast = shrunk rate x stage factor x time factor; PRD 
     assert.equal(Math.round(b.collection * 10000) / 100, 76.67); assert.equal(Math.round(b.forecast), 375000);
   });
 });
+
+describe('the idle-brand action never silently disappears', () => {
+  test('every day of the season: present whenever brands are idle, with what it is still worth', async () => {
+    const db = await connect('local'); await seedDatabase(db);
+    const gone = [];
+    for (let t = Date.parse('2025-02-17'); t <= Date.parse('2025-04-11'); t += 86_400_000) {
+      const d = new Date(t).toISOString().slice(0, 10);
+      const idle = (await db.query('select count(*)::int n from get_rebalance_plan($1::date)', [d])).rows[0].n;
+      const review = (await db.query('select is_review_mode($1::date) r', [d])).rows[0].r;
+      if (!idle || review) continue;
+      const row = (await db.query("select detail from get_top_actions($1::date) where kind = 'idle'", [d])).rows[0];
+      if (!row || !/Worth about [0-9.]+ signed deals \(₹[0-9.]+L\)/.test(row.detail) || /₹0\.0L/.test(row.detail)) gone.push(`${d}: ${row?.detail ?? 'missing'}`);
+    }
+    assert.deepEqual(gone, []);
+  });
+});
+

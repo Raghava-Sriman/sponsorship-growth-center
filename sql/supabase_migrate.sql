@@ -1443,7 +1443,9 @@ returns table (id bigint, opportunity_id text, opportunity_name text, brand_name
                received_at timestamptz, status text, note text)
 language sql stable as $$
   select p.id, p.opportunity_id, po.opportunity_name, b.brand_name, o.owner_name, o.stage,
-         p.invoice_amount_inr, p.invoice_date, p.due_date, p.received_amount_inr, p.received_at,
+         p.invoice_amount_inr, p.invoice_date, p.due_date,
+         case when p.received_at < cutoff(coalesce(as_of, default_as_of())) then p.received_amount_inr end,
+         case when p.received_at < cutoff(coalesce(as_of, default_as_of())) then p.received_at end,
          case when p.received_at is not null and p.received_at < cutoff(coalesce(as_of, default_as_of())) then
                 case when coalesce(p.received_amount_inr,0) >= p.invoice_amount_inr then 'received' else 'part paid' end
               when p.invoice_date > coalesce(as_of, default_as_of()) then 'not yet invoiced'
@@ -1453,7 +1455,9 @@ language sql stable as $$
   from payments p
   join partner_opportunities po on po.opportunity_id = p.opportunity_id
   left join brands b on b.brand_id = po.brand_id
-  left join opportunities_asof(data_end_date()) o on o.opportunity_id = p.opportunity_id
+  left join opportunities_asof(coalesce(as_of, default_as_of())) o on o.opportunity_id = p.opportunity_id
+  -- nothing from after the date: an invoice shows once it is issued, or once its deal has signed
+  where p.invoice_date <= coalesce(as_of, default_as_of()) or o.stage = 'partner_confirmed'
   order by p.invoice_date, p.id
 $$;
 
@@ -3182,6 +3186,13 @@ language sql stable as $$
     where p.status in ('overdue', 'part paid') and p.due_date < (select e from ev)
   ),
   mine as (select * from items where p_owner_id is null or items.oid = p_owner_id),
+  -- what the idle brands are worth as signatures, and the last day a proposal usually still pays before the fest
+  iw as (
+    select coalesce(sum(po.p_close * po.time_factor), 0) deals, coalesce(sum(po.p_close * po.time_factor * coalesce(iv.v, 100000)), 0) signed,
+           (select ev.e - 1 - setting_num('payment_terms_days', 21)::int - ceil(coalesce(percentile_cont(0.5) within group (order by x), 0))::int
+            from ev, forecast_basis(as_of) b cross join unnest(b.win_days) x where b.kind = 'warm' and b.stage = 'proposal_sent' and x > 0 group by ev.e) last_send
+    from mine m join get_rebalance_plan(as_of) r on r.brand_id = m.id left join iv on iv.industry = r.industry cross join po where m.k = 'idle'
+  ),
   per as (select k, oid, oname, count(*) n, sum(cash) cash, sum(hrs) hrs, array_agg(id order by id) ids from mine group by k, oid, oname),
   grp as (
     select per.k, sum(n)::int n, sum(cash) cash, sum(hrs) hrs,
@@ -3195,7 +3206,10 @@ language sql stable as $$
            case g.k when 'idle' then 'Send proposals to ' || g.n || ' idle warm brand' when 'stale' then 'Move or close ' || g.n || ' stale deal'
                 when 'close' then 'Get a yes or no on ' || g.n || ' stalled negotiation'
                 else 'Chase ' || g.n || ' unpaid invoice' end || case when g.n > 1 then 's' else '' end || case g.k when 'payment' then ' (simulated)' else '' end title,
-           case g.k when 'idle' then 'Qualified brands with no deal yet'
+           case g.k when 'idle' then 'Qualified brands with no deal yet. Worth about ' || round(iw.deals, 1) || ' signed deals (₹' || to_char(round(iw.signed / 100000, 1), 'FM990.0') || 'L). '
+                  || case when iw.last_send is null then 'No past wins yet to time the payment from'
+                          when as_of <= iw.last_send then 'Send by ' || to_char(iw.last_send, 'DD Mon YYYY') || ': after that, most would pay after the fest on standard terms'
+                          else 'On standard terms most would now pay after the fest, so ask for payment in advance' end
                 when 'stale' then 'No stage change in 14+ days and not yet negotiating: send the proposal, start negotiating or mark lost'
                 when 'close' then 'In negotiation with no change in 14+ days: ask for the signature or mark lost'
                 else 'Past due or part paid, and due before the event' end detail,
@@ -3204,7 +3218,7 @@ language sql stable as $$
            (select array_agg(m.id order by m.id) from mine m where m.k = g.k) ids,
            case g.k when 'idle' then 'B2' when 'payment' then 'B1' end ini, case g.k when 'payment' then '/payments' else '/pipeline' end link,
            case g.k when 'idle' then 'adds' when 'stale' then 'at risk' when 'close' then 'at risk' else 'to collect' end impact, g.who
-    from grp g
+    from grp g cross join iw
     union all
     select 'warm', 'Ask each signed sponsor for 2 warm introductions', 'Warm intros are below 2 new brands a week', i.owner_id, i.owner_name,
            null, round((select count(*) from opportunities_asof(as_of) where stage = 'partner_confirmed') * 0.5, 1), null, 'B3', '/campaigns', 'not estimated',
@@ -3374,7 +3388,8 @@ language sql stable as $$
            ist_date(event_start()) - th('deadline_cash_chase_days', 7)::int t7
   ),
   o as (
-    select o.*, p.due_date pay_due, (p.received_at is not null and p.received_at < cutoff(as_of)) got_paid
+    select o.*, case when o.stage = 'partner_confirmed' then p.due_date end pay_due, -- an open deal has no invoice yet on this date
+           (p.received_at is not null and p.received_at < cutoff(as_of)) got_paid
     from opportunities_asof(as_of) o left join payments p on p.opportunity_id = o.opportunity_id
     where o.is_open or (o.stage = 'partner_confirmed' and o.support_type = 'cash')
   ),

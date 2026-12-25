@@ -287,6 +287,6 @@ export default async function Details({ searchParams }: { searchParams: Promise<
 
 async function RuleActionsLoader({ asOf }: { asOf: string }) {
   let rows: R[] = [];
-  try { rows = await rpc<R>('get_rule_actions', { as_of: asOf }); } catch { rows = []; }
+  try { rows = await rpc<R>('get_rule_actions', { as_of: asOf }); } catch (e) { return <ErrorBox error={e} />; }
   return <RuleActions rows={rows as never} />;
 }

@@ -51,13 +51,16 @@ export default async function Replay({ searchParams }: { searchParams: Promise<R
           <div className="mt-1 text-sm">needed by now: <b>{rw.pace_needed}</b> ({pct(rw.pace_ratio)} of pace) · target {rw.target}</div>
         </Card>
         <Card title="Top recommended action"><div className="text-sm">{rw.top_action}</div></Card>
-        <Card title="What actually happened next (7 days)">
+        <Card title="Hindsight (not used above)">
+          <details>
+            <summary className="cursor-pointer text-sm font-semibold text-accent">Show what happened next (7 days)</summary>
           <ul className="space-y-1 text-sm">
             <li>Confirmed partnerships: <b>{Number(rw.next_week_confirmed_change) >= 0 ? '+' : ''}{rw.next_week_confirmed_change}</b> ({lakh(rw.next_week_value_change)})</li>
             <li>New qualified brands: <b>{rw.next_week_new_qualified}</b></li>
             <li>Withdrawals: <b>{rw.next_week_withdrawals}</b> · Lost: <b>{rw.next_week_lost}</b></li>
           </ul>
-          {rw.next_week_summary && <p className="mt-2 text-[11px] text-muted">{rw.next_week_summary}</p>}
+          {rw.next_week_summary && <p className="mt-2 text-xs text-muted">{rw.next_week_summary}</p>}
+          </details>
         </Card>
       </div>
 

@@ -808,7 +808,9 @@ returns table (id bigint, opportunity_id text, opportunity_name text, brand_name
                received_at timestamptz, status text, note text)
 language sql stable as $$
   select p.id, p.opportunity_id, po.opportunity_name, b.brand_name, o.owner_name, o.stage,
-         p.invoice_amount_inr, p.invoice_date, p.due_date, p.received_amount_inr, p.received_at,
+         p.invoice_amount_inr, p.invoice_date, p.due_date,
+         case when p.received_at < cutoff(coalesce(as_of, default_as_of())) then p.received_amount_inr end,
+         case when p.received_at < cutoff(coalesce(as_of, default_as_of())) then p.received_at end,
          case when p.received_at is not null and p.received_at < cutoff(coalesce(as_of, default_as_of())) then
                 case when coalesce(p.received_amount_inr,0) >= p.invoice_amount_inr then 'received' else 'part paid' end
               when p.invoice_date > coalesce(as_of, default_as_of()) then 'not yet invoiced'
@@ -818,7 +820,9 @@ language sql stable as $$
   from payments p
   join partner_opportunities po on po.opportunity_id = p.opportunity_id
   left join brands b on b.brand_id = po.brand_id
-  left join opportunities_asof(data_end_date()) o on o.opportunity_id = p.opportunity_id
+  left join opportunities_asof(coalesce(as_of, default_as_of())) o on o.opportunity_id = p.opportunity_id
+  -- nothing from after the date: an invoice shows once it is issued, or once its deal has signed
+  where p.invoice_date <= coalesce(as_of, default_as_of()) or o.stage = 'partner_confirmed'
   order by p.invoice_date, p.id
 $$;
 
