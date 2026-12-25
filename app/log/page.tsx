@@ -2,6 +2,7 @@ import { rpc } from '@/lib/server/db';
 import { istDate, istDateTime } from '@/lib/format';
 import { Card, ErrorBox, Note, PageHeader, Pill, TableWrap } from '@/components/ui';
 import { ResetDemo } from '@/components/admin';
+import { writeBlock } from '@/lib/server/guard';
 
 export const dynamic = 'force-dynamic';
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -21,7 +22,7 @@ export default async function EditLog() {
   return (
     <div className="space-y-5">
       <PageHeader title="Edit log" subtitle="Every write made in the app, recorded by database triggers: who, what, old value, new value, the as-of date in use, and when.">
-        <ResetDemo />
+        {!writeBlock('reset_demo') && <ResetDemo />}
       </PageHeader>
       <Note>&ldquo;Who&rdquo; is the channel (web user, chatbot draft confirmed by a web user, or system). The app has no login, so individual names are not known.
         Stage and qualification changes are new history rows, so the old value is the previous version.</Note>

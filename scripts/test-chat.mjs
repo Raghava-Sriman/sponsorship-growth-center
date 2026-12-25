@@ -28,7 +28,9 @@ async function post(path, body) {
   if (!res.ok || j.error) throw new Error(j.error || `HTTP ${res.status}`);
   return j;
 }
-const ask = (message, asOf, contents = []) => post('/api/chat', { message, contents, asOf, ...(PROVIDER ? { provider: PROVIDER } : {}) });
+// The server ignores history it did not sign, so each returned history keeps its signature.
+const sigs = new WeakMap();
+const ask = (message, asOf, contents = []) => post('/api/chat', { message, contents, sig: sigs.get(contents), asOf, ...(PROVIDER ? { provider: PROVIDER } : {}) });
 const taskCount = async () => (await (await fetch(`${BASE}/api/tasks`)).json()).count;
 
 const checkLabels = (c) => [...c.checks.map((x) => x[0]), ...(isReview(c.asOf) ? [REVIEW_CHECK_LABEL] : [])];
@@ -152,7 +154,7 @@ for (const c of CASES) {
     else if (r.status === 'data_only') { out.status = 'data-only (AI unavailable)'; out.model = 'data-only'; }
     else if (r.status !== 'ok') { out.status = 'fail'; out.checks.push({ label: 'model answered', pass: false }); }
     else {
-      convHistory[c.conv] = r.contents;
+      convHistory[c.conv] = r.contents; sigs.set(r.contents, r.sig);
       const checks = isReview(c.asOf) ? [...c.checks, [REVIEW_CHECK_LABEL, (x) => !REVIEW_BANNED.test(x.reply)]] : c.checks;
       for (const [label, fn] of checks) {
         let pass = false;

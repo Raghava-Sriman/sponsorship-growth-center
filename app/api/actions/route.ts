@@ -2,6 +2,9 @@ import { NextResponse, after } from 'next/server';
 import { prewarm } from '@/lib/server/prewarm';
 import { rpc, type RpcName } from '@/lib/server/db';
 import { DEFAULT_AS_OF } from '@/lib/format';
+import { MAX_BODY_CHARS, WRITE_HOURLY_LIMIT, clientIp, oversized, writeBlock } from '@/lib/server/guard';
+import { ipKey } from '@/lib/server/integrity';
+import { take } from '@/lib/server/limit';
 
 // Writes from the UI. Stage/qualification edits INSERT history rows (SQL functions); nothing in the source history is overwritten.
 // Every write is recorded in edit_log by database triggers, with the actor and the as-of date sent here.
@@ -112,9 +115,15 @@ const ACTIONS: Record<string, (a: Args) => { fn: RpcName; args: Args }> = {
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const make = ACTIONS[body?.action];
+    const text = await req.text();
+    if (text.length > MAX_BODY_CHARS) return NextResponse.json({ error: 'Request too large' }, { status: 413 });
+    const body = JSON.parse(text);
+    const make = Object.hasOwn(ACTIONS, String(body?.action)) ? ACTIONS[body.action] : undefined;
     if (!make) return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
+    const blocked = writeBlock(String(body.action));
+    if (blocked) return NextResponse.json({ error: blocked }, { status: 403 });
+    if (oversized(body.args)) return NextResponse.json({ error: 'Text is too long' }, { status: 413 });
+    if (await take(ipKey(clientIp(req.headers)) + '-w') > WRITE_HOURLY_LIMIT) return NextResponse.json({ error: 'Too many edits this hour. Try again later.' }, { status: 429 });
     const { fn, args } = make(body.args ?? {});
     const actor = body?.args?.created_by === 'chatbot' ? 'chatbot draft, confirmed by web user' : 'web user';
     const asOf = typeof body?.asOf === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.asOf) ? body.asOf : DEFAULT_AS_OF;

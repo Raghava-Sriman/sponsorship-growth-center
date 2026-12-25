@@ -47,7 +47,7 @@ A **workspace switch** in the header separates the **2025 replay** (every page t
 |---|---|---|
 | Pre-launch | Plan | `sponsor_model_v5.py` live in SQL: 2025 / Low / Base / Stretch, the renewal-rate dependency, stacked contributions, each bet alone with its score, hours vs capacity (weeks input), ceiling = min(inventory, hours), tiers and inventory, budget, team of 10, payment-terms input and test, what-if, editable assumptions |
 | | 2025 Review and Replay | Weekly slider from 20 Jan to 12 Apr 2025: pace, every flag, the top action, what happened next; first week each rule fired; team-hours saved |
-| | Data checks | 27 live pass/fail checks (every data trap and every expected value in the test bank); download the original dataset; upload a changed `.xlsx` to re-seed and see what moved |
+| | Data checks | 27 live pass/fail checks (every data trap and every expected value in the test bank) and the loader's import log. The app offers no dataset upload or download |
 | During | Command center | Cash first: cash received before the fest [S], forecast cash, gap vs Base and gap vs Stretch; then deals vs pace, the top actions this week (cash at stake, hours, urgency, why, linked records); team table or "my work" by role; targets; audience; pace; forecast with the stage rates used; funnel (prospects → qualified → proposals → signed → cash collected); cash contracted / scheduled / collected; slide-3 flags; trends; warm vs cold |
 | | Monday brief | Pace, red/amber flags, overdue tasks by owner, three actions with owners (draft, then confirm) |
 | | Pipeline | Opportunities with stage, value, owner, days since change, **change stage** (inserts a history row dated to the as-of date) and **2026 tier** (category exclusivity enforced); idle qualified brands with the **rebalance** (account owners only, lowest load = open opportunities + open tasks, escalate after 7 days) and **Proposal sent** (opens an opportunity); stale deals; projection |
@@ -263,7 +263,7 @@ npm run check:bundle     # after a build: proves no server secret is in any clie
 | Owners come from the data | `list_owners()` (T01 Riya Kapoor shown as Sunitha, T02 Kabir Shah as Prem, T03 Meera Iyer as Russel, T05 Nisha Rao as Sagar) | Prem (dataset: Kabir Shah) owns 126 of 180 brands |
 | Attendee data | Check-ins deduplicated on `event_id`; external people, `admitted` AND `verified` | 2,050 visitors; 2,775 visitor-days (1,430 / 1,345); 2,800 registered; target 2,200. We sell 2,050 |
 
-Uploading a changed workbook (Data checks page) re-seeds with the same rules, re-runs the checks and lists every metric that changed; the original is restored if the load fails.
+The app has no upload or download of the workbook. To test changed data, edit `data/Sponsor_Dataset.xlsx` locally and run with `DATA_BACKEND=pglite`: the loader applies the same rules.
 
 ## Metric definitions
 Every metric is a SQL function taking `as_of` (end of that day, IST) in `sql/02_metrics.sql`, `sql/03_app.sql` and `sql/05_insights.sql`. The UI and the analyst both call them; React only formats numbers (Indian format, ₹11,80,000 or ₹11.8L).
@@ -554,7 +554,7 @@ The free-tier model quotas are shared (one Google project, one OpenRouter accoun
 - **No login:** "who" in the Edit log is the channel (web user, chatbot draft confirmed by a user, system). Roles are a demo view, not access control.
 - **History edits are append-only;** back-dating before the latest version is blocked.
 - **Gemini free tier:** about 20 requests per model per day. When quotas run out, the Copilot moves down the provider chain and ends in a labelled data-only mode; a billed key removes the limit.
-- **Upload and reset are destructive by design** and sit behind confirm dialogs.
+- **Public demo guards.** There is no login. On a deployment, reset and every shared setting (assumptions, thresholds, budgets, costs, campaigns) are refused (`ALLOW_ADMIN_WRITES=true` re-enables them), `PUBLIC_WRITES=off` freezes all writes, `/api/perf` needs `CRON_SECRET`, chat history must carry the server's signature, and writes and AI questions are limited per address.
 
 ## Future scope (NOT built; also listed on the in-app **About and future scope** page, `/about`)
 - **Contact scraping / enrichment:** job titles, LinkedIn and company size for each sponsor contact, so outreach goes to the partnerships or marketing lead (the contact on all 58 opportunities in 2025).

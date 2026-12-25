@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { rpc } from '@/lib/server/db';
 import { parseAsOf } from '@/lib/format';
+import { writeBlock } from '@/lib/server/guard';
 
 // Weekly loop checklist (sql/09_ops.sql). GET ?asof=YYYY-MM-DD -> the five steps with their items for that week.
 // POST { asof, step, item } records a user event (viewed pace and cash, opened a red flag, chose actions, compared last week).
@@ -17,6 +18,8 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
+    const blocked = writeBlock('loop_mark');
+    if (blocked) return NextResponse.json({ error: blocked }, { status: 403 });
     const b = await req.json();
     const week = parseAsOf(typeof b?.asof === 'string' ? b.asof : undefined);
     const step = String(b?.step ?? '');
