@@ -355,7 +355,8 @@
             "get_decision_flags",
             "get_review_summary"
           ],
-          "sample": "{\"as_of\":\"2025-03-15\",\"review_mode\":false,\"evidence\":\"all [D] except flags that use simulated payments [S]\",\"targets\":{\"as_of_date\":\"2025-03-15\",\"target_version\":\"Sponsor revised plan\",\"target_effective_at\":\"2025-03-15T03:30:00.000Z\",\"qualified_goal\":55,\"qualified_actual\":55,\"qualified_gap\":0,\"partnerships_goal\":28,\"partnerships_actual\":17,\"partnerships_gap\":11},\"pace\":{\"as_of_date\":\"2025-03-15\",\"days_to_event\":28,\"confirmed\":17,\"pace_needed\":19.04,\"pace_ratio\":0.8929,\"pace_t45\":7.84,\"pace_t30\":17.92,\"target_total\":28,\"flag\":\"change\",\"action\":\"Move add-on time to closing\"},\"warm_campaigns_SC02_SC04_SC05\":{\"prospects\":40,\"qualified_brands\":32,\"opportunities\":21,\"confirmed\":16,\"lost\":0,\"open_opportunities\":5,\"confirmed_value_inr\":1425000,\"confirmed_value_inr_text\":\"₹14,25,000 (₹14.3L)\",\"open_pipeline_inr\":470000,\"open_pipeline_inr_text\":\"₹4,70,000 (₹4.7L)\"},\"cold_campaigns_SC01_SC03_SC06\":"
+          "sample": "{\"as_of\":\"2025-03-15\",\"review_mode\":false,\"evidence\":\"all [D] except flags that use simulated payments [S]\",\"targets\":{\"as_of_date\":\"2025-03-15\",\"target_version\":\"Sponsor revised plan\",\"target_effective_at\":\"2025-03-15T03:30:00.000Z\",\"qualified_goal\":55,\"qualified_actual\":55,\"qualified_gap\":0,\"partnerships_goal\":28,\"partnerships_actual\":17,\"partnerships_gap\":11},\"pace\":{\"as_of_date\":\"2025-03-15\",\"days_to_event\":28,\"confirmed\":17,\"pace_needed\":19.04,\"pace_ratio\":0.8929,\"pace_t45\":7.84,\"pace_t30\":17.92,\"target_total\":28,\"flag\":\"change\",\"action\":\"Move add-on time to closing\"},\"warm_campaigns_SC02_SC04_SC05\":{\"prospects\":40,\"qualified_brands\":32,\"opportunities\":21,\"confirmed\":16,\"lost\":0,\"open_opportunities\":5,\"confirmed_value_inr\":1425000,\"confirmed_value_inr_text\":\"₹14,25,000 (₹14.3L)\",\"open_pipeline_inr\":470000,\"open_pipeline_inr_text\":\"₹4,70,000 (₹4.7L)\"},\"cold_campaigns_SC01_SC03_SC06\":",
+          "records": []
         }
       ],
       "drafts": []
@@ -448,7 +449,8 @@
             "get_targets",
             "get_funnel"
           ],
-          "sample": "{\"evidence\":\"[D]\",\"as_of_date\":\"2025-03-15\",\"target_version\":\"Sponsor revised plan\",\"target_effective_at\":\"2025-03-15T03:30:00.000Z\",\"qualified_goal\":55,\"qualified_actual\":55,\"qualified_gap\":0,\"partnerships_goal\":28,\"partnerships_actual\":17,\"partnerships_gap\":11,\"confirmed_value_inr\":1505000,\"confirmed_value_inr_text\":\"₹15,05,000 (₹15.1L)\",\"confirmed_cash_inr\":1325000,\"confirmed_cash_inr_text\":\"₹13,25,000 (₹13.3L)\",\"confirmed_in_kind_inr\":180000,\"confirmed_in_kind_inr_text\":\"₹1,80,000 (₹1.8L)\",\"open_opportunities\":30,\"open_pipeline_inr\":1890000,\"open_pipeline_inr_text\":\"₹18,90,000 (₹18.9L)\"}"
+          "sample": "{\"evidence\":\"[D]\",\"as_of_date\":\"2025-03-15\",\"target_version\":\"Sponsor revised plan\",\"target_effective_at\":\"2025-03-15T03:30:00.000Z\",\"qualified_goal\":55,\"qualified_actual\":55,\"qualified_gap\":0,\"partnerships_goal\":28,\"partnerships_actual\":17,\"partnerships_gap\":11,\"confirmed_value_inr\":1505000,\"confirmed_value_inr_text\":\"₹15,05,000 (₹15.1L)\",\"confirmed_cash_inr\":1325000,\"confirmed_cash_inr_text\":\"₹13,25,000 (₹13.3L)\",\"confirmed_in_kind_inr\":180000,\"confirmed_in_kind_inr_text\":\"₹1,80,000 (₹1.8L)\",\"open_opportunities\":30,\"open_pipeline_inr\":1890000,\"open_pipeline_inr_text\":\"₹18,90,000 (₹18.9L)\"}",
+          "records": []
         }
       ],
       "drafts": []
@@ -784,7 +786,8 @@
             "get_cold_unqualified",
             "get_funnel"
           ],
-          "sample": "{\"evidence\":\"[D]\",\"note\":\"totals_by_kind adds the campaigns of each kind (warm = SC02, SC04, SC05; cold = SC01, SC03, SC06). Quote these totals when the question is about warm versus cold.\",\"totals_by_kind\":{\"warm\":{\"qualified_brands\":32,\"opportunities\":21,\"proposals\":19,\"confirmed\":16,\"confirmed_value_inr\":1425000,\"confirmed_value_inr_text\":\"₹14,25,000 (₹14.3L)\"},\"cold\":{\"qualified_brands\":23,\"opportunities\":30,\"proposals\":16,\"confirmed\":1,\"confirmed_value_inr\":80000,\"confirmed_value_inr_text\":\"₹80,000 (₹0.8L)\"}},\"rows\":[{\"sponsor_campaign_id\":\"SC01\",\"campaign_name\":\"Brand Discovery Email\",\"channel\":\"email\",\"kind\":\"cold\",\"owner_id\":\"T02\",\"owner_name\":\"Prem\",\"prospects\":74,\"replied_brands\":29,\"positive_reply_brands\":11,\"meeting_held_brands\":7,\"qualified_brands\":7,\"opportunities\":11,\"proposals\":5,\"confirmed\":0,\"lost\":2,\"open_opportunities\":9,\"confirmed_value_inr\":0,\"confirmed_value_inr_te"
+          "sample": "{\"evidence\":\"[D]\",\"note\":\"totals_by_kind adds the campaigns of each kind (warm = SC02, SC04, SC05; cold = SC01, SC03, SC06). Quote these totals when the question is about warm versus cold.\",\"totals_by_kind\":{\"warm\":{\"qualified_brands\":32,\"opportunities\":21,\"proposals\":19,\"confirmed\":16,\"confirmed_value_inr\":1425000,\"confirmed_value_inr_text\":\"₹14,25,000 (₹14.3L)\"},\"cold\":{\"qualified_brands\":23,\"opportunities\":30,\"proposals\":16,\"confirmed\":1,\"confirmed_value_inr\":80000,\"confirmed_value_inr_text\":\"₹80,000 (₹0.8L)\"}},\"rows\":[{\"sponsor_campaign_id\":\"SC01\",\"campaign_name\":\"Brand Discovery Email\",\"channel\":\"email\",\"kind\":\"cold\",\"owner_id\":\"T02\",\"owner_name\":\"Prem\",\"prospects\":74,\"replied_brands\":29,\"positive_reply_brands\":11,\"meeting_held_brands\":7,\"qualified_brands\":7,\"opportunities\":11,\"proposals\":5,\"confirmed\":0,\"lost\":2,\"open_opportunities\":9,\"confirmed_value_inr\":0,\"confirmed_value_inr_te",
+          "records": []
         }
       ],
       "drafts": []
@@ -1120,7 +1123,8 @@
             "get_cold_unqualified",
             "get_funnel"
           ],
-          "sample": "{\"evidence\":\"[D]\",\"note\":\"totals_by_kind adds the campaigns of each kind (warm = SC02, SC04, SC05; cold = SC01, SC03, SC06). Quote these totals when the question is about warm versus cold.\",\"totals_by_kind\":{\"warm\":{\"qualified_brands\":32,\"opportunities\":21,\"proposals\":19,\"confirmed\":16,\"confirmed_value_inr\":1425000,\"confirmed_value_inr_text\":\"₹14,25,000 (₹14.3L)\"},\"cold\":{\"qualified_brands\":23,\"opportunities\":30,\"proposals\":16,\"confirmed\":1,\"confirmed_value_inr\":80000,\"confirmed_value_inr_text\":\"₹80,000 (₹0.8L)\"}},\"rows\":[{\"sponsor_campaign_id\":\"SC01\",\"campaign_name\":\"Brand Discovery Email\",\"channel\":\"email\",\"kind\":\"cold\",\"owner_id\":\"T02\",\"owner_name\":\"Prem\",\"prospects\":74,\"replied_brands\":29,\"positive_reply_brands\":11,\"meeting_held_brands\":7,\"qualified_brands\":7,\"opportunities\":11,\"proposals\":5,\"confirmed\":0,\"lost\":2,\"open_opportunities\":9,\"confirmed_value_inr\":0,\"confirmed_value_inr_te"
+          "sample": "{\"evidence\":\"[D]\",\"note\":\"totals_by_kind adds the campaigns of each kind (warm = SC02, SC04, SC05; cold = SC01, SC03, SC06). Quote these totals when the question is about warm versus cold.\",\"totals_by_kind\":{\"warm\":{\"qualified_brands\":32,\"opportunities\":21,\"proposals\":19,\"confirmed\":16,\"confirmed_value_inr\":1425000,\"confirmed_value_inr_text\":\"₹14,25,000 (₹14.3L)\"},\"cold\":{\"qualified_brands\":23,\"opportunities\":30,\"proposals\":16,\"confirmed\":1,\"confirmed_value_inr\":80000,\"confirmed_value_inr_text\":\"₹80,000 (₹0.8L)\"}},\"rows\":[{\"sponsor_campaign_id\":\"SC01\",\"campaign_name\":\"Brand Discovery Email\",\"channel\":\"email\",\"kind\":\"cold\",\"owner_id\":\"T02\",\"owner_name\":\"Prem\",\"prospects\":74,\"replied_brands\":29,\"positive_reply_brands\":11,\"meeting_held_brands\":7,\"qualified_brands\":7,\"opportunities\":11,\"proposals\":5,\"confirmed\":0,\"lost\":2,\"open_opportunities\":9,\"confirmed_value_inr\":0,\"confirmed_value_inr_te",
+          "records": []
         }
       ],
       "drafts": []
@@ -1410,7 +1414,8 @@
             "plan_capacity",
             "get_payment_terms_test"
           ],
-          "sample": "{\"evidence\":\"[A] 2026 model v5 output (assumptions table + overrides; nothing saved). Payment-terms test uses [D] 2025 signing dates and [S] simulated payment\",\"overrides\":{\"close_rate_base\":0.4},\"answer_with\":{\"2025\":{\"cash_before_fest_lakh\":14,\"cash_before_fest_lakh_text\":\"₹14.0L\",\"signed_cash_lakh\":20,\"signed_cash_lakh_text\":\"₹20.0L\",\"rule\":\"repeat-type 96%, 70% collected\"},\"Low\":{\"cash_before_fest_lakh\":6.2,\"cash_before_fest_lakh_text\":\"₹6.2L\",\"signed_cash_lakh\":10.4,\"signed_cash_lakh_text\":\"₹10.4L\",\"rule\":\"40% close, 60% collected\"},\"Base\":{\"cash_before_fest_lakh\":11,\"cash_before_fest_lakh_text\":\"₹11.0L\",\"signed_cash_lakh\":15.7,\"signed_cash_lakh_text\":\"₹15.7L\",\"rule\":\"40% close, 70% collected\"},\"Stretch\":{\"cash_before_fest_lakh\":28.3,\"cash_before_fest_lakh_text\":\"₹28.3L\",\"signed_cash_lakh\":33.3,\"signed_cash_lakh_text\":\"₹33.3L\",\"rule\":\"2025 rates repeat (96% repeat-type / 50% new), 8"
+          "sample": "{\"evidence\":\"[A] 2026 model v5 output (assumptions table + overrides; nothing saved). Payment-terms test uses [D] 2025 signing dates and [S] simulated payment\",\"overrides\":{\"close_rate_base\":0.4},\"answer_with\":{\"2025\":{\"cash_before_fest_lakh\":14,\"cash_before_fest_lakh_text\":\"₹14.0L\",\"signed_cash_lakh\":20,\"signed_cash_lakh_text\":\"₹20.0L\",\"rule\":\"repeat-type 96%, 70% collected\"},\"Low\":{\"cash_before_fest_lakh\":6.2,\"cash_before_fest_lakh_text\":\"₹6.2L\",\"signed_cash_lakh\":10.4,\"signed_cash_lakh_text\":\"₹10.4L\",\"rule\":\"40% close, 60% collected\"},\"Base\":{\"cash_before_fest_lakh\":11,\"cash_before_fest_lakh_text\":\"₹11.0L\",\"signed_cash_lakh\":15.7,\"signed_cash_lakh_text\":\"₹15.7L\",\"rule\":\"40% close, 70% collected\"},\"Stretch\":{\"cash_before_fest_lakh\":28.3,\"cash_before_fest_lakh_text\":\"₹28.3L\",\"signed_cash_lakh\":33.3,\"signed_cash_lakh_text\":\"₹33.3L\",\"rule\":\"2025 rates repeat (96% repeat-type / 50% new), 8",
+          "records": []
         }
       ],
       "drafts": []
@@ -1643,7 +1648,8 @@
           "functions": [
             "describe_schema"
           ],
-          "sample": "{\"tables\":{\"event (source dataset)\":[\"event_name: Fictional event display name.\",\"history_start: First covered snapshot date.\",\"history_end: Last covered snapshot date.\",\"event_starts_at: Planned event opening timestamp in IST.\",\"event_ends_at: Planned event closing timestamp in IST.\",\"timezone: Timezone for selected-day snapshots.\",\"currency: Currency used for marketing spend and reported sponsor values.\",\"fictional: All source records are synthetic.\"],\"targets (source dataset)\":[\"effective_at: This full version of the targets takes effect at this timestamp.\",\"qualified_brands_goal: Target brands whose latest qualification is qualified.\",\"confirmed_partnerships_goal: Target deals whose latest stage is partner_confirmed.\",\"target_version: Readable label for the dated target plan.\"],\"brands (source dataset)\":[\"brand_name: Readable fictional brand label. Join with brand_id, since labels ar"
+          "sample": "{\"tables\":{\"event (source dataset)\":[\"event_name: Fictional event display name.\",\"history_start: First covered snapshot date.\",\"history_end: Last covered snapshot date.\",\"event_starts_at: Planned event opening timestamp in IST.\",\"event_ends_at: Planned event closing timestamp in IST.\",\"timezone: Timezone for selected-day snapshots.\",\"currency: Currency used for marketing spend and reported sponsor values.\",\"fictional: All source records are synthetic.\"],\"targets (source dataset)\":[\"effective_at: This full version of the targets takes effect at this timestamp.\",\"qualified_brands_goal: Target brands whose latest qualification is qualified.\",\"confirmed_partnerships_goal: Target deals whose latest stage is partner_confirmed.\",\"target_version: Readable label for the dated target plan.\"],\"brands (source dataset)\":[\"brand_name: Readable fictional brand label. Join with brand_id, since labels ar",
+          "records": []
         }
       ],
       "drafts": []
@@ -1876,11 +1882,12 @@
           "functions": [
             "describe_schema"
           ],
-          "sample": "{\"tables\":{\"event (source dataset)\":[\"event_name: Fictional event display name.\",\"history_start: First covered snapshot date.\",\"history_end: Last covered snapshot date.\",\"event_starts_at: Planned event opening timestamp in IST.\",\"event_ends_at: Planned event closing timestamp in IST.\",\"timezone: Timezone for selected-day snapshots.\",\"currency: Currency used for marketing spend and reported sponsor values.\",\"fictional: All source records are synthetic.\"],\"targets (source dataset)\":[\"effective_at: This full version of the targets takes effect at this timestamp.\",\"qualified_brands_goal: Target brands whose latest qualification is qualified.\",\"confirmed_partnerships_goal: Target deals whose latest stage is partner_confirmed.\",\"target_version: Readable label for the dated target plan.\"],\"brands (source dataset)\":[\"brand_name: Readable fictional brand label. Join with brand_id, since labels ar"
+          "sample": "{\"tables\":{\"event (source dataset)\":[\"event_name: Fictional event display name.\",\"history_start: First covered snapshot date.\",\"history_end: Last covered snapshot date.\",\"event_starts_at: Planned event opening timestamp in IST.\",\"event_ends_at: Planned event closing timestamp in IST.\",\"timezone: Timezone for selected-day snapshots.\",\"currency: Currency used for marketing spend and reported sponsor values.\",\"fictional: All source records are synthetic.\"],\"targets (source dataset)\":[\"effective_at: This full version of the targets takes effect at this timestamp.\",\"qualified_brands_goal: Target brands whose latest qualification is qualified.\",\"confirmed_partnerships_goal: Target deals whose latest stage is partner_confirmed.\",\"target_version: Readable label for the dated target plan.\"],\"brands (source dataset)\":[\"brand_name: Readable fictional brand label. Join with brand_id, since labels ar",
+          "records": []
         }
       ],
       "drafts": []
     }
   ],
-  "logic_version": "bcd220eb16d4"
+  "logic_version": "4be7d6112653"
 }

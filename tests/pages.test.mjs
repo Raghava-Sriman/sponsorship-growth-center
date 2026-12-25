@@ -109,4 +109,19 @@ describe('one number, one value', () => {
     assert.equal(after_.idle.length, 0);
     assert.ok(Math.abs(after_.forecast_cash - before_.forecast_cash - before_.idle_value) <= 2);
   }, { timeout: 400_000 });
+
+  test('Copilot buttons answer from the data, list their records and save nothing', async () => {
+    const post = async (body) => { const r = await fetch(`${app.base}/api/copilot`, { method: 'POST', body: JSON.stringify({ asOf: '2025-03-15', ...body }) }); return { status: r.status, ...(await r.json()) }; };
+    const o = await (await fetch(`${app.base}/api/copilot?asof=2025-03-15`)).json();
+    assert.ok(o.flags.length > 0 && o.brands.length > 0);
+    const tasksBefore = (await (await fetch(`${app.base}/api/tasks`)).json()).count;
+    for (const body of [{ action: 'explain_flag', key: o.flags[0].key }, { action: 'follow_up', brand: o.brands[0].id }, { action: 'what_if', delay: 7 }]) {
+      const a = await post(body);
+      assert.equal(a.status, 200, a.error);
+      assert.ok(a.title && a.lines.length && Array.isArray(a.records) && a.source.length, body.action);
+    }
+    assert.equal((await post({ action: 'follow_up', brand: o.brands[0].id })).records[0].id, o.brands[0].id);
+    assert.equal((await (await fetch(`${app.base}/api/tasks`)).json()).count, tasksBefore);
+    assert.equal((await post({ action: 'delete_everything' })).status, 400);
+  }, { timeout: 400_000 });
 });

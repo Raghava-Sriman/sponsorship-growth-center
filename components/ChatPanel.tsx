@@ -2,11 +2,12 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { act } from '@/lib/client';
+import CopilotActions from '@/components/CopilotActions';
 import { istDate, parseAsOf } from '@/lib/format';
 import { addDays } from '@/lib/dates';
 import { providerLabel } from '@/lib/server/llm';
 
-type ToolCall = { name: string; args: Record<string, unknown>; rows: number; error?: string; as_of?: string; functions?: string[]; sample?: string };
+type ToolCall = { name: string; args: Record<string, unknown>; rows: number; error?: string; as_of?: string; functions?: string[]; sample?: string; records?: string[] };
 type DraftTask = { title: string; description?: string | null; owner_id: string | null; owner_name: string | null; due_date: string;
   related_brand_id?: string | null; related_opportunity_id?: string | null; related_campaign_id?: string | null };
 type Draft = { draft_id: string; tasks: DraftTask[]; state?: 'pending' | 'saving' | 'confirmed' | 'discarded'; error?: string };
@@ -100,7 +101,7 @@ export default function ChatPanel() {
       }]);
     } catch (e) {
       if (!openRef.current) setUnread((u) => u + 1);
-      setMsgs((m) => [...m, { role: 'assistant', text: `The analyst could not answer (${e instanceof Error ? e.message : String(e)}). The dashboards are unaffected; please try again.`, error: true }]);
+      setMsgs((m) => [...m, { role: 'assistant', text: `The AI could not answer (${e instanceof Error ? e.message : String(e)}). Press New chat for the rule-written buttons, which work without AI.`, error: true }]);
     } finally { setBusy(false); }
   }
 
@@ -146,7 +147,7 @@ export default function ChatPanel() {
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <div>
               <div className="text-sm font-semibold">SponsorOS Copilot</div>
-              <div className="text-[11px] text-muted">Answers from the app&apos;s SQL functions only · as of {istDate(asOf)}</div>
+              <div className="text-[11px] text-muted">Uses only this app&apos;s data · as of {istDate(asOf)}</div>
             </div>
             <div className="flex items-center gap-2">
               <button className="text-xs text-muted hover:text-ink" onClick={() => { setMsgs([]); setContents([]); setSig(''); setNote(null); }}>New chat</button>
@@ -155,11 +156,15 @@ export default function ChatPanel() {
           </div>
           <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
             {msgs.length === 0 && (
-              <div className="space-y-2">
-                <p className="text-xs text-muted">Ask about the funnel, campaigns, pipeline, cash or what to do next. The analyst only uses this app&apos;s data and says when the data can&apos;t answer.</p>
-                {SUGGESTIONS.map((s) => (
-                  <button key={s} onClick={() => send(s)} className="block w-full rounded-lg border border-line px-3 py-2 text-left text-xs hover:bg-surface-2">{s}</button>
-                ))}
+              <div className="space-y-4">
+                <CopilotActions asOf={asOf} onAskAi={send} />
+                <div className="space-y-2 border-t border-line pt-3">
+                  <p className="text-xs font-semibold">Ask the AI</p>
+                  <p className="text-xs text-muted">It can only use this app&apos;s data and says when the data can&apos;t answer.</p>
+                  {SUGGESTIONS.map((s) => (
+                    <button key={s} onClick={() => send(s)} className="block w-full rounded-lg border border-line px-3 py-2 text-left text-xs hover:bg-surface-2">{s}</button>
+                  ))}
+                </div>
               </div>
             )}
             {msgs.map((m, mi) => (
@@ -167,7 +172,7 @@ export default function ChatPanel() {
                 {m.role === 'user' ? m.text : (
                   <div className={m.error ? 'text-bad' : m.notice ? 'rounded-lg border border-warn/40 bg-warn-bg p-2 text-warn' : ''}>
                     <Markdown text={m.text} />
-                    {m.model && <div className="mt-1 text-[10px] text-muted">answered by {m.provider ? `${providerLabel(m.provider)} · ` : ''}{m.model}{m.cached ? ' · cached answer (same question, same date, data unchanged)' : ''} · tags: D = data, A = assumption, G = GHC experience, S = simulated</div>}
+                    {m.model && <div className="mt-1 text-[10px] text-muted">Written by AI (the numbers come from the app) · {m.provider ? `${providerLabel(m.provider)} · ` : ''}{m.model}{m.cached ? ' · cached answer (same question, same date, data unchanged)' : ''} · tags: D = data, A = assumption, G = GHC experience, S = simulated</div>}
                     {m.dataOnly && <div className="mt-1 text-[10px] text-muted">AI unavailable: numbers from the app&apos;s SQL, summary written by code · tags: D = data, A = assumption, G = GHC experience, S = simulated</div>}
                     {!m.error && !m.notice && (
                       <div className="mt-1 flex flex-wrap gap-2">
@@ -186,6 +191,12 @@ export default function ChatPanel() {
                         {m.toolCalls?.some((c) => c.name === 'draft_outreach') && <span className="text-[10px] text-muted">Draft only: nothing is sent.</span>}
                       </div>
                     )}
+                    {m.toolCalls && m.toolCalls.length > 0 && (() => {
+                      const used = [...new Set(m.toolCalls!.flatMap((t) => t.records ?? []))];
+                      return used.length
+                        ? <details className="mt-1 text-[11px] text-muted"><summary className="cursor-pointer font-semibold">Records used ({used.length})</summary><ul className="mt-1 max-h-32 overflow-auto">{used.map((r) => <li key={r}>{r}</li>)}</ul></details>
+                        : <p className="mt-1 text-[11px] text-muted">Built from totals; no individual records.</p>;
+                    })()}
                     {m.toolCalls && m.toolCalls.length > 0 && (
                       <details className="mt-1 text-[11px] text-muted" data-testid="how-i-got-this">
                         <summary className="cursor-pointer font-semibold">How I got this ({m.toolCalls.length} tool call{m.toolCalls.length > 1 ? 's' : ''})</summary>

@@ -1087,6 +1087,13 @@ describe('group D: data checks, replay, what changed, budgets, reload, Monday br
     }
     assert.ok(shown['2025-03-15'] > 0.8 * shown['2025-03-14'], 'one day later the proposals are worth a little less, not nothing');
   });
+  test('the what-if with no changes equals the action; fewer, later or lower never gives more', async () => {
+    const f = async (args) => num((await one(`select added_cash_inr v from what_if_proposals('2025-03-15'${args})`)).v);
+    const all_ = await f('');
+    assert.equal(all_, num((await one(`select expected_cash_inr v from get_top_actions('2025-03-15') where kind = 'idle'`)).v));
+    for (const args of [', p_brands => 3', ', p_delay_days => 7', ', p_rate => 0.3']) assert.ok(await f(args) < all_, args);
+    assert.equal(await f(', p_brands => 0'), 0);
+  });
   test('full reload (upload path): clear, reload with the same cleaning rules, checks pass again', async () => {
     const { readDataset } = await import('../scripts/lib/dataset.mjs');
     const fs = await import('node:fs');

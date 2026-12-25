@@ -3316,17 +3316,36 @@ $$;
 -- the urgency (days to the next deadline marker: T-40, T-35, T-30, T-7, event) and the linked records.
 -- What a proposal sent on `as_of` is worth to the forecast: exactly the get_forecast_deals arithmetic for a deal opened in the app
 -- (new-deal close rate x time factor x value x P(payment before the event)), so sending it moves the forecast by the amount shown.
-create or replace function new_proposal_odds(as_of date) returns table (p_close numeric, time_factor numeric, p_pay numeric)
+drop function if exists new_proposal_odds(date);
+create or replace function new_proposal_odds(as_of date, p_send date default null) returns table (p_close numeric, time_factor numeric, p_pay numeric)
 language sql stable as $$
   with ev as (select ist_date(event_start()) e, setting_num('payment_terms_days', 21)::int terms),
   w as (select coalesce((select win_days from forecast_basis(as_of) b where b.kind = 'warm' and b.stage = 'proposal_sent'), '{}'::numeric[]) d),
-  n as (select greatest(ev.e - as_of, 0) dleft, ev.e, ev.terms, w.d from ev, w)
+  n as (select coalesce(p_send, as_of) sent, greatest(ev.e - coalesce(p_send, as_of), 0) dleft, ev.e, ev.terms, w.d from ev, w)
   select coalesce((select value from assumptions where key = 'close_rate_new'), 0.50),
          case when n.dleft <= 0 then 0
               else ((select count(*) from unnest(n.d) x where x > 0 and x <= n.dleft) + 0.5) / ((select count(*) from unnest(n.d) x where x > 0) + 1) end,
-         pay_eff() * case when not exists (select 1 from unnest(n.d) x where x > 0 and x <= n.dleft) then case when as_of + n.terms <= n.e - 1 then 1 else 0 end
-              else (select count(*) filter (where as_of + ceil(x)::int + n.terms <= n.e - 1)::numeric / count(*) from unnest(n.d) x where x > 0 and x <= n.dleft) end
+         pay_eff() * case when not exists (select 1 from unnest(n.d) x where x > 0 and x <= n.dleft) then case when n.sent + n.terms <= n.e - 1 then 1 else 0 end
+              else (select count(*) filter (where n.sent + ceil(x)::int + n.terms <= n.e - 1)::numeric / count(*) from unnest(n.d) x where x > 0 and x <= n.dleft) end
   from n
+$$;
+
+-- What-if for the proposals still to be sent: the most valuable p_brands of them, sent p_delay_days later, at close rate p_rate.
+-- Uses only what was known on `as_of`; with no overrides it equals the "send proposals" action.
+create or replace function what_if_proposals(as_of date, p_brands int default null, p_delay_days int default 0, p_rate numeric default null)
+returns table (brands int, idle_total int, send_date date, close_rate numeric, added_cash_inr numeric, current_cash_inr numeric, records jsonb)
+language sql stable as $$
+  with po as (select * from new_proposal_odds(as_of, as_of + greatest(coalesce(p_delay_days, 0), 0))),
+  iv as (select o.industry, percentile_cont(0.5) within group (order by o.confirmed_value_inr)::numeric v
+         from opportunities_asof(as_of) o where o.stage = 'partner_confirmed' group by o.industry),
+  items as (select r.brand_id, r.brand_name, r.suggested_owner_name owner, coalesce(iv.v, 100000) value_inr,
+                   coalesce(p_rate, po.p_close) * po.time_factor * coalesce(iv.v, 100000) * po.p_pay cash
+            from get_rebalance_plan(as_of) r left join iv on iv.industry = r.industry cross join po),
+  top as (select * from items order by cash desc, value_inr desc, brand_id limit greatest(coalesce(p_brands, 1000), 0))
+  select (select count(*)::int from top), (select count(*)::int from items), as_of + greatest(coalesce(p_delay_days, 0), 0),
+         (select coalesce(p_rate, po.p_close) from po),
+         round(coalesce((select sum(cash) from top), 0)), (select projected_cash_before_event_inr from get_forecast(as_of)),
+         coalesce((select jsonb_agg(jsonb_build_object('id', brand_id, 'name', brand_name, 'owner', owner, 'value_inr', value_inr, 'cash_inr', round(cash)) order by cash desc, brand_id) from top), '[]'::jsonb)
 $$;
 
 -- One row per kind of action, ranked by the rupees of cash before the event that depend on it. Hours are shown but do not set the order.

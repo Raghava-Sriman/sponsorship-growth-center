@@ -23,7 +23,7 @@ const API = 'https://generativelanguage.googleapis.com/v1beta';
 
 type Part = { text?: string; functionCall?: { name: string; args?: Record<string, unknown> }; functionResponse?: unknown; thoughtSignature?: string; thought?: boolean };
 export type Content = { role: 'user' | 'model'; parts: Part[] };
-export type ToolCallLog = { name: string; args: Record<string, unknown>; rows: number; cached?: boolean; error?: string; as_of?: string; functions?: string[]; sample?: string };
+export type ToolCallLog = { name: string; args: Record<string, unknown>; rows: number; cached?: boolean; error?: string; as_of?: string; functions?: string[]; sample?: string; records?: string[] };
 export type DraftTask = {
   title: string; description?: string | null; owner_id: string | null; owner_name: string | null;
   related_brand_id?: string | null; related_opportunity_id?: string | null; related_campaign_id?: string | null;
@@ -574,6 +574,19 @@ async function openAISession(p: 'groq' | 'openrouter', day: string): Promise<Ses
 const MAX_ROUNDS = 2;
 type Attempt = { history: Content[]; toolCalls: ToolCallLog[]; ctx: Ctx; model: string | null; reply: string };
 
+// The individual records a tool result is built from, so the answer can list them.
+function recordsUsed(result: unknown, out = new Set<string>()): string[] {
+  if (Array.isArray(result)) result.forEach((r) => recordsUsed(r, out));
+  else if (result && typeof result === 'object') {
+    const r = result as Record<string, unknown>;
+    const id = r.opportunity_id ?? r.brand_id ?? r.payment_id ?? r.task_id;
+    const name = r.opportunity_name ?? r.brand_name ?? r.title;
+    if (typeof id === 'string' || typeof id === 'number') out.add(name ? `${id} ${String(name)}` : String(id));
+    Object.values(r).forEach((v) => recordsUsed(v, out));
+  }
+  return [...out].slice(0, 40);
+}
+
 // One whole question on one provider, from the original history.
 async function attempt(provider: Provider, base: Content[], message: string, day: string): Promise<Attempt> {
   const history: Content[] = structuredClone(base);
@@ -603,7 +616,7 @@ async function attempt(provider: Provider, base: Content[], message: string, day
         const result = withMoneyText(await runTool(name, args, cctx));
         const rows = Array.isArray((result as { rows?: unknown[] }).rows) ? (result as { rows: unknown[] }).rows.length : 1;
         toolCalls.push({ name, args, rows, cached: ctx.cache.size === before && name !== 'propose_tasks' && name !== 'describe_schema',
-          as_of: typeof args.as_of === 'string' ? args.as_of : ctx.asOf, functions: [...cctx.fns!], sample: JSON.stringify(result).slice(0, 900) });
+          as_of: typeof args.as_of === 'string' ? args.as_of : ctx.asOf, functions: [...cctx.fns!], sample: JSON.stringify(result).slice(0, 900), records: recordsUsed(result) });
         return { functionResponse: { name, response: { result } } } as Part;
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
