@@ -62,17 +62,19 @@ export default async function Deadlines({ searchParams }: { searchParams: Promis
       <Card title={`Timeline (${rows.length} deals, ${reds.length} red)`} subtitle="Hover a bar for details. The dashed line is the as-of date. Cash status uses simulated payments.">
         {rows.length === 0 ? <p className="text-sm text-muted">No open deals on this date.</p> : (
           <div className="overflow-x-auto">
-            <div className="min-w-[640px]">
-              <div className="grid grid-cols-[14rem_1fr] gap-x-3">
-                <div />
-                <div className="relative h-9 text-[10px] text-muted">
+            <div className="sm:min-w-[640px]">
+              {/* A phone has no room for date labels over the bars: list them instead. */}
+              <p className="mb-2 text-[11px] text-muted sm:hidden">Lines on each bar, left to right: {marks.map((m) => `${m.l} ${istDate(m.d).slice(0, 6)}`).join(' · ')}.</p>
+              <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-[14rem_1fr]">
+                <div className="hidden sm:block" />
+                <div className="relative hidden h-9 text-[10px] text-muted sm:block">
                   {marks.map((m) => (
                     <span key={m.l} className={`absolute -translate-x-1/2 whitespace-nowrap ${m.l.startsWith('T-35') ? 'top-4' : 'top-0'}`} style={{ left: x(m.d) }}>{m.l} {istDate(m.d).slice(0, 6)}</span>
                   ))}
                 </div>
                 {rows.map((r) => (
                   <div key={r.opportunity_id} className="contents">
-                    <div className="truncate py-1 text-xs" title={`${r.opportunity_name} · ${r.owner_name}`}>
+                    <div className="min-w-0 pt-2 text-xs sm:truncate sm:py-1" title={`${r.opportunity_name} · ${r.owner_name}`}>
                       <span className={r.is_red ? 'font-semibold text-bad' : ''}>{r.is_red ? '● ' : r.at_risk_t30 ? '◐ ' : ''}{r.brand_name}</span>
                       <span className="text-muted"> · {label(r.stage)} · {r.owner_name}</span>
                     </div>

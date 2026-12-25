@@ -6,6 +6,7 @@ import { ipKey, signContents, verifyContents } from '@/lib/server/integrity';
 export const maxDuration = 300;
 
 export async function POST(req: Request) {
+  const startedAt = Date.now(); // the answer's time limit counts from here
   try {
     const text = await req.text();
     if (text.length > 4 * MAX_BODY_CHARS) return NextResponse.json({ error: 'Conversation too long. Start a new chat.' }, { status: 413 });
@@ -19,8 +20,8 @@ export async function POST(req: Request) {
     if (!sid) sid = crypto.randomUUID();
     // Forcing a provider or a failure is for local tests only: on a deployment it would skip the visitor limit.
     const tests = !isDeployed();
-    const ask = (onStep?: (name: string) => void) => chat({
-      contents: verifyContents(body.contents, body.sig), message, asOf: body.asOf, sid: sid!, ip: ipKey(clientIp(req.headers)), onStep,
+    const ask = (live: { onStep?: (name: string) => void; onDelta?: (text: string) => void; onReset?: () => void } = {}) => chat({
+      contents: verifyContents(body.contents, body.sig), message, asOf: body.asOf, sid: sid!, ip: ipKey(clientIp(req.headers)), ...live, startedAt,
       provider: tests && typeof body.provider === 'string' ? body.provider : undefined,
       mockFail: tests && Array.isArray(body.mockFail) ? body.mockFail.map(String) : undefined,
     });
@@ -30,15 +31,18 @@ export async function POST(req: Request) {
     };
     const setSession = fresh ? `sgc_sid=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}` : null;
     if (req.headers.get('accept')?.includes('application/x-ndjson')) {
-      // One line per figure read, then the answer, so the visitor can watch what it is doing.
+      // One line per figure read ({step}), the answer text as it is written ({delta}; {reset} clears it), then the whole result,
+      // so the visitor can watch what it is doing.
       const encoder = new TextEncoder();
+      let closed = false; // nothing may be written after the result, or after the visitor has gone
       const stream = new ReadableStream({
         async start(controller) {
-          const send = (item: unknown) => controller.enqueue(encoder.encode(`${JSON.stringify(item)}\n`));
-          try { send(reply(await ask((step) => send({ step })))); }
+          const send = (item: unknown) => { if (!closed) controller.enqueue(encoder.encode(`${JSON.stringify(item)}\n`)); };
+          try { send(reply(await ask({ onStep: (step) => send({ step }), onDelta: (delta) => send({ delta }), onReset: () => send({ reset: true }) }))); }
           catch (e) { send({ error: e instanceof Error ? e.message : String(e) }); }
-          controller.close();
+          if (!closed) { closed = true; controller.close(); }
         },
+        cancel() { closed = true; },
       });
       return new Response(stream, { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store', ...(setSession ? { 'set-cookie': setSession } : {}) } });
     }

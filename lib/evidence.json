@@ -1,13 +1,17 @@
 {
  "tests": {
-  "passed": 271,
+  "passed": 283,
   "failed": 0
  },
+ "mock": {
+  "passed": 30,
+  "total": 30
+ },
  "copilot": {
-  "asked": 11,
-  "answeredByAi": 10,
-  "dataOnly": 1,
-  "medianSeconds": 8,
+  "asked": 5,
+  "answeredByAi": 2,
+  "dataOnly": 3,
+  "slowestSeconds": 10,
   "savedWithoutConfirm": 0
  }
 }

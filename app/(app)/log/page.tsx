@@ -2,12 +2,15 @@ import { rpc } from '@/lib/server/db';
 import { istDate, istDateTime } from '@/lib/format';
 import { Card, ErrorBox, Note, PageHeader, Pill, TableWrap } from '@/components/ui';
 import { ResetDemo } from '@/components/admin';
+import { initiativeName } from '@/lib/names';
 
 export const dynamic = 'force-dynamic';
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+// Initiative ids (also inside a row's JSON) read as names.
+const named = (v: string) => v.replace(/\bB[1-5]\b/g, (id) => initiativeName(id));
 const short = (v: unknown) => {
-  const s = v === null || v === undefined ? '–' : String(v);
+  const s = v === null || v === undefined ? '–' : named(String(v));
   return s.length > 120 ? s.slice(0, 117) + '…' : s;
 };
 
@@ -36,7 +39,7 @@ export default async function EditLog() {
                     <td className="whitespace-nowrap text-xs">{istDateTime(r.at)}</td>
                     <td className="text-xs">{r.actor}</td>
                     <td><Pill tone={r.action === 'reset' || r.action === 'delete' ? 'bad' : r.action === 'create' ? 'good' : 'info'}>{r.action}</Pill></td>
-                    <td className="text-xs">{r.entity} {r.entity_id}{r.note ? <div className="text-[11px] text-muted">{short(r.note)}</div> : null}</td>
+                    <td className="text-xs">{r.entity} {named(String(r.entity_id ?? ''))}{r.note ? <div className="text-[11px] text-muted">{short(r.note)}</div> : null}</td>
                     <td className="text-xs">{r.field ?? '–'}</td>
                     <td className="max-w-[16rem] text-xs text-muted">{short(r.old_value)}</td>
                     <td className="max-w-[16rem] text-xs">{short(r.new_value)}</td>

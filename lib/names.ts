@@ -11,9 +11,25 @@ export const HEAD_LABEL = 'Sponsorship head (you)';
 const FULL = DISPLAY_NAMES.map((d) => [d.dataset, d.display] as const);
 const FIRST = DISPLAY_NAMES.map((d) => [new RegExp('\\b' + d.first + '\\b', 'g'), d.display] as const);
 
+// Plain names for the five 2026 initiatives. The ids (B1..B5) stay in the data; a visitor reads the name.
+const INITIATIVE_NAMES: Record<string, string> = {
+  B1: 'Payment terms', B2: '7-day proposal rule', B3: 'Warm introductions', B4: 'Add-ons', B5: 'Inbound data room',
+};
+export const initiativeName = (id: string, fallback: string = id) => INITIATIVE_NAMES[id] ?? fallback;
+
+/** Older wording still held in seeded rows ("GHC ...", "Bet 2 ...") reads plainly. Safe to apply twice; bare ids are left alone. */
+function plainWording(s: string): string {
+  return s
+    .replace(/\bGHC saw\b/g, 'Previous fest sponsorships saw')
+    .replace(/\bGHC experience\b/g, 'previous fest sponsorship experience')
+    .replace(/\bGHC(?: 20\d\d)?\b/g, 'previous fest')
+    .replace(/\b([Bb])et ([1-5])\b(?: (?:Payment terms|7-day rule|Warm-intro engine|Outcome add-ons|Inbound data room))?/g,
+      (_m, b: string, no: string) => (b === 'B' ? INITIATIVE_NAMES['B' + no] : INITIATIVE_NAMES['B' + no].toLowerCase()));
+}
+
 /** Replace dataset names with display names inside one string. */
 export function displayText(s: string): string {
-  let out = s;
+  let out = plainWording(s);
   out = out.replace(/\bOpportunities\b/g, 'Deals').replace(/\bopportunities\b/g, 'deals').replace(/\bOpportunity\b/g, 'Deal').replace(/\bopportunity\b/g, 'deal');
   out = out.replace(/\ban deal/g, 'a deal').replace(/\bAn deal/g, 'A deal');
   for (const [from, to] of FULL) if (out.includes(from)) out = out.split(from).join(to);

@@ -50,7 +50,7 @@
    {
     "name": "a draft appears",
     "ok": true,
-    "detail": "7.2s"
+    "detail": "0.1s"
    },
    {
     "name": "press Confirm",
@@ -190,7 +190,7 @@
    {
     "name": "a draft appears",
     "ok": true,
-    "detail": "0.6s"
+    "detail": "0.1s"
    },
    {
     "name": "press Confirm",

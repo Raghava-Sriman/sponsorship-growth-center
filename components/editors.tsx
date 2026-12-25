@@ -109,7 +109,9 @@ export function AssumptionRow({ a }: { a: Assumption }) {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const dirty = Number(v) !== Number(a.value.toFixed(6));
-  const srcCls = a.source === 'dataset' ? 'bg-info-bg text-info' : a.source === 'GHC experience' ? 'bg-warn-bg text-warn' : 'bg-neutral-bg text-muted';
+  // The stored value is internal; the data layer rewords it, so both spellings mean [G].
+  const fest = a.source === 'GHC experience' || a.source === 'previous fest sponsorship experience';
+  const srcCls = a.source === 'dataset' ? 'bg-info-bg text-info' : fest ? 'bg-warn-bg text-warn' : 'bg-neutral-bg text-muted';
   return (
     <tr>
       <td><div className="font-medium">{a.label}</div><div className="text-[11px] text-muted">{a.key}</div></td>
@@ -126,7 +128,7 @@ export function AssumptionRow({ a }: { a: Assumption }) {
         {err && <div className="text-xs text-bad">{err}</div>}
       </td>
       <td className="text-xs text-muted">{a.display}</td>
-      <td><span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${srcCls}`} title={a.source === 'GHC experience' ? 'GHC 2025: the author’s own sponsorship team records at IIT Madras' : undefined}>{a.source === 'dataset' ? '[D] dataset' : a.source === 'GHC experience' ? '[G] GHC experience' : '[A] assumption'}</span></td>
+      <td><span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${srcCls}`} title={fest ? 'Previous fest sponsorship experience' : undefined}>{a.source === 'dataset' ? '[D] dataset' : fest ? '[G] previous fest experience' : '[A] assumption'}</span></td>
       <td className="text-xs text-muted">{a.note}</td>
     </tr>
   );

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Card, ErrorBox, Flag, KindPill, Note, PageHeader, Sim, TableWrap } from '@/components/ui';
 import { CampaignRow, NewCampaign } from '@/components/admin';
 import { withAsOf } from '@/lib/format';
+import { initiativeName } from '@/lib/names';
 
 export const dynamic = 'force-dynamic';
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -207,7 +208,7 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
           <thead><tr><th>Campaign / bet</th><th className="r">Budget</th><th className="r">Cost</th><th className="r">Raised (confirmed)</th><th className="r">Cost per ₹ raised</th></tr></thead>
           <tbody>
             {[...budgets.filter((b) => b.scope === 'campaign'), ...budgets.filter((b) => b.scope === 'initiative')].map((b) => (
-              <tr key={b.scope + b.scope_id}><td>{b.scope_id} {b.name}</td>
+              <tr key={b.scope + b.scope_id}><td>{b.scope === 'initiative' ? initiativeName(b.scope_id, b.name) : `${b.scope_id} ${b.name}`}</td>
                 <td className="r">{inr(b.budget_inr)}{b.budget_source === 'simulated' ? <Sim /> : b.budget_source === 'assumption' ? ' [A]' : ''}</td>
                 <td className="r">{inr(b.total_cost_inr)}{Number(b.total_cost_inr) > 0 && <Sim />}</td>
                 <td className="r">{b.scope === 'campaign' ? inr(b.raised_inr) : '–'}</td>

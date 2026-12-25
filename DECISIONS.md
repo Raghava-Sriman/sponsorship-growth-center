@@ -321,3 +321,6 @@ Judgment calls made while building, with the reason for each. Corrections from t
 190. **Hotfix first, redesign second.** The hotfix (no schema change) went to production and `main`; the redesign waits for a database migration, which needs the owner's yes.
 191. **Replies are joined without a newline** between parts, and draft IDs and status codes are removed from them.
 192. **"Warm brands"** in the action and on the front page, because the 11 are the warm part of 18 interested brands with no deal.
+193. **Copilot has one 15-second limit** counted from the request: Groq first, short per-provider timeouts, streaming, then labelled figures.
+194. **Initiative codes read as plain names**, and GHC wording reads "previous fest sponsorship experience". Stored values are unchanged; the display layer rewrites them.
+195. **Live migration runs in one transaction** with a 10-second lock timeout. `reset_demo_data()` is not run.

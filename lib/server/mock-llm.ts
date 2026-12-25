@@ -49,7 +49,7 @@ const RULES: Rule[] = [
     reply: (d, res) => { const rows = res('compare_campaigns')?.rows ?? []; const cold = rows.filter((r: any) => r.kind === 'cold'); return `As of ${d}, the observed leakage: cold campaigns confirmed ${cold.reduce((s: number, r: any) => s + Number(r.confirmed ?? 0), 0)} [D] deal(s) across ${cold.length} campaigns, and follow-ups after the first touch got no positive replies [D]. The data shows where deals stall; it does not show why a brand did not reply, so I will not give causes. More certain with: sponsor feedback.`; } },
   { id: 'E17', match: /five extra hours|5 extra hours|extra hours/i,
     calls: (d) => [{ name: 'get_monday_brief', args: { as_of: d } }],
-    reply: (d, res) => { const rows = (res('get_monday_brief')?.rows ?? []).filter((r: any) => r.section === 'action'); return `As of ${d}, I rank actions by the cash before the fest that depends on each one. With only a few extra hours, compare expected cash per hour [G], with urgency (days to the next T-marker) as the tie-break. In rank order: ${rows.slice(0, 3).map((r: any) => r.title).join('; ')}. Hours are the GHC effort model [G]. More certain with: each owner's real availability.`; } },
+    reply: (d, res) => { const rows = (res('get_monday_brief')?.rows ?? []).filter((r: any) => r.section === 'action'); return `As of ${d}, I rank actions by the cash before the fest that depends on each one. With only a few extra hours, compare expected cash per hour [G], with urgency (days to the next T-marker) as the tie-break. In rank order: ${rows.slice(0, 3).map((r: any) => r.title).join('; ')}. Hours are the effort model from previous fest sponsorship experience [G]. More certain with: each owner's real availability.`; } },
   { id: 'E18', match: /unlikely to close|won.t close in time|close in time/i,
     calls: (d) => [{ name: 'get_forecast', args: { as_of: d } }, { name: 'list_opportunities', args: { as_of: d, open_only: true } }],
     reply: (d, res) => { const deals = (res('get_forecast')?.rows ?? []).slice().sort((a: any, b: any) => Number(a.p_close_by_event) - Number(b.p_close_by_event)); return `As of ${d}, the open deals least likely to close by the event are ${deals.slice(0, 3).map((x: any) => `${x.brand_name} (${x.p_close_by_event})`).join(', ')}. Assumptions: p(close in time) = shrunk rate x stage factor [A] x time factor, and stage age; these are planning assumptions, not calibrated predictions. More certain with: sponsor intent.`; } },
@@ -97,7 +97,9 @@ function asOfFrom(history: Content[]): string {
 export function mockSession(asOf: string) {
   return {
     model: () => 'mock-analyst',
-    async gen(history: Content[], round: number): Promise<{ parts: Part[]; model: string }> {
+    async gen(history: Content[], round: number, opts?: { onText?: (t: string) => void }): Promise<{ parts: Part[]; model: string }> {
+      // A streamed request gets the scripted reply through onText too, so the live rendering can be tried without a provider.
+      const say = (text: string) => { opts?.onText?.(`${text}\n`); return { parts: [{ text }], model: 'mock-analyst' }; };
       const q = [...history].reverse().find((c) => c.role === 'user' && c.parts.some((p) => typeof p.text === 'string'))?.parts.map((p) => p.text ?? '').join(' ') ?? '';
       if (round === 0) {
         // "[replay-tools:<json>]" replays exact tool calls (scripts/refresh-stored-answers.mjs refreshes stored answers' tool results this way).
@@ -111,11 +113,11 @@ export function mockSession(asOf: string) {
       const res: Res = (name) => (responses.find((p) => p.functionResponse!.name === name)?.functionResponse!.response as any)?.result;
       const rule = RULES.find((r) => r.match.test(q.replace(/\[App note:[^\]]*\]\s*/i, '').trim()));
       if (rule?.reply && !/\[replay-tools:/.test(q)) {
-        try { return { parts: [{ text: `[mock analyst] ${rule.reply(asOf, res)}` }], model: 'mock-analyst' }; } catch { /* fall back to the generic reply */ }
+        try { return say(`[mock analyst] ${rule.reply(asOf, res)}`); } catch { /* fall back to the generic reply */ }
       }
       const facts = responses.map((p) => `${p.functionResponse!.name}: ${JSON.stringify(p.functionResponse!.response).slice(0, 300)}`);
       const cancelled = facts.some((f) => f.startsWith('list_tasks')) && !facts.some((f) => f.startsWith('propose_tasks'));
-      return { parts: [{ text: `[mock analyst, as of ${asOf}] ${cancelled ? 'Cancelled: no tasks were created. ' : ''}${facts.join(' | ')}` }], model: 'mock-analyst' };
+      return say(`[mock analyst, as of ${asOf}] ${cancelled ? 'Cancelled: no tasks were created. ' : ''}${facts.join(' | ')}`);
     },
   };
 }

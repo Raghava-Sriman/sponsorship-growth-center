@@ -1,17 +1,25 @@
-// Writes what the front page quotes, from real output: the test log, the last Copilot run and a saved example of the data.
-// Usage: npm test > .tmp/full.log && node scripts/build-evidence.mjs .tmp/full.log
+// Writes what the front page quotes, from real output: the test logs, the last Copilot run, the mocked Copilot checks and a saved example of the data.
+// Usage: node scripts/build-evidence.mjs <log> [<log> ...]   (one log per test group; counts are added up. Default .tmp/full.log)
 import fs from 'node:fs';
 import { connect, seedDatabase } from './lib/db.mjs';
 
-const log = fs.readFileSync(process.argv[2] ?? '.tmp/full.log', 'utf8');
-const count = (k) => Number(log.match(new RegExp(`^ℹ ${k} (\\d+)`, 'm'))?.[1] ?? NaN);
+const logs = process.argv.length > 2 ? process.argv.slice(2) : ['.tmp/full.log'];
+const log = logs.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+const count = (k) => {
+  const found = [...log.matchAll(new RegExp(`^ℹ ${k} (\\d+)`, 'gm'))];
+  if (!found.length) throw new Error(`No "${k}" count in ${logs.join(', ')}`);
+  return found.reduce((sum, m) => sum + Number(m[1]), 0);
+};
+const mock = JSON.parse(fs.readFileSync('tests/results/chat-mock.json', 'utf8')).results;
 const run = JSON.parse(fs.readFileSync('docs/review/copilot-tests.json', 'utf8'));
-const asked = run.runs.filter((r) => r.http === 200);
-const byAi = asked.filter((r) => r.status === 'ok');
-const times = byAi.map((r) => r.seconds).sort((a, b) => a - b);
+// The timing and who-answered figures come from the latest five live questions (scripts/copilot-live5.mjs);
+// "saved without Confirm" from the longer check (scripts/copilot-check.mjs), which counts tasks before and after.
+const live = JSON.parse(fs.readFileSync('docs/review/copilot-live5-local.json', 'utf8'));
+const byAi = live.filter((r) => r.http === 200 && !r.dataOnly);
 fs.writeFileSync('lib/evidence.json', JSON.stringify({
   tests: { passed: count('pass'), failed: count('fail') },
-  copilot: { asked: asked.length, answeredByAi: byAi.length, dataOnly: asked.length - byAi.length, medianSeconds: Math.round(times[Math.floor(times.length / 2)]), savedWithoutConfirm: run.tasksAfter - run.tasksBefore },
+  mock: { passed: mock.filter((r) => r.ok).length, total: mock.length },
+  copilot: { asked: live.length, answeredByAi: byAi.length, dataOnly: live.length - byAi.length, slowestSeconds: Math.ceil(Math.max(...live.map((r) => r.seconds))), savedWithoutConfirm: run.tasksAfter - run.tasksBefore },
 }, null, 1) + '\n');
 
 const D = '2025-03-15';

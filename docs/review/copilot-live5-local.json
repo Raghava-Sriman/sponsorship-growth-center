@@ -1,0 +1,67 @@
+[
+ {
+  "question": "Are we on track to hit the partnership target?",
+  "http": 200,
+  "seconds": 3.737,
+  "firstText": 3.126,
+  "deltas": 6,
+  "provider": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "dataOnly": false,
+  "cached": false,
+  "draftTasks": 0,
+  "answer": "As of 15 Mar 2025 [D], under the Sponsor revised plan [A], we are slightly behind pace for the partnership target, sitting at 17 [D] confirmed partnerships against 19.0 [A] needed by now (89% of pace [A]).\n\n- **Partnerships:** 17 [D] confirmed out of a 28 [D] goal (gap of 11 [D]).\n- **Value & Cash:** ₹15,05,000 (₹15.1L) [D] confirmed value, of which ₹13,25,000 (₹13.3L) is simulated cash [S] and ₹1,80,000 (₹1.8L) [D] is in-kind.\n- **Pipeline:** 30 [D] open opportunities worth ₹18,90,000 (₹18.9L) [D].\n- **Qualified Brands:** 55 [D] qualified against a 55 [D] goal (gap of 0 [D]).\n- **Pace Flag:** Moving add-on time to closing is flagged as a change [A] due to being at 89% of the required pace ["
+ },
+ {
+  "question": "Which qualified brands have nobody sent a proposal to?",
+  "http": 200,
+  "seconds": 9.103,
+  "firstText": null,
+  "deltas": 0,
+  "provider": null,
+  "model": null,
+  "dataOnly": true,
+  "cached": false,
+  "draftTasks": 0,
+  "answer": "**AI unavailable - showing data only** (as of 2025-03-15). No AI provider could answer just now, so these are the app's own numbers for your question, written by code, not a model.\n\n- Confirmed partnerships: 17 of 28 [D]; qualified brands: 55 of 55 [D] (Sponsor revised plan).\n- Forecast: 24.6 deals projected vs 28 target [D]; coverage 0.8794.\n- list idle qualified: idle of qualified 18 of 55 qualified brands have no opportunity [D]\n- get rebalance plan: 11 rows [D], e.g. Pebble Learning days waiting 51; Olive Learning days waiting 47; Pebble Living days waiting 45\n- get owner workload: 4 rows [D], e.g. ₹7,00,000 (₹7.0L) open pipeline inr ₹7,00,000 (₹7.0L); ₹0 (₹0.0L) open pipeline inr ₹0 (₹0"
+ },
+ {
+  "question": "How much sponsorship money have we actually received so far?",
+  "http": 200,
+  "seconds": 5.694,
+  "firstText": null,
+  "deltas": 0,
+  "provider": null,
+  "model": null,
+  "dataOnly": true,
+  "cached": false,
+  "draftTasks": 0,
+  "answer": "**AI unavailable - showing data only** (as of 2025-03-15). No AI provider could answer just now, so these are the app's own numbers for your question, written by code, not a model.\n\n- Confirmed partnerships: 17 of 28 [D]; qualified brands: 55 of 55 [D] (Sponsor revised plan).\n- Forecast: 24.6 deals projected vs 28 target [D]; coverage 0.8794.\n- Cash (simulated payments): signed ₹13,25,000 (₹13.3L) [D], received before the event so far ₹3,15,000 (₹3.2L) [S], due before the event ₹12,45,000 (₹12.5L) [S].\n- list opportunities: 51 rows [D], e.g. ₹1,25,000 (₹1.3L) proposed value inr ₹1,25,000 (₹1.3L); ₹90,000 (₹0.9L) proposed value inr ₹90,000 (₹0.9L); ₹25,000 (₹0.3L) proposed value inr ₹25,000 ("
+ },
+ {
+  "question": "Compare warm and cold campaigns for me.",
+  "http": 200,
+  "seconds": 6.023,
+  "firstText": null,
+  "deltas": 0,
+  "provider": null,
+  "model": null,
+  "dataOnly": true,
+  "cached": false,
+  "draftTasks": 0,
+  "answer": "**AI unavailable - showing data only** (as of 2025-03-15). No AI provider could answer just now, so these are the app's own numbers for your question, written by code, not a model.\n\n- Confirmed partnerships: 17 of 28 [D]; qualified brands: 55 of 55 [D] (Sponsor revised plan).\n- Forecast: 24.6 deals projected vs 28 target [D]; coverage 0.8794.\n- compare campaigns: 6 rows [D], e.g. ₹0 (₹0.0L) confirmed value inr ₹0 (₹0.0L); ₹6,00,000 (₹6.0L) confirmed value inr ₹6,00,000 (₹6.0L); ₹80,000 (₹0.8L) confirmed value inr ₹80,000 (₹0.8L)\n- list stale opportunities: 14 rows [D], e.g. ₹25,000 (₹0.3L) proposed value inr ₹25,000 (₹0.3L); ₹25,000 (₹0.3L) proposed value inr ₹25,000 (₹0.3L); ₹40,000 (₹0.4L)"
+ },
+ {
+  "question": "Draft tasks for the idle brands.",
+  "http": 200,
+  "seconds": 0.041,
+  "firstText": null,
+  "deltas": 0,
+  "provider": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "dataOnly": false,
+  "cached": true,
+  "draftTasks": 11,
+  "answer": "As of 15 Mar 2025 [D], 18 of 55 qualified brands have no deal [D] (11 warm, 7 cold [D]).\n\n* Brands stall at the handoff: Prem owns 126 of 180 brands and has 0 open deals [D].\n* 11 warm idle qualified brands have been assigned draft tasks under the 7-day proposal rule [A].\n* Russel is assigned 6 tasks [D], Sagar is assigned 3 tasks [D], and Sunitha is assigned 2 tasks [D].\n* Each task is titled \"Send proposal to <brand>\" with initiative \"7-day proposal rule\" and due date 2025-03-22 [D].\n* Nothing has been saved; review the draft and click Confirm in the chat panel [A].\n\nMore certain with: team ownership allocation updates and immediate brand response logs."
+ }
+]

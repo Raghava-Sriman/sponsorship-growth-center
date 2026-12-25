@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-25T17:39:21.626Z",
+  "at": "2026-12-25T19:42:43.553Z",
   "as_of": "2025-03-15",
   "live_ai_calls": 0,
   "results": [
@@ -382,7 +382,7 @@
         ],
         "pe_e1": {
           "id": 3,
-          "at": "2026-12-25T23:09:11.684+05:30",
+          "at": "2026-12-26T01:12:32.795+05:30",
           "as_of": "2025-03-15",
           "action": "change_stage",
           "summary": "change_stage: opportunity_id=O048, stage=negotiating, effective_at=2025-03-15T23:59:00+05:30, proposed_value_inr=180000",
@@ -429,7 +429,7 @@
         ],
         "pe_e2": {
           "id": 4,
-          "at": "2026-12-25T23:09:13.709+05:30",
+          "at": "2026-12-26T01:12:34.868+05:30",
           "as_of": "2025-03-15",
           "action": "change_stage",
           "summary": "change_stage: opportunity_id=O058, stage=partner_confirmed, effective_at=2025-03-15T23:59:00+05:30",
@@ -476,7 +476,7 @@
         "ed": "ok",
         "pe_e3": {
           "id": 5,
-          "at": "2026-12-25T23:09:15.724+05:30",
+          "at": "2026-12-26T01:12:36.892+05:30",
           "as_of": "2025-03-15",
           "action": "update_payment",
           "summary": "update_payment: id=11",
@@ -522,7 +522,7 @@
         ],
         "pe_e4": {
           "id": 6,
-          "at": "2026-12-25T23:09:17.607+05:30",
+          "at": "2026-12-26T01:12:38.882+05:30",
           "as_of": "2025-03-15",
           "action": "close_deal",
           "summary": "close_deal: opportunity_id=O053, outcome=withdrawn, reason=mock test, effective_at=2025-03-15T23:59:00+05:30",
@@ -712,7 +712,7 @@
       "detail": {
         "provider": null,
         "status": "data_only",
-        "reply": "**AI unavailable - showing data only** (as of 2025-03-15). No AI provider answered (every free quota is used up for now)"
+        "reply": "**AI unavailable - showing data only** (as of 2025-03-15). No AI provider could answer just now, so these are the app's "
       }
     }
   ]

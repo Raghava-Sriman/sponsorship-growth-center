@@ -140,22 +140,32 @@ export default async function FrontPage({ searchParams }: { searchParams: Promis
             <ul className="space-y-3 text-base">
               <li><b>Ask it in plain words.</b> Why a target is being missed, who is waiting, which deals went quiet. It can draft tasks and a follow-up message.</li>
               <li><b>Code does the arithmetic.</b> The assistant picks which of the app&rsquo;s calculations to read and explains them. It does not add up money itself, and each answer lists what it read.</li>
-              <li><b>A person approves every change.</b> A draft is only saved when you press Confirm. Nothing is ever sent outside the app.</li>
-              <li><b>It says when the data cannot answer,</b> and still works without AI: the common questions also have rule-written buttons.</li>
+              <li><b>A person approves every change.</b> A draft is only saved when you press Confirm. The app never messages a sponsor for you.</li>
+              <li><b>It says when the data cannot answer,</b> and still works without AI: the common questions also have rule-written buttons. Answers have a 15 second limit, after which the app shows its own figures.</li>
             </ul>
             <div>
-              <h3 className="text-sm font-bold">Test results, from the latest run</h3>
-              <dl className="mt-2 border-t border-ink text-sm">
-                {([
-                  ['Automated tests passing', `${evidence.tests.passed} of ${evidence.tests.passed + evidence.tests.failed}`],
+              <h3 className="text-sm font-bold">Test results</h3>
+              {([
+                ['Checks run by code', [
+                  ['Automated tests', evidence.tests.failed === 0 ? `${evidence.tests.passed} passed, run in three groups` : `${evidence.tests.passed} of ${evidence.tests.passed + evidence.tests.failed} passed, run in three groups`],
+                  ['Mocked Copilot checks (scripted model, not a real AI)', `${evidence.mock.passed} of ${evidence.mock.total}`],
+                ]],
+                ['Real questions to a live AI model, latest run', [
                   ['Test questions answered by the AI', `${evidence.copilot.answeredByAi} of ${evidence.copilot.asked}`],
                   ['Fell back to figures only', String(evidence.copilot.dataOnly)],
-                  ['Typical time to answer', `${evidence.copilot.medianSeconds} seconds`],
+                  ['Slowest answer', `${evidence.copilot.slowestSeconds} seconds`],
                   ['Saved without Confirm', String(evidence.copilot.savedWithoutConfirm)],
-                ] as [string, string][]).map(([k, v]) => (
-                  <div key={k} className="flex justify-between gap-4 border-b border-line py-2"><dt>{k}</dt><dd className="num font-bold">{v}</dd></div>
-                ))}
-              </dl>
+                ]],
+              ] as [string, [string, string][]][]).map(([group, rows]) => (
+                <div key={group}>
+                  <h4 className="mt-3 text-xs font-semibold text-muted">{group}</h4>
+                  <dl className="mt-1 border-t border-ink text-sm">
+                    {rows.map(([k, v]) => (
+                      <div key={k} className="flex justify-between gap-4 border-b border-line py-2"><dt>{k}</dt><dd className="num text-right font-bold">{v}</dd></div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
               <p className="mt-2 text-xs text-muted">The model runs on free tiers, so answers can be slow or unavailable.</p>
             </div>
           </div>

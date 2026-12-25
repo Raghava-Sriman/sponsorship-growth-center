@@ -12,7 +12,7 @@ const f1 = (v: unknown) => Number(v).toFixed(1);
 const h0 = (v: unknown) => Math.round(Number(v)).toLocaleString('en-IN');
 const score = (v: unknown) => String(Number(Number(v).toPrecision(2)));
 const L = (v: unknown) => `₹${f1(v)}L`;
-const TAG: Record<string, string> = { dataset: '[D]', 'GHC experience': '[G]', assumption: '[A]' };
+const TAG: Record<string, string> = { dataset: '[D]', 'GHC experience': '[G]', 'previous fest sponsorship experience': '[G]', assumption: '[A]' };
 
 const FUNNEL_COLS = ['2025', 'Low', 'Base', 'Stretch'];
 const NORTH_STAR = CASH_DEFINITION;
@@ -52,7 +52,7 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
   return (
     <div className="space-y-5">
       <PageHeader title="2026 plan: cash received before the fest"
-        subtitle={<>Next year&rsquo;s plan, recalculated from editable assumptions. Every number is a plan figure. Tags: [D] dataset, [G] GHC experience, [A] assumption, [S] simulated.</>} />
+        subtitle={<>Next year&rsquo;s plan, recalculated from editable assumptions. Every number is a plan figure. Tags: [D] dataset, [G] previous fest sponsorship experience, [A] assumption, [S] simulated.</>} />
 
       <section className="border-b border-line pb-4" aria-label="Recommendation">
         <h2 className="text-lg font-semibold">Plan on the Base case: {L(sc('Base').collected_lakh)} in the bank before the fest.</h2>
@@ -158,7 +158,7 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
         <summary className="cursor-pointer py-1 text-sm font-semibold">Team hours and limits</summary>
         <div className="mt-3 space-y-5">
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Team hours vs capacity [A]" subtitle={`Capacity = weeks × ${cap.people} people × ${cap.hours_per_week} h. Pipeline = 44 warm brands × 1 h + 24 signed × 15.5 h [G] + 1 lost × 7.5 h [G] (effort per deal from GHC 2025 records); team of ${cap.people} [A].`}>
+        <Card title="Team hours vs capacity [A]" subtitle={`Capacity = weeks × ${cap.people} people × ${cap.hours_per_week} h. Pipeline = 44 warm brands × 1 h + 24 signed × 15.5 h [G] + 1 lost × 7.5 h [G] (effort per deal from previous fest sponsorship experience); team of ${cap.people} [A].`}>
           <form className="mb-3 flex flex-wrap items-center gap-2 text-sm" method="get">
             <label htmlFor="weeks">Weeks of selling</label>
             <input id="weeks" name="weeks" className="w-16 text-right" inputMode="numeric" defaultValue={String(cap.weeks)} />
@@ -281,7 +281,7 @@ avg cash deal   = ₹1,00,000 + (25% × ₹50,000 with outcome add-ons)
 signed cash     = deals × 20/24 × avg cash deal ; cash before fest = signed cash × 60% / 70% / 85%`}</pre>
       </Card>
 
-      <Card title="Assumptions" subtitle="Source: dataset [D], GHC experience [G], or assumption [A]. Apply writes to the assumptions table (logged in the edit log).">
+      <Card title="Assumptions" subtitle="Source: dataset [D], previous fest sponsorship experience [G], or assumption [A]. Apply writes to the assumptions table (logged in the edit log).">
         <TableWrap>
           <table className="data">
             <thead><tr><th>Assumption</th><th>Value</th><th>Derived from</th><th>Source</th><th>Note</th></tr></thead>

@@ -247,3 +247,101 @@ describe('guardrails', () => {
     assert.match(visitorLimitNote(21), /20 AI questions this hour/);
   });
 });
+
+// ---------- wording cleanup, streaming and time limits (pure helpers in guard.ts) ----------
+import {
+  replyText, plainDeep, plainCodes, plainWording, initiativeCode, lineStreamer, readSSE, collectOpenAIStream, collectGeminiStream,
+  CHAT_ORDER, cooldownMs, healthyOrder, within, idleAbort,
+} from '../lib/server/guard.ts';
+
+const one = (t) => replyText([{ text: t }]);
+const streamOf = (text, size = 7) => {
+  const bytes = new TextEncoder().encode(text);
+  return new ReadableStream({ start(c) { for (let i = 0; i < bytes.length; i += size) c.enqueue(bytes.slice(i, i + size)); c.close(); } });
+};
+const sse = (...items) => `: keep-alive\n\n${items.map((i) => `data: ${typeof i === 'string' ? i : JSON.stringify(i)}\n\n`).join('')}`;
+
+describe('plain wording', () => {
+  test('initiative codes become names, without doubling a name that is already there', () => {
+    assert.equal(plainCodes('Initiative: B2'), 'Initiative: 7-day proposal rule');
+    assert.equal(one('The budget for initiative B3 is ₹10,000 and for initiative B5 is ₹5,000.'), 'The budget for warm introductions is ₹10,000 and for inbound data room is ₹5,000.');
+    assert.equal(plainCodes('Under initiative B2 (7-day rule), send them.'), 'Under 7-day rule, send them.');
+    assert.equal(plainCodes('B3: Warm-intro engine'), 'Warm-intro engine');
+    assert.equal(plainCodes('the 7-day rule (B2) applies'), 'the 7-day rule applies');
+    assert.equal(plainCodes('Focus on B1 and B4,B5.'), 'Focus on payment terms and add-ons,inbound data room.');
+    assert.equal(plainCodes('B2B brands such as B001 stay'), 'B2B brands such as B001 stay');
+  });
+  test('a code or a plain name from the model maps back to the stored code', () => {
+    for (const [v, c] of [['B2', 'B2'], ['7-day proposal rule', 'B2'], ['warm introductions', 'B3'], ['Inbound data room', 'B5'], ['TARGET', 'TARGET'], ['other', null]]) assert.equal(initiativeCode(v), c, v);
+  });
+  test('the old source label is replaced; tool results are cleaned on a copy', () => {
+    assert.equal(plainWording('GHC experience'), 'Previous fest sponsorship experience');
+    assert.equal(plainWording('the author records at IIT Madras, GHC 2025 records'), 'the author records, previous fest sponsorship experience');
+    const tasks = [{ initiative_id: 'B2', source: 'GHC experience' }];
+    assert.equal(plainDeep({ tasks }).tasks[0].initiative_id, '7-day proposal rule');
+    assert.deepEqual(tasks, [{ initiative_id: 'B2', source: 'GHC experience' }]);
+  });
+  test('draft artefacts are tidied and no sentence or paragraph is thrown away', () => {
+    assert.equal(one('Drafted (draft-my31zl85) 11 tasks.'), 'Drafted 11 tasks.');
+    assert.equal(one('Drafted (the draft) 11 tasks.'), 'Drafted 11 tasks.');
+    assert.equal(one('Draft ID draft-my31zl85 holds 11 tasks.'), 'The draft holds 11 tasks.');
+    assert.equal(one('First.\n\nDraft ID: draft-my31zl85\n\nLast.'), 'First.\n\n\nLast.');
+  });
+});
+
+describe('streaming', () => {
+  test('partial text is sent as whole cleaned lines only', () => {
+    const out = [];
+    const push = lineStreamer((e) => out.push(e));
+    push('Initiative: B'); assert.deepEqual(out, []);
+    push('2\n- Draft ID: draft-my31'); push('zl85\n- Press '); push('Confirm.\n');
+    assert.equal(out.map((e) => e.delta).join(''), 'Initiative: 7-day proposal rule\n- Press Confirm.');
+  });
+  test('SSE lines: comments skipped, [DONE] ends, a ₹ split across chunks stays whole', async () => {
+    const got = [];
+    await readSSE(streamOf(sse('₹14.4L', '[DONE]', 'after'), 1), (d) => got.push(d));
+    assert.deepEqual(got, ['₹14.4L']);
+  });
+  test('OpenAI chunks become a plain reply; an error or a cut stream does not', async () => {
+    const seen = [];
+    const ok = await collectOpenAIStream(streamOf(sse({ choices: [{ delta: { content: 'Cash ₹' } }] }, { choices: [{ delta: { content: '2L' }, finish_reason: 'stop' }] }, '[DONE]')), (t) => seen.push(t));
+    assert.equal(ok.choices[0].message.content, 'Cash ₹2L');
+    assert.deepEqual(seen, ['Cash ₹', '2L']);
+    assert.ok((await collectOpenAIStream(streamOf(sse({ choices: [{ delta: { content: 'x' } }] })), () => {})).error);
+    assert.equal((await collectOpenAIStream(streamOf(sse({ error: { code: 429, message: 'rate' } })), () => {})).error.code, 429);
+  });
+  test('Gemini chunks are merged; thoughts are not shown; a cut stream throws', async () => {
+    const seen = [];
+    const c = (parts, finishReason) => ({ candidates: [{ content: { parts }, finishReason }] });
+    const out = await collectGeminiStream(streamOf(sse(c([{ text: 'hmm', thought: true }]), c([{ text: '17 ' }]), c([{ text: 'confirmed.', thoughtSignature: 's' }], 'STOP'))), (t) => seen.push(t));
+    assert.deepEqual(seen, ['17 ', 'confirmed.']);
+    assert.deepEqual(out.candidates[0].content.parts, [{ text: 'hmm', thought: true }, { text: '17 confirmed.', thoughtSignature: 's' }]);
+    await assert.rejects(collectGeminiStream(streamOf(sse(c([{ text: 'half' }]))), () => {}), /ended early/);
+  });
+});
+
+describe('time limits and provider health', () => {
+  test('live order: Groq first', () => assert.deepEqual([...CHAT_ORDER], ['groq', 'gemini', 'gemini2', 'openrouter']));
+  test('a rejected key rests longest; busy and slow rest briefly', () => {
+    assert.equal(cooldownMs('error', 401), 600_000);
+    assert.equal(cooldownMs('quota', 429), 60_000);
+    assert.equal(cooldownMs('error', 503), 30_000);
+    assert.equal(cooldownMs('malformed'), 0);
+  });
+  test('rejected keys are skipped, resting providers go last, and something is always tried', () => {
+    const rest = (rejected) => ({ until: 100, rejected });
+    assert.deepEqual(healthyOrder(CHAT_ORDER, new Map([['groq', rest(true)], ['gemini', rest(false)]]), 0), ['gemini2', 'openrouter', 'gemini']);
+    assert.deepEqual(healthyOrder(['groq'], new Map([['groq', rest(true)]]), 0), ['groq']);
+    assert.deepEqual(healthyOrder(['groq'], new Map([['groq', rest(true)]]), 200), ['groq']);
+  });
+  test('within gives the fallback after the time or on failure; idleAbort follows its parent and its own timer', async () => {
+    assert.equal(await within(new Promise(() => {}), 10, 'late'), 'late');
+    assert.equal(await within(Promise.reject(new Error('x')), 50, 'failed'), 'failed');
+    const stop = new AbortController();
+    const a = idleAbort(stop.signal, 5000); stop.abort();
+    assert.ok(a.signal.aborted && !a.timedOut()); a.done();
+    const b = idleAbort(undefined, 10);
+    await new Promise((r) => setTimeout(r, 40));
+    assert.ok(b.signal.aborted && b.timedOut()); b.done();
+  });
+});

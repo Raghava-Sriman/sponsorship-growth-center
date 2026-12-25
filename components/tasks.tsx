@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { act, addDays } from '@/lib/client';
 import { istDate } from '@/lib/format';
+import { initiativeName } from '@/lib/names';
 
 type Owner = { owner_id: string; owner_name: string };
 type Initiative = { id: string; name: string };
@@ -33,7 +34,7 @@ export function TaskFilters({ owners, initiatives = [] }: { owners: Owner[]; ini
       </select>
       <select value={sp.get('initiative') ?? ''} onChange={(e) => set('initiative', e.target.value)} aria-label="Initiative filter">
         <option value="">Any initiative</option>
-        {initiatives.map((i) => <option key={i.id} value={i.id}>{i.id} {i.name}</option>)}
+        {initiatives.map((i) => <option key={i.id} value={i.id}>{initiativeName(i.id, i.name)}</option>)}
       </select>
       <label className="flex items-center gap-1 text-muted">Due by
         <input type="date" value={sp.get('due') ?? ''} onChange={(e) => set('due', e.target.value)} />
@@ -74,7 +75,7 @@ export function NewTask({ owners, asOf, initiatives = [] }: { owners: Owner[]; a
       <input placeholder="Deal ID (optional)" value={f.related_opportunity_id} onChange={(e) => setF({ ...f, related_opportunity_id: e.target.value })} />
       <select value={f.initiative_id} onChange={(e) => setF({ ...f, initiative_id: e.target.value })} aria-label="Initiative">
         <option value="">No initiative</option>
-        {initiatives.map((i) => <option key={i.id} value={i.id}>{i.id} {i.name}</option>)}
+        {initiatives.map((i) => <option key={i.id} value={i.id}>{initiativeName(i.id, i.name)}</option>)}
       </select>
       {msg && <div className="text-xs text-bad sm:col-span-4">{msg}</div>}
     </form>
@@ -113,7 +114,7 @@ export function TaskRow({ t, owners, initiatives = [] }: { t: Task; owners: Owne
           {t.related_campaign_id && <span>· {t.related_campaign_id}</span>}
           <select className="!py-0 text-[11px]" value={t.initiative_id ?? ''} onChange={(e) => patch({ initiative_id: e.target.value })} aria-label="Initiative">
             <option value="">no initiative</option>
-            {initiatives.map((i) => <option key={i.id} value={i.id}>{i.id} {i.name}</option>)}
+            {initiatives.map((i) => <option key={i.id} value={i.id}>{initiativeName(i.id, i.name)}</option>)}
           </select>
           <span>· source: {t.source ?? t.created_by}</span>
         </div>

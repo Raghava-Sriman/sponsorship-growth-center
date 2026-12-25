@@ -6,6 +6,7 @@ import { Card, ErrorBox, Flag, Note, PageHeader, Pill, TableWrap } from '@/compo
 import { InitiativeEditor } from '@/components/admin';
 import { NumberEdit } from '@/components/editors';
 import { TaskDraftButton } from '@/components/pipeline';
+import { initiativeName } from '@/lib/names';
 
 export const dynamic = 'force-dynamic';
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -36,7 +37,7 @@ export default async function Initiatives({ searchParams }: { searchParams: Prom
         {inits.map((i) => {
           const linked = tasks.filter((t) => t.initiative_id === i.id);
           return (
-            <div key={i.id} id={i.id} data-tour={`bet-${i.id}`} className="scroll-mt-28"><Card title={<span>{i.id === 'TARGET' ? 'Whole target' : `Bet ${i.bet_no}: ${i.name}`} <span className="ml-1 text-xs font-normal text-muted">owner: {i.owner_role}</span></span>}
+            <div key={i.id} id={i.id} data-tour={`bet-${i.id}`} className="scroll-mt-28"><Card title={<span>{i.id === 'TARGET' ? 'Whole target' : initiativeName(i.id, i.name)} <span className="ml-1 text-xs font-normal text-muted">owner: {i.owner_role}</span></span>}
               subtitle={<>{i.description}{i.mechanism && <span className="mt-1 block text-ink">{i.mechanism}</span>}</>} right={<span className="flex items-center gap-1"><span className="rounded bg-neutral-bg px-1.5 py-0.5 text-[10px] font-semibold text-muted" title="The 2026 rule evaluated on 2025 data. A 2026 pilot is needed to confirm.">2025 backtest: a 2026 pilot is needed to confirm</span><Flag flag={i.flag ?? 'no data'} /></span>}>
               <div className="grid gap-4 lg:grid-cols-[18rem_1fr_1fr]">
                 <div className="grid grid-cols-2 gap-2 text-center">
@@ -71,7 +72,7 @@ export default async function Initiatives({ searchParams }: { searchParams: Prom
                   <div className="mb-1 flex items-center justify-between text-xs font-semibold text-muted">
                     <span>Linked tasks ({i.open_tasks} open, {i.done_tasks} done)</span>
                     {!review && (
-                      <TaskDraftButton small label="+ Task" tasks={[{ title: `${i.name}: next step`, owner_id: i.owner_id, owner_name: i.owner_name, initiative_id: i.id, due_date: addDays(asOf, 7) } as never]} />
+                      <TaskDraftButton small label="+ Task" tasks={[{ title: `${initiativeName(i.id, i.name)}: next step`, owner_id: i.owner_id, owner_name: i.owner_name, initiative_id: i.id, due_date: addDays(asOf, 7) } as never]} />
                     )}
                   </div>
                   {linked.length === 0 ? <div className="text-xs text-muted">No tasks linked yet. Link tasks from the Tasks page or add one here.</div> : (
@@ -123,7 +124,7 @@ export default async function Initiatives({ searchParams }: { searchParams: Prom
             </tbody>
           </table>
         </TableWrap>
-        <div className="mt-3"><Note>Bet 4 (outcome add-ons) cannot be measured in 2025 data: no tiers or add-ons were recorded; assign them on the Pipeline page. Bet 1 and the cash plan use simulated payments.</Note></div>
+        <div className="mt-3"><Note>Add-ons cannot be measured in 2025 data: no tiers or add-ons were recorded; assign them on the Pipeline page. Payment terms and the cash plan use simulated payments.</Note></div>
       </Card>
     </div>
   );

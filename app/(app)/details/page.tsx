@@ -214,7 +214,7 @@ export default async function Details({ searchParams }: { searchParams: Promise<
               <tr><td>Signed cash (confirmed cash deals)</td><td className="r">{inr(c.signed_cash_inr)}</td></tr>
               <tr><td>Invoiced ({c.invoices} invoices)</td><td className="r">{inr(c.invoiced_inr)}<Sim /></td></tr>
               <tr><td>Invoiced but unpaid</td><td className="r">{inr(c.invoiced_unpaid_inr)}<Sim /></td></tr>
-              <tr><td>Plan: signed cash × {c.prefest_collection_rate} collected before the fest [G] <span className="text-[11px] text-muted">(GHC 2025 records: 70% of cash arrived before the event)</span></td><td className="r">{inr(c.planned_prefest_collection_inr)}</td></tr>
+              <tr><td>Plan: signed cash × {c.prefest_collection_rate} collected before the fest [G] <span className="text-[11px] text-muted">(previous fest sponsorship experience: 70% of cash arrived before the event)</span></td><td className="r">{inr(c.planned_prefest_collection_inr)}</td></tr>
               <tr><td>{METRICS.signed_goal.label}</td><td className="r font-semibold"><Metric id="signed_goal" asOf={asOf}>{pct(c.collected_vs_plan)}</Metric><Sim /></td></tr>
               <tr><td>In-kind (never counts as cash)</td><td className="r text-muted">{inr(c.signed_in_kind_inr)}</td></tr>
             </tbody>

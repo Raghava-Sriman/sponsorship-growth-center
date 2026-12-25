@@ -43,9 +43,9 @@ describe('public demo: what an anonymous visitor cannot do', () => {
 
 test('a reply split across parts keeps words and tags whole, and hides draft bookkeeping', () => {
   assert.equal(replyText([{ text: 'Draft' }, { text: 'ed 11 tasks as of 15 Mar [' }, { text: 'D] .' }]), 'Drafted 11 tasks as of 15 Mar [D] .');
-  assert.equal(replyText([{ text: 'Proposed 11 tasks under initiative B2.\n- Draft ID: `draft-my31zl85` (status: DRAFT_NOT_SAVED) [S].\n- Press Confirm.' }]), 'Proposed 11 tasks.\n- Press Confirm.');
+  assert.equal(replyText([{ text: 'Proposed 11 tasks under initiative B2.\n- Draft ID: `draft-my31zl85` (status: DRAFT_NOT_SAVED) [S].\n- Press Confirm.' }]), 'Proposed 11 tasks under 7-day proposal rule.\n- Press Confirm.');
   // codes inside a sentence are replaced; the sentence, and a one-line reply, are never thrown away
-  assert.equal(replyText([{ text: 'Draft draft-my31zl85 is DRAFT_NOT_SAVED; press Confirm to save 11 tasks.' }]), 'Draft the draft is not saved; press Confirm to save 11 tasks.');
+  assert.equal(replyText([{ text: 'Draft draft-my31zl85 is DRAFT_NOT_SAVED; press Confirm to save 11 tasks.' }]), 'The draft is not saved; press Confirm to save 11 tasks.');
   assert.equal(replyText([{ text: 'A draft-stage deal stays as written.' }]), 'A draft-stage deal stays as written.');
   assert.equal(replyText([{ text: 'hidden', thought: true }, { text: 'Shown.' }]), 'Shown.');
 });

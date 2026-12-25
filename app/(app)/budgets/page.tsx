@@ -2,6 +2,7 @@ import { rpc } from '@/lib/server/db';
 import { parseAsOf, inr, istDate } from '@/lib/format';
 import { Card, ErrorBox, Note, PageHeader, SimulatedBadge, Sim, TableWrap } from '@/components/ui';
 import { BudgetEdit, CostRow, NewCost } from '@/components/insights';
+import { initiativeName } from '@/lib/names';
 
 export const dynamic = 'force-dynamic';
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -27,7 +28,7 @@ export default async function Budgets({ searchParams }: { searchParams: Promise<
         <tbody>
           {rows.map((r) => (
             <tr key={r.scope_id}>
-              <td className="font-medium">{r.scope_id} {r.name}</td>
+              <td className="font-medium">{r.scope === 'initiative' ? initiativeName(r.scope_id, r.name) : `${r.scope_id} ${r.name}`}</td>
               <td className="r"><BudgetEdit scope={r.scope} scopeId={r.scope_id} value={r.budget_inr} /></td>
               <td className="r">{inr(r.collateral_inr)}</td><td className="r">{inr(r.activation_inr)}</td><td className="r">{inr(r.stall_inr)}</td><td className="r">{inr(r.travel_inr)}</td>
               <td className="r font-semibold">{inr(r.total_cost_inr)}{Number(r.total_cost_inr) > 0 && <Sim />}</td>

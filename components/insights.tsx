@@ -3,6 +3,7 @@ import { Sim } from '@/components/ui';
 import { useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { act } from '@/lib/client';
+import { initiativeName } from '@/lib/names';
 
 // Weekly date slider for the replay page.
 export function WeekSlider({ weeks, current }: { weeks: string[]; current: string }) {
@@ -39,7 +40,7 @@ export function CostRow({ c }: { c: Cost }) {
   const dirty = Number(amt) !== Number(c.amount_inr) || cat !== c.category;
   return (
     <tr>
-      <td className="text-xs">{c.scope} {c.scope_id}</td>
+      <td className="text-xs">{c.scope} {c.scope === 'initiative' ? initiativeName(c.scope_id) : c.scope_id}</td>
       <td><select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Category">{CATS.map((x) => <option key={x}>{x}</option>)}</select></td>
       <td className="r"><input className="w-28 text-right" value={amt} onChange={(e) => setAmt(e.target.value)} aria-label="Amount" /></td>
       <td className="text-xs">{c.simulated ? <Sim /> : 'entered'}</td>
@@ -70,7 +71,7 @@ export function NewCost({ scopes }: { scopes: { scope: string; scope_id: string;
       catch (x) { setErr(String(x)); }
     }}>
       <select value={f.key} onChange={(e) => setF({ ...f, key: e.target.value })} aria-label="Campaign or initiative">
-        {scopes.map((s) => <option key={s.scope + s.scope_id} value={`${s.scope}|${s.scope_id}`}>{s.scope_id} {s.name}</option>)}
+        {scopes.map((s) => <option key={s.scope + s.scope_id} value={`${s.scope}|${s.scope_id}`}>{s.scope === 'initiative' ? initiativeName(s.scope_id, s.name) : `${s.scope_id} ${s.name}`}</option>)}
       </select>
       <select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} aria-label="Category">{CATS.map((x) => <option key={x}>{x}</option>)}</select>
       <input className="w-28 text-right" placeholder="₹ amount" value={f.amount_inr} onChange={(e) => setF({ ...f, amount_inr: e.target.value })} aria-label="Amount" />

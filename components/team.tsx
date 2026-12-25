@@ -20,7 +20,7 @@ export function TeamTable({ rows, asOf, plan, completion = [] }: { rows: R[]; as
       <TableWrap>
         <table className="data">
           <thead><tr><th>Owner</th><th className="r">Brands</th><th className="r">Open deals</th><th className="r">Open pipeline</th><th className="r">Confirmed</th>
-            <th className="r" title="Qualified brands owned with no deal yet, 1 h each [A]">Handoffs waiting</th><th className="r" title="Open deals x remaining meeting hours (GHC effort model [G]) + handoffs x 1 h + open tasks x 1 h; capacity 10 h a week [A]">Est. hours / week</th><th className="r">Follow-ups due</th><th className="r">Open tasks</th><th className="r">Done / planned this week</th><th className="r">Completion</th><th className="r">Overdue tasks</th><th className="r">{passed ? 'Missed T-30' : 'At risk of missing T-30'}</th><th className="r">Red deadlines</th></tr></thead>
+            <th className="r" title="Qualified brands owned with no deal yet, 1 h each [A]">Handoffs waiting</th><th className="r" title="Open deals x remaining meeting hours (effort model from previous fest sponsorship experience [G]) + handoffs x 1 h + open tasks x 1 h; capacity 10 h a week [A]">Est. hours / week</th><th className="r">Follow-ups due</th><th className="r">Open tasks</th><th className="r">Done / planned this week</th><th className="r">Completion</th><th className="r">Overdue tasks</th><th className="r">{passed ? 'Missed T-30' : 'At risk of missing T-30'}</th><th className="r">Red deadlines</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.owner_id}>

@@ -27,7 +27,7 @@ const TAG: Record<string, { cls: string; title: string }> = {
   '[D]': { cls: 'bg-info-bg text-info', title: 'Data: from the source dataset' },
   '[A]': { cls: 'bg-warn-bg text-warn', title: 'Assumption: from the assumptions table or the plan model' },
   '[S]': { cls: 'bg-neutral-bg text-muted', title: 'Simulated: payments, cash received, budgets or costs' },
-  '[G]': { cls: 'bg-good-bg text-good', title: 'GHC experience: the author’s 2025 sponsorship records (0.70 pre-fest collection, hours per deal)' },
+  '[G]': { cls: 'bg-good-bg text-good', title: 'Previous fest sponsorship experience (0.70 pre-fest collection, hours per deal)' },
 };
 function inline(text: string): ReactNode[] {
   return text.split(/(\*\*[^*]+\*\*|\[[DAGS]\])/g).map((s, i) => {
@@ -53,9 +53,10 @@ function Markdown({ text }: { text: string }) {
   return <div className="text-[13px] leading-relaxed">{blocks}</div>;
 }
 
-// The reply arrives as lines: one per figure the server reads, then the answer. A plain JSON reply (an error) also works.
+// The reply arrives as lines: {step} per figure the server reads, {delta} pieces of the answer text ({reset} clears them), then the
+// whole result, which replaces the partial text. A plain JSON reply (an error) also works.
 type Reply = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-async function readReply(res: Response, onStep: (name: string) => void): Promise<Reply> {
+async function readReply(res: Response, onStep: (name: string) => void, onText: (delta: string | null) => void): Promise<Reply> {
   if (!res.headers.get('content-type')?.includes('ndjson') || !res.body) return res.json();
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = '';
@@ -66,7 +67,10 @@ async function readReply(res: Response, onStep: (name: string) => void): Promise
     buffer = done ? '' : lines.pop() ?? '';
     for (const line of lines.filter(Boolean)) {
       const item = JSON.parse(line);
-      if (item.step) onStep(item.step); else return item;
+      if (item.step) onStep(item.step);
+      else if (typeof item.delta === 'string') onText(item.delta);
+      else if (item.reset) onText(null);
+      else return item;
     }
     if (done) throw new Error('the reply was cut off');
   }
@@ -83,6 +87,7 @@ export default function ChatPanel() {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [steps, setSteps] = useState<string[]>([]);
+  const [partial, setPartial] = useState(''); // the answer while it is being written (not stored)
   const [note, setNote] = useState<string | null>(null);
   const [unread, setUnread] = useState(0);
   const openRef = useRef(false);
@@ -99,6 +104,7 @@ export default function ChatPanel() {
     try { sessionStorage.setItem(STORE, JSON.stringify({ msgs, contents, sig })); } catch { /* ignore */ }
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [msgs, contents, sig]);
+  useEffect(() => { if (partial) endRef.current?.scrollIntoView(); }, [partial]);
 
   async function send(text: string) {
     if (!text.trim() || busy) return;
@@ -109,8 +115,11 @@ export default function ChatPanel() {
     setNote(null);
     try {
       setSteps([]);
+      setPartial('');
       const res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/x-ndjson' }, body: JSON.stringify({ message, contents, sig, asOf }) });
-      const j = await readReply(res, (name) => setSteps((s) => [...s, name]));
+      const j = await readReply(res, (name) => setSteps((s) => [...s, name]), (delta) => {
+        if (delta === null) { setSteps([]); setPartial(''); } else setPartial((p) => p + delta);
+      });
       if (!res.ok || j.error) throw new Error(String(j.error || `HTTP ${res.status}`));
       setContents(j.contents);
       setSig(j.sig ?? '');
@@ -123,7 +132,7 @@ export default function ChatPanel() {
     } catch (e) {
       if (!openRef.current) setUnread((u) => u + 1);
       setMsgs((m) => [...m, { role: 'assistant', text: `The AI could not answer (${e instanceof Error ? e.message : String(e)}). Press New chat for the rule-written buttons, which work without AI.`, error: true }]);
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setPartial(''); }
   }
 
   const sendRef = useRef(send);
@@ -193,8 +202,8 @@ export default function ChatPanel() {
                 {m.role === 'user' ? m.text : (
                   <div className={m.error ? 'text-bad' : m.notice ? 'rounded-lg border border-warn/40 bg-warn-bg p-2 text-warn' : ''}>
                     <Markdown text={m.text} />
-                    {m.model && <div className="mt-1 text-[10px] text-muted">Written by AI (the numbers come from the app) · {m.provider ? `${providerLabel(m.provider)} · ` : ''}{m.model}{m.cached ? ' · cached answer (same question, same date, data unchanged)' : ''} · tags: D = data, A = assumption, G = GHC experience, S = simulated</div>}
-                    {m.dataOnly && <div className="mt-1 text-[10px] text-muted">AI unavailable: numbers from the app&apos;s SQL, summary written by code · tags: D = data, A = assumption, G = GHC experience, S = simulated</div>}
+                    {m.model && <div className="mt-1 text-[10px] text-muted">Written by AI (the numbers come from the app) · {m.provider ? `${providerLabel(m.provider)} · ` : ''}{m.model}{m.cached ? ' · cached answer (same question, same date, data unchanged)' : ''} · tags: D = data, A = assumption, G = previous fest sponsorship experience, S = simulated</div>}
+                    {m.dataOnly && <div className="mt-1 text-[10px] text-muted">AI unavailable: numbers from the app&apos;s SQL, summary written by code · tags: D = data, A = assumption, G = previous fest sponsorship experience, S = simulated</div>}
                     {!m.error && !m.notice && (
                       <div className="mt-1 flex flex-wrap gap-2">
                         <button className="rounded border border-line px-2 py-0.5 text-[11px] font-semibold" onClick={() => { void navigator.clipboard?.writeText(m.text); }}>Copy</button>
@@ -222,7 +231,7 @@ export default function ChatPanel() {
                       <details className="mt-1 text-[11px] text-muted" data-testid="how-i-got-this">
                         <summary className="cursor-pointer font-semibold">How I got this ({m.toolCalls.length} tool call{m.toolCalls.length > 1 ? 's' : ''})</summary>
                         <div className="mt-1 space-y-1.5">
-                          <div>Evidence tags used: {(['D', 'A', 'S', 'G'] as const).filter((k) => m.text.includes(`[${k}]`)).map((k) => `[${k}]`).join(' ') || 'none in this answer'} · [D] dataset, [A] assumption, [S] simulated, [G] GHC experience</div>
+                          <div>Evidence tags used: {(['D', 'A', 'S', 'G'] as const).filter((k) => m.text.includes(`[${k}]`)).map((k) => `[${k}]`).join(' ') || 'none in this answer'} · [D] dataset, [A] assumption, [S] simulated, [G] previous fest sponsorship experience</div>
                           {m.toolCalls.map((t, i) => (
                             <div key={i} className="rounded border border-line bg-surface-2 p-1.5">
                               <div className="font-mono">{t.name}({Object.entries(t.args).filter(([k]) => k !== 'tasks').map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(', ')}) → {t.error ? `error: ${t.error}` : `${t.rows} row${t.rows === 1 ? '' : 's'}`}</div>
@@ -258,6 +267,7 @@ export default function ChatPanel() {
                 )}
               </div>
             ))}
+            {busy && partial && <div aria-live="off"><Markdown text={partial} /></div>}
             {busy && (
               <div className="text-xs text-muted" role="status">
                 {steps.length === 0 ? 'Choosing which figures to read…' : <ul>{steps.map((n, i) => <li key={i}>Read: {n.replace(/^(get|list)_/, '').replace(/_/g, ' ')}</li>)}<li>Writing the answer…</li></ul>}
