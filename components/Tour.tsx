@@ -104,7 +104,7 @@ export default function Tour() {
     setBusy(true); setErr(null);
     try {
       update({ before: facts.forecast_cash });
-      for (const b of facts.idle) await act('open_opportunity', { brand_id: b.brand_id, owner_id: b.owner_id, effective_at: `${D}T23:00:00+05:30` }, D);
+      await act('open_opportunities', { items: facts.idle.map((b) => ({ brand_id: b.brand_id, owner_id: b.owner_id, effective_at: `${D}T23:00:00+05:30` })) }, D);
       await load();
       router.refresh();
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }

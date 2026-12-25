@@ -110,6 +110,9 @@ const ACTIONS: Record<string, (a: Args) => { fn: RpcName; args: Args }> = {
   create_renewal_task: (a) => ({ fn: 'create_renewal_task', args: { p_opportunity_id: str(a.opportunity_id), p_as_of: str(a.as_of) ?? null } }),
 };
 const NEW_COPIES_PER_HOUR = 20;
+const MAX_BATCH = 30;
+// One database write per visitor request is slow when repeated, because each one is followed by a cache re-warm; a batch re-warms once.
+export const maxDuration = 60;
 
 export async function POST(req: Request) {
   try {
@@ -117,12 +120,19 @@ export async function POST(req: Request) {
     if (text.length > MAX_BODY_CHARS) return NextResponse.json({ error: 'Request too large' }, { status: 413 });
     const body = JSON.parse(text);
     const reset = body?.action === 'reset_demo';
-    const make = Object.hasOwn(ACTIONS, String(body?.action)) ? ACTIONS[body.action] : undefined;
+    // "open_opportunities" is the same write as "open_opportunity", for several brands in one request (the guided tour).
+    const batch = body?.action === 'open_opportunities';
+    const action = batch ? 'open_opportunity' : String(body?.action);
+    const make = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : undefined;
+    const items = batch && Array.isArray(body.args?.items) ? (body.args.items as Args[]) : [];
+    if (batch && (items.length === 0 || items.length > MAX_BATCH)) return NextResponse.json({ error: `A batch needs 1 to ${MAX_BATCH} items` }, { status: 400 });
     if (!make && !reset) return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
     const blocked = writeBlock();
     if (blocked) return NextResponse.json({ error: blocked }, { status: 403 });
     if (oversized(body.args)) return NextResponse.json({ error: 'Text is too long' }, { status: 413 });
-    if (await take(ipKey(clientIp(req.headers)) + '-w') > WRITE_HOURLY_LIMIT) return NextResponse.json({ error: 'Too many edits this hour. Try again later.' }, { status: 429 });
+    let used = 0;
+    for (let i = 0; i < (batch ? items.length : 1); i++) used = await take(ipKey(clientIp(req.headers)) + '-w'); // every item counts as an edit
+    if (used > WRITE_HOURLY_LIMIT) return NextResponse.json({ error: 'Too many edits this hour. Try again later.' }, { status: 429 });
     const visitor = await visitorScope();
     const sid = visitor.sid ?? crypto.randomUUID();
     const secure = new URL(req.url).protocol === 'https:';
@@ -135,7 +145,8 @@ export async function POST(req: Request) {
       return done;
     }
     if (!visitor.copy && await take(ipKey(clientIp(req.headers)) + '-s') > NEW_COPIES_PER_HOUR) return NextResponse.json({ error: 'Too many new demo sessions from this network this hour. Try again later.' }, { status: 429 });
-    const { fn, args } = make!(body.args ?? {});
+    const calls = (batch ? items : [body.args ?? {}]).map((a) => make!(a)); // all validated before any is written
+    const { fn, args } = calls[0];
     const actor = body?.args?.created_by === 'chatbot' ? 'chatbot draft, confirmed by web user' : 'web user';
     const asOf = typeof body?.asOf === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.asOf) ? body.asOf : DEFAULT_AS_OF;
     // Headline numbers before the edit: the last snapshot's "after" when it is for the same date (no extra query), else computed once.
@@ -145,16 +156,17 @@ export async function POST(req: Request) {
       const last = (await rpc<{ as_of: string; after: unknown }>('get_edit_snapshots', { p_limit: 1 }, was))[0];
       before = last && String(last.as_of).slice(0, 10) === asOf && last.after ? last.after : (await rpc('get_headline', { as_of: asOf }, was))[0] ?? null;
     } catch { before = null; }
-    const rows = await rpc(fn, args, { actor, asOf, sid });
+    const rows: unknown[] = [];
+    for (const c of calls) rows.push(...await rpc(c.fn, c.args, { actor, asOf, sid }));
     const now = { sid, copy: Date.now().toString(36) };
     // The write has answered. In the background: refill the cache entries the next page needs, then record what the edit changed
     // (headline numbers before and after) so the Copilot can explain it. Nothing here is on the request path.
-    const summary = `${String(body.action)}: ${Object.entries(args).filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object').map(([k, v]) => `${k.replace(/^p_/, '')}=${String(v).slice(0, 40)}`).join(', ')}`.slice(0, 300);
+    const summary = batch ? `open_opportunity: ${calls.length} brands` : `${String(body.action)}: ${Object.entries(args).filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object').map(([k, v]) => `${k.replace(/^p_/, '')}=${String(v).slice(0, 40)}`).join(', ')}`.slice(0, 300);
     after(async () => {
       await prewarm(asOf, now);
       try {
         const aft = (await rpc('get_headline', { as_of: asOf }, now))[0] ?? null;
-        await rpc('record_edit_snapshot', { p_as_of: asOf, p_action: String(body.action), p_summary: summary, p_before: before, p_after: aft }, now);
+        await rpc('record_edit_snapshot', { p_as_of: asOf, p_action: action, p_summary: summary, p_before: before, p_after: aft }, now);
       } catch { /* a missing snapshot only means the Copilot has no before/after for this edit */ }
     });
     const res = NextResponse.json({ ok: true, rows });

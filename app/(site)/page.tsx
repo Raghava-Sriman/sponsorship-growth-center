@@ -150,7 +150,7 @@ export default async function FrontPage({ searchParams }: { searchParams: Promis
                   ['Automated tests', evidence.tests.failed === 0 ? `${evidence.tests.passed} passed, run in three groups` : `${evidence.tests.passed} of ${evidence.tests.passed + evidence.tests.failed} passed, run in three groups`],
                   ['Mocked Copilot checks (scripted model, not a real AI)', `${evidence.mock.passed} of ${evidence.mock.total}`],
                 ]],
-                ['Real questions to a live AI model, latest run', [
+                ['Five real questions to a live AI model, one run before release', [
                   ['Test questions answered by the AI', `${evidence.copilot.answeredByAi} of ${evidence.copilot.asked}${evidence.copilot.fromCache ? ` (${evidence.copilot.fromCache} a saved answer)` : ''}`],
                   ['Fell back to figures only', String(evidence.copilot.dataOnly)],
                   ['Slowest answer', `${evidence.copilot.slowestSeconds} seconds`],
