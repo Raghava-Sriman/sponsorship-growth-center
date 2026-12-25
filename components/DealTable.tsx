@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { inr, istDate, label, pct } from '@/lib/format';
 import { searchable } from '@/lib/names';
-import { KindPill, Pill, TableWrap } from '@/components/ui';
+import { TableWrap } from '@/components/ui';
 import { StageChanger, TierPicker } from '@/components/pipeline';
 
 export type DealRow = {
@@ -14,7 +14,7 @@ export type DealRow = {
 // Next action by stage [A]: one plain instruction on every deal.
 const NEXT: Record<string, string> = {
   prospecting: 'Send the first message', contacted: 'Send the proposal', proposal_sent: 'Follow up and negotiate',
-  negotiating: 'Get the MoU signed', partner_confirmed: 'Check the invoice and collect', lost: 'Log the reason', withdrawn: 'Log the reason',
+  negotiating: 'Get the agreement signed', partner_confirmed: 'Check the invoice and collect', lost: 'Log the reason', withdrawn: 'Log the reason',
 };
 type Key = 'name' | 'value' | 'chance' | 'owner' | 'age' | 'stage';
 const STAGE_ORDER = ['negotiating', 'proposal_sent', 'contacted', 'prospecting', 'partner_confirmed', 'lost', 'withdrawn'];
@@ -49,30 +49,29 @@ export default function DealTable({ rows, asOf, maxH = '38rem' }: { rows: DealRo
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search deal, brand, owner, stage" aria-label="Search deals" className="w-64 text-sm" />
-        <span className="text-xs text-muted">{view.length} of {rows.length} deals. Owner search works with either name.</span>
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search deal, brand, owner, stage" aria-label="Search deals" className="w-64 max-w-full" />
+        <span className="text-xs text-muted" role="status">{q.trim() ? <b className="text-ink">Filtered by &ldquo;{q.trim()}&rdquo;: {view.length} of {rows.length} deals</b> : `${rows.length} deals`}</span>
+        {q.trim() && <button className="btn" onClick={() => setQ('')}>Clear filter</button>}
       </div>
       <TableWrap maxH={maxH}>
         <table className="data">
-          <thead><tr>{th('name', 'Deal')}<th>Source</th><th>Support</th>{th('value', 'Value', 'r')}
-            {th('chance', 'Chance by event', 'r', 'Chance this open deal signs before the event, from the one forecast engine (same number in Copilot and the forecast)')}
-            {th('owner', 'Owner')}{th('age', 'Stage age (days)', 'r', 'Days since the last stage change')}{th('stage', 'Stage')}<th>Next action</th><th>2026 tier</th></tr></thead>
+          <thead><tr>{th('name', 'Deal')}<th>Next action</th>{th('value', 'Value', 'r')}
+            {th('chance', 'Chance of closing', 'r', 'Chance this open deal signs before the event, from the one forecast engine (same number in Copilot and the forecast)')}
+            {th('owner', 'Owner')}{th('age', 'Days in stage', 'r', 'Days since the last stage change')}{th('stage', 'Stage')}<th>2026 tier</th></tr></thead>
           <tbody>
-            {view.length === 0 && <tr><td colSpan={10} className="text-muted">No deals match. Clear the search to see all {rows.length}.</td></tr>}
+            {view.length === 0 && <tr><td colSpan={8} className="text-muted">No deals match. Clear the search to see all {rows.length}.</td></tr>}
             {view.map((o) => (
               <tr key={o.opportunity_id}>
-                <td><div className="font-medium">{o.opportunity_name}</div><div className="text-xs text-muted">{o.opportunity_id} · {o.industry}</div>
+                <td><div className="font-medium">{o.opportunity_name}</div><div className="text-xs font-normal text-muted">{o.opportunity_id} · {o.industry} · {o.kind} {o.sponsor_campaign_id}{o.support_type === 'cash' ? '' : ' · in-kind'}</div>
                   {o.expected_sign_date && o.is_open && <div className="text-[11px] text-muted">expected sign {istDate(o.expected_sign_date)}</div>}
                   {o.close_reason && !o.is_open && <div className="text-[11px] text-bad">{label(o.stage)}: {o.close_reason}</div>}</td>
-                <td><div className="flex items-center gap-1"><KindPill kind={o.kind} /><span className="text-xs">{o.sponsor_campaign_id}</span></div></td>
-                <td>{o.support_type === 'cash' ? 'cash' : <Pill>in-kind</Pill>}</td>
+                <td>{o.is_open && o.days_since_change >= 14 ? <b className="text-bad">Quiet {o.days_since_change} days. </b> : null}{NEXT[o.stage] ?? '–'}</td>
                 <td className="r">{o.confirmed_value_inr ? <>{inr(o.confirmed_value_inr)}<div className="text-[10px] text-muted">confirmed</div></> : <>{inr(o.proposed_value_inr)}<div className="text-[10px] text-muted">{['prospecting', 'contacted'].includes(o.stage) ? 'estimate' : 'proposed'}</div></>}</td>
                 <td className="r">{o.is_open && o.chance !== null ? pct(o.chance) : '–'}</td>
                 <td className="whitespace-nowrap">{o.owner_name}</td>
                 <td className={`r ${o.is_open && o.days_since_change >= 14 ? 'font-semibold text-bad' : ''}`}>{o.days_since_change}</td>
                 <td><StageChanger opportunityId={o.opportunity_id} stage={o.stage} asOf={asOf} /></td>
-                <td className="text-xs">{o.is_open && o.days_since_change >= 14 ? <b className="text-bad">Review: stale. </b> : null}{NEXT[o.stage] ?? '–'}</td>
-                <td><TierPicker opportunityId={o.opportunity_id} tier={o.tier} addon={o.addon} asOf={asOf} /></td>
+                <td className="minor"><TierPicker opportunityId={o.opportunity_id} tier={o.tier} addon={o.addon} asOf={asOf} /></td>
               </tr>
             ))}
           </tbody>

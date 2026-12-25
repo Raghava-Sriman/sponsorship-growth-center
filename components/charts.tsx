@@ -11,7 +11,7 @@ export function FunnelBars({ steps }: { steps: { label: string; value: number; d
         <div key={s.label} role="listitem" className="grid grid-cols-[9.5rem_1fr] items-center gap-3"
           onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
           <div className="text-xs font-medium text-muted">{s.label}</div>
-          <div className="relative h-7">
+          <div className="relative mr-14 h-7">
             <div className="h-full rounded-r-[4px] transition-opacity"
               style={{ width: `${Math.max(1.5, (s.value / max) * 100)}%`, background: `var(--funnel-${Math.min(i + 1, 5)})`,
                        opacity: hover === null || hover === i ? 1 : 0.55 }} />

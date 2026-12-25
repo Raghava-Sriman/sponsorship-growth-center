@@ -3403,7 +3403,7 @@ language sql stable as $$
   ),
   cand as (
     select g.k kind,
-           case g.k when 'idle' then 'Send proposals to ' || g.n || ' idle warm brand' when 'stale' then 'Move or close ' || g.n || ' stale deal'
+           case g.k when 'idle' then 'Send proposals to ' || g.n || ' interested brand' when 'stale' then 'Move or close ' || g.n || ' quiet deal'
                 when 'close' then 'Get a yes or no on ' || g.n || ' stalled negotiation'
                 else 'Chase ' || g.n || ' unpaid invoice' end || case when g.n > 1 then 's' else '' end || case g.k when 'payment' then ' (simulated)' else '' end title,
            case g.k when 'idle' then 'Qualified brands with no deal yet. Worth about ' || round(iw.deals, 1) || ' signed deals (₹' || to_char(round(iw.signed / 100000, 1), 'FM990.0') || 'L). '

@@ -1,9 +1,9 @@
-import bank from '../../tests/results/chat-bank.json';
-import mock from '../../tests/results/chat-mock.json';
-import evals from '../../tests/results/evals.json';
-import live from '../../tests/results/live-proof.json';
-import live2 from '../../tests/results/live-proof-2.json';
-import live3 from '../../tests/results/live-proof-3.json';
+import bank from '../../../tests/results/chat-bank.json';
+import mock from '../../../tests/results/chat-mock.json';
+import evals from '../../../tests/results/evals.json';
+import live from '../../../tests/results/live-proof.json';
+import live2 from '../../../tests/results/live-proof-2.json';
+import live3 from '../../../tests/results/live-proof-3.json';
 import { Card, Note, PageHeader, Pill, TableWrap } from '@/components/ui';
 import { displayText } from '@/lib/names';
 

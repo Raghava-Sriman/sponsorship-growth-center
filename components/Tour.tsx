@@ -19,17 +19,17 @@ const write = (s: State) => { try { sessionStorage.setItem(KEY, JSON.stringify(s
 
 type Step = { title: string; route: string; target: string; text: (f: Facts, s: State) => string };
 const STEPS: Step[] = [
-  { title: 'The team is behind', route: '/', target: 'status',
+  { title: 'The team is behind', route: '/dashboard', target: 'status',
     text: (f) => `It is 15 March. ${f.signed} of ${f.goal} sponsor deals are signed, ${f.days_left} days remain, and the forecast ends near ${Math.round(f.forecast_deals)}.` },
-  { title: 'Interested brands are waiting', route: '/', target: 'top-actions',
+  { title: 'Interested brands are waiting', route: '/dashboard', target: 'top-actions',
     text: (f) => f.idle.length
       ? `The first action: ${f.idle.length} brands that already showed interest have no proposal. Sending them is worth about ${lakh(f.idle_value)} to the forecast.`
       : 'Every interested brand already has a proposal in your copy. Use "Reset demo" above to start again.' },
-  { title: 'The tool drafts the tasks', route: '/', target: 'top-actions',
+  { title: 'The tool drafts the tasks', route: '/dashboard', target: 'top-actions',
     text: () => 'Press "Create task" on the first action. You see a draft, one task per owner. Nothing is saved until you press Confirm.' },
   { title: 'Each task has an owner', route: '/tasks', target: 'task-list',
     text: () => 'The confirmed tasks are here with owners and due dates. They are saved in your own copy of the demo; other visitors do not see them.' },
-  { title: 'Send the proposals, see the forecast move', route: '/', target: 'forecast',
+  { title: 'Send the proposals, see the forecast move', route: '/dashboard', target: 'forecast',
     text: (f, s) => s.before !== null && !f.idle.length
       ? `Forecast cash before the fest: ${lakh(f.forecast_cash)}, up from ${lakh(s.before)}. A task does not move the forecast; a proposal does.`
       : `Forecast cash before the fest is ${lakh(f.forecast_cash)}. Tasks do not change it. Record the proposals as sent to see what does.` },
@@ -38,7 +38,7 @@ const STEPS: Step[] = [
 export function TourButton({ label = 'Show me how it works (5 steps)' }: { label?: string }) {
   return (
     <button type="button" data-tour="tour-launcher" onClick={() => window.dispatchEvent(new Event('sgc-tour'))}
-      className="rounded-md border border-line px-3 py-1.5 text-sm font-semibold hover:border-accent">{label}</button>
+      className="btn">{label}</button>
   );
 }
 

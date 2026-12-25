@@ -19,14 +19,31 @@ export async function POST(req: Request) {
     if (!sid) sid = crypto.randomUUID();
     // Forcing a provider or a failure is for local tests only: on a deployment it would skip the visitor limit.
     const tests = !isDeployed();
-    const result = await chat({
-      contents: verifyContents(body.contents, body.sig), message, asOf: body.asOf, sid, ip: ipKey(clientIp(req.headers)),
+    const ask = (onStep?: (name: string) => void) => chat({
+      contents: verifyContents(body.contents, body.sig), message, asOf: body.asOf, sid: sid!, ip: ipKey(clientIp(req.headers)), onStep,
       provider: tests && typeof body.provider === 'string' ? body.provider : undefined,
       mockFail: tests && Array.isArray(body.mockFail) ? body.mockFail.map(String) : undefined,
     });
-    const contents = trimHistory(result.contents);
-    const res = NextResponse.json({ ...result, contents, sig: signContents(contents) });
-    if (fresh) res.cookies.set('sgc_sid', sid, { path: '/', httpOnly: true, sameSite: 'lax', maxAge: 60 * 60 * 24 * 30 });
+    const reply = (result: Awaited<ReturnType<typeof chat>>) => {
+      const contents = trimHistory(result.contents);
+      return { ...result, contents, sig: signContents(contents) };
+    };
+    const setSession = fresh ? `sgc_sid=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}` : null;
+    if (req.headers.get('accept')?.includes('application/x-ndjson')) {
+      // One line per figure read, then the answer, so the visitor can watch what it is doing.
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(controller) {
+          const send = (item: unknown) => controller.enqueue(encoder.encode(`${JSON.stringify(item)}\n`));
+          try { send(reply(await ask((step) => send({ step })))); }
+          catch (e) { send({ error: e instanceof Error ? e.message : String(e) }); }
+          controller.close();
+        },
+      });
+      return new Response(stream, { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store', ...(setSession ? { 'set-cookie': setSession } : {}) } });
+    }
+    const res = NextResponse.json(reply(await ask()));
+    if (setSession) res.headers.append('set-cookie', setSession);
     return res;
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });

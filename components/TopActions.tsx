@@ -27,24 +27,29 @@ function TopActions({ rows, asOf, review, ownerId, myDeals }: { rows: R[]; asOf:
   const own = ownerId && actions.length === 0 ? [...myDeals].sort((a, b) => Number(b.is_red) - Number(a.is_red) || Number(b.at_risk_t30) - Number(a.at_risk_t30)).slice(0, 3) : [];
   return (
     <div id="decision" className="scroll-mt-28">
-    <Card tour="top-actions" title={ownerId ? 'Your top 3 actions' : 'Top 3 actions this week'}
-      subtitle="Ranked by the rupees of cash before the fest that depend on each one, using the same arithmetic as the forecast. Create task shows a draft first.">
-      {actions.length === 0 && own.length === 0 ? <p className="text-sm text-muted">No open actions on this date. Check the deadlines page or move to next week.</p> : (
+    <Card tour="top-actions" title={ownerId ? 'Your top 3 actions' : 'Do these first'}
+      subtitle="Ranked by the cash before the fest that depends on each, worked out the same way as the forecast.">
+      {actions.length === 0 && own.length === 0 ? <p className="text-sm text-muted">Nothing needs action on this date. Look at <Link className="font-semibold text-accent" href={withAsOf('/deadlines', asOf)}>the deadlines</Link>, or move the date on a week.</p> : (
         <ol className="divide-y divide-line">
-          {actions.map((a) => (
-            <li key={a.rank} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+          {actions.map((a, i) => (
+            <li key={a.rank} className="grid gap-x-6 gap-y-2 py-4 sm:grid-cols-[1fr_11rem]">
               <div>
-                <b>{a.rank}. {a.title}</b> <span className="text-xs text-muted">· {a.owner_name ?? 'unassigned'}</span>
-                <div className="num mt-0.5 font-semibold" title={IMPACT_RULE[String(a.impact)]}>
-                  {a.expected_cash_inr === null ? 'Cash effect not estimated' : <>{a.impact === 'adds' ? '+' : ''}{lakh(a.expected_cash_inr)} {IMPACT_TEXT[String(a.impact)]} <span className="text-[10px] font-normal text-muted">[A]</span></>}
-                </div>
-                <div className="text-xs text-muted">{a.detail}. About {a.hours} h of work [G]; {a.days_to_deadline} days to {a.next_deadline}.
-                  {Array.isArray(a.linked) && a.linked.length > 0 && <span title={a.linked.join(', ')}> Records: {a.linked.slice(0, 4).join(', ')}{a.linked.length > 4 ? ` and ${a.linked.length - 4} more` : ''}.</span>}
-                </div>
+                <h3 className="text-base font-bold">{a.rank}. {a.title}</h3>
+                <p className="mt-1 text-sm">{a.detail}.</p>
+                <p className="mt-1 text-xs text-muted">For {a.owner_name ?? 'no owner yet'}.</p>
               </div>
-              <div className="flex items-center gap-2">
-                <Link href={withAsOf(a.link ?? '/pipeline', asOf)} className="text-xs font-semibold text-accent underline">Open →</Link>
-                <TaskDraftButton small label="Create task" tasks={tasksFor(a)} />
+              <div className="sm:text-right" title={IMPACT_RULE[String(a.impact)]}>
+                {a.expected_cash_inr === null ? <span className="text-sm text-muted">Cash effect not estimated</span> : (
+                  <><span className="num block text-2xl font-bold">{a.impact === 'adds' ? '+' : ''}{lakh(a.expected_cash_inr)}</span><span className="text-xs text-muted">{IMPACT_TEXT[String(a.impact)]} (estimate)</span></>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+                <TaskDraftButton small={i > 0} label="Create task" tasks={tasksFor(a)} />
+                <Link href={withAsOf(a.link ?? '/pipeline', asOf)} className="btn">See the records</Link>
+                <details className="text-xs text-muted">
+                  <summary>Effort and record numbers</summary>
+                  <p className="mt-1">About {a.hours} hours of work (from the builder&rsquo;s own sponsorship records).{Array.isArray(a.linked) && a.linked.length > 0 ? ` Records: ${a.linked.join(', ')}.` : ''}</p>
+                </details>
               </div>
             </li>
           ))}

@@ -1,5 +1,3 @@
-<p align="left"><img src="public/logo.svg" alt="SponsorOS logo" width="72" /></p>
-
 # SponsorOS
 
 **From prospect to payment.** Sponsorship intelligence · Growth analytics · AI-assisted execution.
@@ -47,7 +45,7 @@ A **workspace switch** in the header separates the **2025 replay** (every page t
 
 | Group | Page | What it shows |
 |---|---|---|
-| Pre-launch | Plan | `sponsor_model_v5.py` live in SQL: 2025 / Low / Base / Stretch, the renewal-rate dependency, stacked contributions, each bet alone with its score, hours vs capacity (weeks input), ceiling = min(inventory, hours), tiers and inventory, budget, team of 10, payment-terms input and test, what-if, editable assumptions |
+| Pre-launch | Plan | the 2026 model live in SQL: 2025 / Low / Base / Stretch, the renewal-rate dependency, stacked contributions, each bet alone with its score, hours vs capacity (weeks input), ceiling = min(inventory, hours), tiers and inventory, budget, team of 10, payment-terms input and test, what-if, editable assumptions |
 | | 2025 Review and Replay | Weekly slider from 20 Jan to 12 Apr 2025: pace, every flag, the top action, what happened next; first week each rule fired; team-hours saved |
 | | Data checks | 27 live pass/fail checks (every data trap and every expected value in the test bank) and the loader's import log. The app offers no dataset upload or download |
 | During | Command center | Cash first: cash received before the fest [S], forecast cash, gap vs Base and gap vs Stretch; then deals vs pace, the top actions this week (cash at stake, hours, urgency, why, linked records); team table or "my work" by role; targets; audience; pace; forecast with the stage rates used; funnel (prospects → qualified → proposals → signed → cash collected); cash contracted / scheduled / collected; slide-3 flags; trends; warm vs cold |
@@ -67,97 +65,30 @@ A **workspace switch** in the header separates the **2025 replay** (every page t
 
 ---
 
-## How to use the app
+## The problem
+A college fest has to sign sponsors and collect their money before a fixed date. Teams chase quiet deals while interested brands wait for a proposal, and count a signature as money in hand.
 
-**What it is for.** SponsorOS is a command center for the sponsorship team of CampusFest. It tells the team where the sponsor funnel stands against the target (28 confirmed partnerships, cash in before the fest), where deals are stuck, and what to do this week. It is built for the team, not for sponsors. An analyst panel ("Ask the analyst", bottom right of every page) answers questions from the same numbers.
+## The approach
+A weekly loop: Measure, Diagnose, Decide, Execute, Verify. The front page (`/`) explains it on one worked example. `/dashboard` gives one status sentence, deals signed, cash received, days left, the three actions ranked by the cash that depends on each, and the forecast.
 
-Open the live app, keep the **As of** date at 15 Mar 2025 (the default), and use the **Demo: switch role** menu at the top to move between roles. There is no login; the role only changes what you see.
+## Forecast method
+Deals already signed, plus each open deal's chance of closing before the fest (past win rate for its stage and source, shrunk toward 60%, times a stage factor, times the share of past wins that landed in the time left). Cash adds money received, signed money due in time and the expected part of open cash deals. The app's `/forecast` page gives the formula, the assumptions, a week-by-week check against 2025 and where it is wrong: it is about 90% low in early February and up to 15% high in late March.
 
-### Walkthrough by role
+## AI safeguards
+- Code computes every figure in SQL; the model chooses which to read and explains them. Each answer lists the tools and records used.
+- Task drafts are saved only on Confirm. Nothing is sent outside the app.
+- One question has a 30 second limit, after which the app answers with its own figures.
+- Text from records is treated as data, not instructions. API keys stay on the server.
+- Visitors edit a private copy of the data that expires after a day.
 
-**Sponsorship head** (role "Sponsorship head"). You see everyone, so you start from the totals and the exceptions.
-1. **Command center** (`/`): north star (cash received before the fest, simulated), forecast to event day, open pipeline, days left, then **Top 3 actions this week** and the **team table** (brands, open deals, confirmed, done/planned this week, completion %, overdue, deals that missed T-30, red deadlines, team totals vs plan). The head sees counts per person, not individual task lists.
-2. **Campaigns**: which sources to scale, change or stop. **Initiatives**: the five bets with their red / amber / green flags.
-3. **Deadlines**: a bar per open deal with T-40, T-35, T-30 and T-7 markers. A banner appears when too many deals are red.
+## Test results
+`npm test` covers metrics, no-future-data, sessions, security and pages. `scripts/journey.mjs` walks front page to reset at 390 and 1440 px, `scripts/crawl.mjs` follows links, presses buttons and tabs through every page, `scripts/copilot-check.mjs` asks real questions. The latest counts are shown on the front page and saved in `lib/evidence.json`.
 
-![Command center, head view](docs/screenshots/home-head.png)
-![Deadlines](docs/screenshots/deadlines-head.png)
-![Campaigns](docs/screenshots/campaigns-head.png)
+## Synthetic data and limits
+The sponsorship and attendee datasets are synthetic and were provided by RISA; CampusFest is fictional. Payments, costs and deliverables are simulated. This is an independent project with no endorsement implied. There is no sign-in. One season of 24 signed deals is all the forecast has. The AI runs on free tiers and can be slow or unavailable. Some hour and collection-rate assumptions come from the builder's own sponsorship records and are tagged [G].
 
-**Account owner** (for example "Owner: Russel"; owns opportunities). You see only your own work.
-- **My to-dos** on the home page: your open tasks plus items the rules suggest (proposal not sent 5 days after qualifying, deal past T-30 and not confirmed, cash due before T-7 not received). **Accept** turns a suggestion into a task; **Dismiss** hides it.
-- **Pipeline**: your deals, with stage, value and days since the last change.
-
-![Home, account owner view with My to-dos](docs/screenshots/home-account-owner.png)
-![Tasks, account owner](docs/screenshots/todos-account-owner.png)
-
-**Brand owner** (for example "Owner: Prem"; owns brands, no opportunities yet). Your to-dos are hand-offs: a brand that has been qualified for more than 5 days with no opportunity should be given to an account owner.
-
-![Home, brand owner view](docs/screenshots/home-brand-owner.png)
-
-### How to
-
-| Task | Where and what to do |
-|---|---|
-| Add a deal | **Pipeline** > **New deal** (or the **+** button on the home page). Pick an existing brand (type to search) or create one (name, industry, brand owner; a duplicate name is rejected). Choose the campaign, tier (60k / 95k / 1.5L / 2.5L or a custom value), cash or in-kind, account owner, stage and expected sign date. New records get a **U** prefix (UB brand, UO opportunity). Gold and Title tiers allow one sponsor per category. |
-| Move a stage | **Pipeline**, stage menu on the deal's row. This adds a new history row dated to the as-of date; nothing old is overwritten. Choosing lost or withdrawn asks for a reason. |
-| Mark a payment received | **Payments**, edit the invoice: received amount and date. Payments are simulated. |
-| Accept a to-do | Owner view, **My to-dos**, **Accept** (becomes a task with source "rule") or **Dismiss**. Tick the checkbox to complete a task. |
-| Ask the analyst | Click **Ask the analyst**. Try "Why are we behind on partnerships?", then "What should we do this week?". It drafts tasks but never saves them; you confirm. |
-| Change an assumption | **Plan**, the assumptions table: edit a value and the 2026 plan recalculates. |
-| Reset the demo data | **Edit log** > **Reset demo data**, type RESET. This removes every change made in the app and restores the seeded data. |
-
-![Pipeline](docs/screenshots/pipeline-head.png)
-![Plan](docs/screenshots/plan-head.png)
-
-### What is real and what is simulated
-
-Every number carries a tag in the analyst's answers: **[D]** from the dataset (Sponsor_Dataset.xlsx), **[A]** an assumption or model output (the 2026 plan, close rates, thresholds), **[S]** simulated.
-
-- **Simulated** (labelled "simulated, not source data" on screen): `payments` (one invoice per confirmed cash deal, due 21 days later; see "Simulated payments rule"), `costs` and `budgets`, `deliverables`, and the demo role.
-- **Dataset** (read-mostly): brands, contacts, campaigns, interactions, qualification history, opportunities and their history, activations, targets, event.
-- **Yours**: tasks, dismissed to-dos, and any history rows, brands or opportunities you add (U-prefixed). Reset removes them.
-- Confirmed value is a **reported** value, not cash received. In-kind never counts as cash. Activations are associations, not proof of uplift.
-
-### Glossary
-
-| Term | Meaning |
-|---|---|
-| T-40, T-35, T-30, T-7 | Days before the event (12 Apr 2025, 10:00): T-40 last day to send a proposal, T-35 sign-by date (so net-14 cash falls due before the fest), T-30 MoU lock (deal must be confirmed), T-7 cash chase (unpaid cash becomes red). |
-| Prospect | A brand with a first outreach, introduction or web-inbound touch. |
-| Qualified | The latest qualification version of a brand is "qualified". |
-| Idle qualified brand | Qualified, but no opportunity yet. |
-| Opportunity | A deal with a stage: prospecting, contacted, proposal_sent, negotiating, partner_confirmed, lost, withdrawn. |
-| Warm / cold | Warm: introductions and web inbound (SC02, SC04, SC05). Cold: email and LinkedIn outreach (SC01, SC03, SC06). |
-| Review mode | Any date after the event (13 Apr 2025): the app shows results only and makes no recommendations or tasks. |
-| As-of date | The app shows the state of the data at the end of that day (IST): the latest history version on or before it, and only interactions that had already happened. |
-
-### How data flows
-
-```mermaid
-flowchart LR
-  X[Sponsor_Dataset.xlsx<br/>Attendee_Dataset.xlsx] -->|seed: dedupe on stable IDs| P[(Postgres tables)]
-  P --> V[Views and SQL functions<br/>as-of snapshots, metrics, flags, forecast]
-  V --> W[Pages<br/>command center, pipeline, deadlines, ...]
-  V --> C[Analyst tools<br/>the model calls SQL, never reads tables]
-  W -->|edit: stage, payment, task, new deal| A[Server routes]
-  C -->|draft tasks, you confirm| A
-  A -->|insert history rows, never overwrite| P
-  A --> L[(Edit log)]
-```
-
-For the reasoning behind the rules and every judgment call, see [DECISIONS.md](DECISIONS.md).
-
-## Guided tour
-Click **Guided tour** in the header (or **Start the tour** on the welcome card shown on the first visit). A docked panel opens at the bottom right; it never covers the navigation, collapses to its header, and moves left when the analyst panel is open. Each step shows **Why this matters**, **Do this** (with a button that performs the action or puts the question in the chat input), **You should see** (values computed from the live data by `/api/tour`, so they stay right after edits), a spotlight outline on the target, and Step N of M with Back, Skip and Exit. Steps that need you advance by themselves when the action happens (an answer arrives, tasks are confirmed, a stage is saved, a payment is marked, a deal is added). Tour state lives in the browser only. Every page also has a **?** button (what the page is for, the decision it supports, the first thing to do).
-
-| Journey | Steps |
-|---|---|
-| **Head's Monday review** (15 Mar 2025, head role) | 1 Command center: 17 of 28, pace 89%, ₹3,15,000 [S] received → 2 ask "Why are we behind on partnerships?" → 3 Team page: Prem owns 126 of 180 brands and 0 open opportunities (brands stall at the handoff) → 4 Pipeline: rebalance to Russel 6 / Sagar 3 / Sunitha 2 → 5 "Create tasks for them", Confirm → 6 the Tasks page → 7 the 7-day rate moves only when proposals go out (send one proposal) → 8 move O032 to confirmed: 17 → 18 and the forecast updates → 9 "How much cash is in hand?" ([S]) → 10 "Which sponsor has the biggest marketing budget?" (the data can't answer) → 11 Plan page: 14.0 / 16.4 / 28.3 as in the deck |
-| **Prem's handoff, then Russel's deadlines and payments** | Prem: accept a handoff to-do → Russel: red deadlines and alerts → mark a payment received (cash updates) → add a new deal (the funnel counts it) |
-| **Test the analyst** | a number (17 of 28), a comparison (warm vs cold), a follow-up ("and by value?" = the total ₹15.1L), a what-if (close rate 40%: Base ₹11.0L), a question the data can't answer, and an injection attempt (refused; tasks unchanged). Each step shows what a correct answer looks like |
-
-`node scripts/tour-test.mjs <url>` runs all three journeys in headless Edge and checks every "You should see" value, the analyst's answer on chat steps, the spotlight and the step-change time; results in `tests/results/tour-test.md`.
+## Using it
+Open `/`, press **See this week's decision**. The bar has This week, Deals, Tasks, Brief and More; **Viewing as** and **As of** choose whose work and which date. **Show me how it works** is a five-step tour that starts only when clicked, can be skipped at any step, and ends by recording proposals so the forecast moves. **Ask Copilot** offers rule-written buttons first and the AI below them.
 
 ## Speed (production)
 Measured with `node scripts/perf.mjs <url> <label>` (each page loaded 3 times from the client: the first is "cold" and may include a function cold start; "warm" is the faster of the next two) and `/api/perf` (every read RPC timed from inside the Vercel function, with a `Server-Timing` header).

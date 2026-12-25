@@ -612,7 +612,7 @@ function recordsUsed(result: unknown, out = new Set<string>()): string[] {
 }
 
 // One whole question on one provider, from the original history.
-async function attempt(provider: Provider, base: Content[], message: string, day: string): Promise<Attempt> {
+async function attempt(provider: Provider, base: Content[], message: string, day: string, onStep?: (name: string) => void): Promise<Attempt> {
   const history: Content[] = structuredClone(base);
   history.push({ role: 'user', parts: [{ text: message }] });
   const turnStart = history.length - 1;
@@ -637,6 +637,7 @@ async function attempt(provider: Provider, base: Content[], message: string, day
       const before = ctx.cache.size;
       try {
         const cctx: Ctx = { ...ctx, fns: new Set<string>() };
+        onStep?.(name);
         const result = withMoneyText(await runTool(name, args, cctx));
         const rows = Array.isArray((result as { rows?: unknown[] }).rows) ? (result as { rows: unknown[] }).rows.length : 1;
         toolCalls.push({ name, args, rows, cached: ctx.cache.size === before && name !== 'propose_tasks' && name !== 'describe_schema',
@@ -672,7 +673,7 @@ export type ChatResult = {
 
 const GEMINI_QUOTA_MESSAGE = 'SponsorOS Copilot has used up its free Gemini quota for today (Google allows 20 requests per model per day on the free tier). Every dashboard, flag and page still works. Try again after the daily reset (about 13:30 IST), or add a billed Gemini key to lift the limit.';
 
-export async function chat({ contents, message, asOf, provider, sid, ip, mockFail }: { contents: Content[]; message: string; asOf?: string; provider?: string; sid?: string; ip?: string; mockFail?: string[] }): Promise<ChatResult> {
+export async function chat({ contents, message, asOf, provider, sid, ip, mockFail, onStep }: { onStep?: (name: string) => void; contents: Content[]; message: string; asOf?: string; provider?: string; sid?: string; ip?: string; mockFail?: string[] }): Promise<ChatResult> {
   const day = isDate(asOf) ? String(asOf) : DEFAULT_AS_OF;
   const base: Content[] = Array.isArray(contents) ? contents.slice(-80) : [];
   while (base.length && !(base[0].role === 'user' && base[0].parts?.some((p) => typeof p.text === 'string'))) base.shift();
@@ -708,7 +709,7 @@ export async function chat({ contents, message, asOf, provider, sid, ip, mockFai
   // One overall limit: without it, several slow providers in a row kept a visitor waiting for two minutes.
   let timer: ReturnType<typeof setTimeout> | undefined;
   const run = await Promise.race([
-    runFallback(order, (p) => { if (failing.includes(p)) throw new ProviderError('quota', `${budgetAlias(p)} 429 (mock)`, 429); return attempt(p, base, message, day); },
+    runFallback(order, (p) => { if (failing.includes(p)) throw new ProviderError('quota', `${budgetAlias(p)} 429 (mock)`, 429); return attempt(p, base, message, day, onStep); },
       (f) => console.log(`[chat] provider ${budgetAlias(f.provider)} failed (${f.kind}): ${f.message.slice(0, 160)}`)),
     new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), Number(process.env.CHAT_BUDGET_MS) || 30_000); }),
   ]).finally(() => clearTimeout(timer));

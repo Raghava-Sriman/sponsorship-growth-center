@@ -53,6 +53,25 @@ function Markdown({ text }: { text: string }) {
   return <div className="text-[13px] leading-relaxed">{blocks}</div>;
 }
 
+// The reply arrives as lines: one per figure the server reads, then the answer. A plain JSON reply (an error) also works.
+type Reply = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+async function readReply(res: Response, onStep: (name: string) => void): Promise<Reply> {
+  if (!res.headers.get('content-type')?.includes('ndjson') || !res.body) return res.json();
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    buffer += value ?? '';
+    const lines = buffer.split('\n');
+    buffer = done ? '' : lines.pop() ?? '';
+    for (const line of lines.filter(Boolean)) {
+      const item = JSON.parse(line);
+      if (item.step) onStep(item.step); else return item;
+    }
+    if (done) throw new Error('the reply was cut off');
+  }
+}
+
 export default function ChatPanel() {
   const router = useRouter();
   const sp = useSearchParams();
@@ -63,6 +82,7 @@ export default function ChatPanel() {
   const [sig, setSig] = useState('');
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [steps, setSteps] = useState<string[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const [unread, setUnread] = useState(0);
   const openRef = useRef(false);
@@ -88,9 +108,10 @@ export default function ChatPanel() {
     const message = note ? `[App note: ${note}]\n${text}` : text;
     setNote(null);
     try {
-      const res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message, contents, sig, asOf }) });
-      const j = await res.json();
-      if (!res.ok || j.error) throw new Error(j.error || `HTTP ${res.status}`);
+      setSteps([]);
+      const res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/x-ndjson' }, body: JSON.stringify({ message, contents, sig, asOf }) });
+      const j = await readReply(res, (name) => setSteps((s) => [...s, name]));
+      if (!res.ok || j.error) throw new Error(String(j.error || `HTTP ${res.status}`));
       setContents(j.contents);
       setSig(j.sig ?? '');
       if (!openRef.current) setUnread((u) => u + 1);
@@ -132,9 +153,9 @@ export default function ChatPanel() {
   return (
     <>
       {!open && (
-        <button data-tour="chat-button" onClick={() => setOpen(true)} aria-label={unread ? `Open SponsorOS Copilot (${unread} unread repl${unread > 1 ? 'ies' : 'y'})` : 'Open SponsorOS Copilot'}
-          className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-accent-strong px-4 py-3 text-sm font-semibold text-white shadow-lg">
-          <span aria-hidden>✦</span> {busy ? 'Copilot is working…' : 'Ask Copilot'}
+        <button data-tour="chat-button" onClick={() => setOpen(true)} aria-label={unread ? `Ask Copilot (${unread} unread repl${unread > 1 ? 'ies' : 'y'})` : undefined}
+          className="btn btn-primary fixed right-3 top-2.5 z-40 shadow-lg sm:bottom-5 sm:right-5 sm:top-auto">
+          {busy ? 'Working…' : 'Ask Copilot'}
           {unread > 0 && (
             <span data-testid="chat-unread" className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-bad px-1 text-[11px] font-bold text-white ring-2 ring-surface">
               {unread}
@@ -215,19 +236,19 @@ export default function ChatPanel() {
                     {m.drafts?.map((d, di) => (
                       <div key={d.draft_id} className="mt-2 rounded-lg border border-line bg-surface-2 p-2">
                         <div className="mb-1 text-xs font-semibold">
-                          {d.state === 'confirmed' ? `✓ ${d.tasks.length} tasks saved` : d.state === 'discarded' ? 'Draft discarded' : `Draft: ${d.tasks.length} tasks (not saved)`}
+                          {d.state === 'confirmed' ? `✓ ${d.tasks.length} tasks saved` : d.state === 'discarded' ? 'Cancelled. Nothing was saved.' : `Draft: ${d.tasks.length} tasks (not saved)`}
                         </div>
                         <ul className="max-h-48 space-y-1 overflow-y-auto text-xs">
                           {d.tasks.map((t, i) => (
-                            <li key={i} className="rounded bg-surface px-2 py-1"><b>{t.title}</b><div className="text-[11px] text-muted">{t.owner_name ?? 'unassigned'} · due {t.due_date}</div></li>
+                            <li key={i} className={`rounded bg-surface px-2 py-1 ${d.state === 'confirmed' ? 'settle' : ''}`}><b>{t.title}</b><div className="text-[11px] text-muted">{t.owner_name ?? 'unassigned'} · due {t.due_date}</div></li>
                           ))}
                         </ul>
                         {(d.state === 'pending' || d.state === 'saving') && (
                           <div className="mt-2 flex gap-2">
-                            <button disabled={d.state === 'saving'} onClick={() => confirm(mi, di)} className="rounded-md bg-accent-strong px-3 py-1 text-xs font-semibold text-white">
-                              {d.state === 'saving' ? 'Saving…' : 'Confirm'}</button>
+                            <button disabled={d.state === 'saving'} onClick={() => confirm(mi, di)} className="btn btn-primary">
+                              {d.state === 'saving' ? 'Saving…' : `Confirm and save ${d.tasks.length}`}</button>
                             <button onClick={() => setMsgs((ms) => ms.map((x, i) => i !== mi ? x : { ...x, drafts: x.drafts!.map((y, j) => j !== di ? y : { ...y, state: 'discarded' }) }))}
-                              className="rounded-md border border-line px-3 py-1 text-xs">Discard</button>
+                              className="btn">Cancel</button>
                           </div>
                         )}
                         {d.error && <div className="mt-1 text-xs text-bad">{d.error}</div>}
@@ -237,7 +258,11 @@ export default function ChatPanel() {
                 )}
               </div>
             ))}
-            {busy && <div className="text-xs text-muted">Thinking… calling tools</div>}
+            {busy && (
+              <div className="text-xs text-muted" role="status">
+                {steps.length === 0 ? 'Choosing which figures to read…' : <ul>{steps.map((n, i) => <li key={i}>Read: {n.replace(/^(get|list)_/, '').replace(/_/g, ' ')}</li>)}<li>Writing the answer…</li></ul>}
+              </div>
+            )}
             <div ref={endRef} />
           </div>
           <form className="flex gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); send(input); }}>

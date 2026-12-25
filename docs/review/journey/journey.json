@@ -1,0 +1,282 @@
+[
+ {
+  "width": 390,
+  "steps": [
+   {
+    "name": "front page: no sideways scroll",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "front page: no console errors",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "click \"See this week's decision\"",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "arrives at this week",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "forecast shown",
+    "ok": true,
+    "detail": "₹16.3L"
+   },
+   {
+    "name": "this week: no sideways scroll",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "this week: no console errors",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "open Copilot",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "send the question",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "a draft appears",
+    "ok": true,
+    "detail": "7.2s"
+   },
+   {
+    "name": "press Confirm",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "tasks saved",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "deals: no sideways scroll",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "deals: no console errors",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "press \"Proposal sent\" on a waiting brand",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "forecast changed",
+    "ok": true,
+    "detail": "₹16.3L -> ₹16.7L"
+   },
+   {
+    "name": "press Reset demo",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "reset restores the forecast",
+    "ok": true,
+    "detail": "₹16.3L"
+   },
+   {
+    "name": "tour does not open by itself",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "start the tour",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "tour opens",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "tour reaches step 5",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "tour sends the proposals",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "tour shows the real change",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "Escape closes the tour",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "after the tour: no sideways scroll",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "after the tour: no console errors",
+    "ok": true,
+    "detail": ""
+   }
+  ]
+ },
+ {
+  "width": 1440,
+  "steps": [
+   {
+    "name": "front page: no sideways scroll",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "front page: no console errors",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "click \"See this week's decision\"",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "arrives at this week",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "forecast shown",
+    "ok": true,
+    "detail": "₹16.3L"
+   },
+   {
+    "name": "this week: no sideways scroll",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "this week: no console errors",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "open Copilot",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "send the question",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "a draft appears",
+    "ok": true,
+    "detail": "0.5s"
+   },
+   {
+    "name": "press Confirm",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "tasks saved",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "deals: no sideways scroll",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "deals: no console errors",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "press \"Proposal sent\" on a waiting brand",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "forecast changed",
+    "ok": true,
+    "detail": "₹16.3L -> ₹16.7L"
+   },
+   {
+    "name": "press Reset demo",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "reset restores the forecast",
+    "ok": true,
+    "detail": "₹16.3L"
+   },
+   {
+    "name": "tour does not open by itself",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "start the tour",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "tour opens",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "tour reaches step 5",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "tour sends the proposals",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "tour shows the real change",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "Escape closes the tour",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "after the tour: no sideways scroll",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "after the tour: no console errors",
+    "ok": true,
+    "detail": ""
+   }
+  ]
+ }
+]

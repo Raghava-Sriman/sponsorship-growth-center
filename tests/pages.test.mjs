@@ -39,7 +39,7 @@ describe('one number, one value', () => {
   test('pages show the same value for the same metric and date', async () => {
     const seen = new Map();
     const pagesWith = new Map();
-    for (const path of ['/', '/brief', '/payments', '/results?asof=2025-04-20', '/?asof=2025-04-20', '/payments?asof=2025-04-20']) {
+    for (const path of ['/dashboard', '/', '/brief', '/payments', '/results?asof=2025-04-20', '/dashboard?asof=2025-04-20', '/payments?asof=2025-04-20']) {
       const res = await fetch(app.base + path);
       assert.equal(res.status, 200, path);
       const found = metrics(await res.text());
@@ -74,23 +74,23 @@ describe('one number, one value', () => {
     const deals = (page) => metrics(page.text).find((m) => m.id === 'deals_signed').value;
     const titles = async (who) => JSON.parse((await who('/api/tasks')).text).rows.map((t) => t.title);
     const a = visitor(); const b = visitor();
-    const start = deals(await b('/'));
+    const start = deals(await b('/dashboard'));
     const act = async (who, action, args) => { const r = await who('/api/actions', { action, args, asOf: '2025-03-15' }); assert.equal(r.status, 200, r.text); };
     await act(a, 'change_stage', { opportunity_id: 'O032', stage: 'partner_confirmed', effective_at: '2025-03-15T23:00:00+05:30' });
     await act(a, 'create_tasks', { tasks: [{ title: 'Only A', owner_id: 'T03', due_date: '2025-03-20' }] });
     await act(a, 'update_assumption', { key: 'close_rate_new', value: 0.4 });
-    assert.equal(Number(deals(await a('/'))), Number(start) + 1, 'A sees the new deal');
-    assert.equal(deals(await b('/')), start, 'B does not');
+    assert.equal(Number(deals(await a('/dashboard'))), Number(start) + 1, 'A sees the new deal');
+    assert.equal(deals(await b('/dashboard')), start, 'B does not');
     assert.deepEqual(await titles(a), ['Only A']);
     assert.deepEqual(await titles(b), []);
     await act(b, 'create_tasks', { tasks: [{ title: 'Only B' }] });
     assert.deepEqual(await titles(a), ['Only A']);
     assert.deepEqual(await titles(b), ['Only B']);
     await act(a, 'reset_demo', { confirm: 'RESET' });
-    assert.equal(deals(await a('/')), start, 'A is back to the start');
+    assert.equal(deals(await a('/dashboard')), start, 'A is back to the start');
     assert.deepEqual(await titles(a), []);
     assert.deepEqual(await titles(b), ['Only B'], 'B keeps their work');
-    assert.equal(deals(await visitor()('/')), start, 'a new visitor sees the untouched data');
+    assert.equal(deals(await visitor()('/dashboard')), start, 'a new visitor sees the untouched data');
   }, { timeout: 400_000 });
 
   test('the tour: sending the proposals it offers raises the forecast by the amount it quoted', async () => {
@@ -127,7 +127,7 @@ describe('one number, one value', () => {
 
   test('every page renders for an early, the default and an after-event date, without an error box', async () => {
     const fs = await import('node:fs');
-    const routes = ['/', ...fs.readdirSync('app', { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(`app/${d.name}/page.tsx`)).map((d) => `/${d.name}`)];
+    const routes = ['/', ...fs.readdirSync('app/(app)', { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(`app/(app)/${d.name}/page.tsx`)).map((d) => `/${d.name}`)];
     assert.ok(routes.length >= 20, routes.join(' '));
     for (const date of ['2025-02-03', '2025-03-15', '2025-04-20']) {
       for (const route of routes) {

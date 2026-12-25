@@ -1,0 +1,50 @@
+{
+ "asOf": "2025-03-15",
+ "signed": 17,
+ "goal": 28,
+ "forecastDeals": 24.6,
+ "forecastCash": 1632325,
+ "signedCash": 1325000,
+ "received": 315000,
+ "idle": 11,
+ "stale": 14,
+ "addedCash": 400368,
+ "trend": [
+  {
+   "date": "2025-01-18",
+   "actual": 0
+  },
+  {
+   "date": "2025-01-25",
+   "actual": 0
+  },
+  {
+   "date": "2025-02-01",
+   "actual": 0
+  },
+  {
+   "date": "2025-02-08",
+   "actual": 0
+  },
+  {
+   "date": "2025-02-15",
+   "actual": 2
+  },
+  {
+   "date": "2025-02-22",
+   "actual": 5
+  },
+  {
+   "date": "2025-03-01",
+   "actual": 10
+  },
+  {
+   "date": "2025-03-08",
+   "actual": 14
+  },
+  {
+   "date": "2025-03-15",
+   "actual": 17
+  }
+ ]
+}

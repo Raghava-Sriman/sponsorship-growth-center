@@ -33,3 +33,7 @@ RISA*Sponsorship Growth.pdf
 # local AI tooling (third-party skills and settings)
 .claude/
 PRODUCT.md.bak
+
+# review reports name security findings; they are for the owner, not the public repository
+FINAL_REVIEW.md
+REBUILD_REVIEW.md

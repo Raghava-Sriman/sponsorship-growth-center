@@ -29,6 +29,8 @@ export async function openBrowser(base) {
   ws.addEventListener('message', (m) => {
     const d = JSON.parse(m.data);
     if (d.id && waiting.has(d.id)) { waiting.get(d.id)(d); waiting.delete(d.id); } else events.push(d);
+    // A native confirm() would freeze the page: accept it, as the person in the script means to.
+    if (d.method === 'Page.javascriptDialogOpening') ws.send(JSON.stringify({ id: ++id, method: 'Page.handleJavaScriptDialog', params: { accept: true } }));
   });
   const send = (method, params = {}) => new Promise((res) => { const n = ++id; waiting.set(n, res); ws.send(JSON.stringify({ id: n, method, params })); });
   await send('Page.enable'); await send('Runtime.enable'); await send('Network.enable'); await send('Log.enable');

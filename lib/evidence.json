@@ -1,0 +1,13 @@
+{
+ "tests": {
+  "passed": 270,
+  "failed": 0
+ },
+ "copilot": {
+  "asked": 11,
+  "answeredByAi": 10,
+  "dataOnly": 1,
+  "medianSeconds": 8,
+  "savedWithoutConfirm": 0
+ }
+}

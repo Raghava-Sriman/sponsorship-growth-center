@@ -266,7 +266,7 @@ describe('stored answers and wording stay in step with the SQL', () => {
   });
   test('old rule wording never returns (data files, README, UI, prompts)', () => {
     const BAD = [/back to in-kind/i, /people to in-kind/i, /under 60%/i, /3 by week 6/i, /10 proposals/i, /under 3 weeks of data/i, /3 weeks of data/i];
-    const files = ['../data/stored_answers.json', '../README.md', '../lib/server/chat.ts', '../lib/server/slim.ts', '../app/page.tsx', '../app/initiatives/page.tsx'];
+    const files = ['../data/stored_answers.json', '../README.md', '../lib/server/chat.ts', '../lib/server/slim.ts', '../app/(app)/dashboard/page.tsx', '../app/(site)/page.tsx', '../app/(app)/initiatives/page.tsx'];
     for (const f of files) for (const re of BAD) assert.ok(!re.test(read(f)), `${f} matches ${re}`);
   });
 });

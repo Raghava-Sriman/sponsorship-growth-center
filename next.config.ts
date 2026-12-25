@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
   // PGlite (local/offline backend) and ExcelJS run in Node; keep them out of the bundle.
   serverExternalPackages: ['@electric-sql/pglite', 'exceljs'],
+  async rewrites() { return [{ source: '/favicon.ico', destination: '/icon.svg' }]; },
   // The local PGlite backend reads the dataset at runtime.
   outputFileTracingIncludes: { '/**': ['./data/Sponsor_Dataset.xlsx', './sql/*.sql'] },
 };

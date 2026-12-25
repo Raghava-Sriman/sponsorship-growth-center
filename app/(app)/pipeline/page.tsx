@@ -69,15 +69,14 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
   }));
 
   return (
-    <div className="space-y-5">
-      <PageHeader title="SponsorOS Pipeline"
-        subtitle={<>Deals as of {istDate(asOf)}. Changing a stage inserts a new history row effective at the end of {istDate(asOf)} (IST);
-          earlier snapshots stay unchanged. Lost and withdrawn need a reason.</>}>
+    <div className="space-y-8">
+      <PageHeader title="Deals"
+        subtitle={<>Every sponsor deal on {istDate(asOf)} and its next step. A change is recorded from that date; earlier dates keep what was true then.</>}>
         <span data-tour="new-deal" className="inline-block"><NewDealButton asOf={asOf} review={review} brands={d.brands as never} campaigns={d.campaigns as never} owners={d.owners as never}
           tiers={d.tierList.map((x) => ({ tier: x.tier, price_inr: x.price_inr })) as never} /></span>
       </PageHeader>
 
-      <div className="grid gap-4 xl:grid-cols-[1fr_27rem]">
+      <div className="space-y-8">
         <Card tour="opp-list" title={`${show === 'open' ? 'Open' : 'All'} deals (${rows.length})`}
           right={<a className="text-xs font-semibold text-accent" href={`?${new URLSearchParams({ ...(asOf !== '2025-04-20' ? { asof: asOf } : {}), ...(show === 'open' ? { show: 'all' } : {}) })}`}>
             {show === 'open' ? 'Show closed too' : 'Open only'}</a>}>
@@ -90,10 +89,10 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
           }))} />
         </Card>
 
-        <div className="space-y-4">
+        <div className="grid gap-8 lg:grid-cols-2">
           <Card title="Owner workload" subtitle="Open deals and open tasks per owner (owners come from the data).">
             <table className="data">
-              <thead><tr><th>Owner</th><th className="r">Open deals</th><th className="r">Stale</th><th className="r">Idle brands</th><th className="r">Open tasks</th></tr></thead>
+              <thead><tr><th>Owner</th><th className="r">Open deals</th><th className="r">Quiet deals</th><th className="r">Brands with no deal</th><th className="r">Open tasks</th></tr></thead>
               <tbody>
                 {workload.map((w) => (
                   <tr key={w.owner_id}><td>{w.owner_name}<div className="text-[11px] text-muted">{w.owner_id}</div></td>
@@ -104,7 +103,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
               </tbody>
             </table>
           </Card>
-          <Card title="Forecast (one engine)" subtitle="p(close by the event) = (wins + 5 x 0.60) / (closed + 5) per channel and stage, x a time factor; new in-app deals use 0.50 [A]. Same numbers as the command center and the analyst.">
+          <Card title="Forecast by stage" subtitle={<>The chance each open deal signs before the fest. <a className="font-semibold text-accent" href={`/forecast?asof=${asOf}`}>How it is worked out</a></>}>
             <table className="data">
               <thead><tr><th>Stage</th><th className="r">Open</th><th className="r">Chance of closing</th><th className="r">Expected deals</th><th className="r">Expected value</th></tr></thead>
               <tbody>
@@ -127,10 +126,10 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
       </div>
 
       <div id="idle" />
-      <Card tour="idle-brands" title={`Idle qualified brands (${idle.length})`}
-        subtitle="Latest qualification is 'qualified' but the brand has no deal. 7-day rule: each is auto-assigned to the account owner with the lowest load (open deals + open tasks) (counting this batch); 7+ days waiting = escalate to the head."
+      <Card tour="idle-brands" title={`Interested brands with no deal (${idle.length})`}
+        subtitle="Qualified, but nobody has sent a proposal. Each goes to the account owner with the least work; after 7 days, tell the head."
         right={review ? undefined : <div className="flex flex-wrap gap-2">
-          <TaskDraftButton label={`Rebalance: draft ${warmIdleTasks.length} warm tasks`} tasks={warmIdleTasks} />
+          <TaskDraftButton label={`Draft ${warmIdleTasks.length} tasks for the warm ones`} tasks={warmIdleTasks} />
           <TaskDraftButton small label={`All ${idle.length}`} tasks={idleTasks} />
         </div>}>
         <TableWrap>
@@ -140,11 +139,11 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
               {idle.map((b, i) => (
                 <tr key={b.brand_id}>
                   <td className="font-medium">{b.brand_name}<div className="text-xs text-muted">{b.brand_id}</div></td>
-                  <td><div className="flex items-center gap-1"><KindPill kind={b.kind} /><span className="text-xs">{b.sponsor_campaign_id} {b.campaign_name}</span></div></td>
-                  <td>{b.industry}</td><td>{b.owner_name}</td>
+                  <td className="minor"><div className="flex items-center gap-1"><KindPill kind={b.kind} /><span className="text-xs">{b.sponsor_campaign_id} {b.campaign_name}</span></div></td>
+                  <td className="minor">{b.industry}</td><td className="minor">{b.owner_name}</td>
                   <td className="whitespace-nowrap">{suggest.get(b.brand_id)?.suggested_owner_name ?? '–'}
                     <div className="text-[10px] text-muted">{suggest.get(b.brand_id) ? `${suggest.get(b.brand_id)?.owner_open_before} open before` : ''}</div></td>
-                  <td>{istDate(b.qualified_at)}</td>
+                  <td className="minor">{istDate(b.qualified_at)}</td>
                   <td className="r">{b.days_since_qualified}{suggest.get(b.brand_id)?.escalate && <div><Pill tone="bad">escalate</Pill></div>}</td>
                   <td>{!review && <TaskDraftButton small label="Task" tasks={[idleTasks[i]]} />}</td>
                   <td>{!review && <OpenOpportunityButton brandId={b.brand_id} ownerId={suggest.get(b.brand_id)?.suggested_owner_id} ownerName={suggest.get(b.brand_id)?.suggested_owner_name} asOf={asOf} />}</td>
@@ -156,7 +155,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
         </TableWrap>
       </Card>
 
-      <Card title={`Stale deals (${stale.length})`} subtitle="Open stage with no change in 14+ days. Rule: each becomes a task for its owner."
+      <Card title={`Quiet deals (${stale.length})`} subtitle="No stage change in 14 days or more. Each needs a task for its owner."
         right={<TaskDraftButton label={`Draft tasks for ${staleTasks.length} without a task`} tasks={staleTasks} />}>
         {stale.length === 0 ? <Note>No stale deals on this date.</Note> : (
           <TableWrap maxH="24rem">
