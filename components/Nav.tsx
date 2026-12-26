@@ -1,4 +1,5 @@
 'use client';
+import ThemeToggle from '@/components/ThemeToggle';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -263,6 +264,7 @@ export default function Nav({ owners = [] }: { owners?: { owner_id: string; owne
                   onChange={(e) => go(pathname, e.target.value || DEFAULT_AS_OF)} />
               </label>
             )}
+            <ThemeToggle />
           </div>
         </div>
       </header>

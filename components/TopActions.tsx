@@ -48,7 +48,7 @@ function TopActions({ rows, asOf, review, ownerId, myDeals }: { rows: R[]; asOf:
                 <Link href={withAsOf(a.link ?? '/pipeline', asOf)} className="btn">See the records</Link>
                 <details className="text-xs text-muted">
                   <summary>Effort and record numbers</summary>
-                  <p className="mt-1">About {a.hours} hours of work (from previous fest sponsorship experience).{Array.isArray(a.linked) && a.linked.length > 0 ? ` Records: ${a.linked.join(', ')}.` : ''}</p>
+                  <p className="mt-1">{a.kind === 'idle' ? `About ${a.hours} hours of work to take all of these to a signature or a no: meetings, follow-ups and the agreement. There is no separate figure for sending the proposals alone` : `About ${a.hours} hours of work`} (estimate from previous fest sponsorship experience).{Array.isArray(a.linked) && a.linked.length > 0 ? ` Records: ${a.linked.join(', ')}.` : ''}</p>
                 </details>
               </div>
             </li>

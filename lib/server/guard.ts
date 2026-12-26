@@ -125,7 +125,7 @@ export function replyText(parts: { text?: string; thought?: boolean }[]): string
     .replace(/[ \t]*\(status:?[ \t]*`?DRAFT_NOT_SAVED`?\)/gi, '').replace(/\bDRAFT_NOT_SAVED\b/g, 'not saved')
     .replace(/[ \t]*\((?:draft(?:[ _-]?id)?:?[ \t]*|id:?[ \t]*)?\**`?\bdraft-(?=[a-z0-9]*\d)[a-z0-9]{6,}\b`?\**\)/gi, '')
     .replace(/`?\bdraft-(?=[a-z0-9]*\d)[a-z0-9]{6,}\b`?/g, 'the draft')
-    .replace(/[ \t]*\((?:draft(?:[ _-]?id)?:?[ \t]*)?(?:the draft|not saved draft)\)/gi, '')
+    .replace(/[ \t]*\((?:draft(?:[ _-]?id)?:?[ \t]*)?(?:the draft|not saved draft)(?:[ \t]*\[[DAGS]\])?\)/gi, '')
     .replace(/\b([Dd])raft(?:[ _-]?(?:ID|id):?)?[ \t]+the draft\b/g, (_m, d: string) => (d === 'D' ? 'The draft' : 'the draft'))
     .replace(/\b(the|a) the draft\b/gi, 'the draft');
   return plainCodes(plainWording(raw)).trim();

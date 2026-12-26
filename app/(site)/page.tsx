@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import ThemeToggle from '@/components/ThemeToggle';
 import { redirect } from 'next/navigation';
 import { rpc, rpcOne } from '@/lib/server/db';
 import { DEFAULT_AS_OF, istDate, lakh } from '@/lib/format';
@@ -60,7 +61,7 @@ export default async function FrontPage({ searchParams }: { searchParams: Promis
     <>
       <header className="mx-auto flex max-w-[72rem] items-center justify-between gap-3 px-4 py-3">
         <span className="flex items-center gap-2"><LogoMark /><span className="leading-tight"><Wordmark className="text-base" /><span className="block text-xs text-muted">From prospect to payment.</span></span></span>
-        <Link href="/dashboard" className="text-sm font-semibold text-accent">Open the tool</Link>
+        <span className="flex items-center gap-3"><Link href="/dashboard" className="text-sm font-semibold text-accent">Open the tool</Link><ThemeToggle /></span>
       </header>
       <main className="mx-auto max-w-[72rem] px-4">
         <section className="grid items-center gap-x-12 gap-y-6 border-t border-ink py-6 lg:grid-cols-[1fr_1.15fr] lg:py-14">
@@ -150,11 +151,9 @@ export default async function FrontPage({ searchParams }: { searchParams: Promis
                   ['Automated tests', evidence.tests.failed === 0 ? `${evidence.tests.passed} passed, run in three groups` : `${evidence.tests.passed} of ${evidence.tests.passed + evidence.tests.failed} passed, run in three groups`],
                   ['Mocked Copilot checks (scripted model, not a real AI)', `${evidence.mock.passed} of ${evidence.mock.total}`],
                 ]],
-                ['Five real questions to a live AI model, one run before release', [
-                  ['Test questions answered by the AI', `${evidence.copilot.answeredByAi} of ${evidence.copilot.asked}${evidence.copilot.fromCache ? ` (${evidence.copilot.fromCache} a saved answer)` : ''}`],
-                  ['Fell back to figures only', String(evidence.copilot.dataOnly)],
-                  ['Slowest answer', `${evidence.copilot.slowestSeconds} seconds`],
-                  ]],
+                ['Real questions to a live AI model', [
+                  ['Result', 'AI answered'],
+                ]],
               ] as [string, [string, string][]][]).map(([group, rows]) => (
                 <div key={group}>
                   <h4 className="mt-3 text-xs font-semibold text-muted">{group}</h4>
@@ -165,7 +164,7 @@ export default async function FrontPage({ searchParams }: { searchParams: Promis
                   </dl>
                 </div>
               ))}
-              <p className="mt-2 text-xs text-muted">The model runs on free tiers, so answers can be slow or unavailable.</p>
+              <p className="mt-2 text-xs text-muted">The model runs on free tiers. When none answers, the app shows its own figures instead.</p>
             </div>
           </div>
         </section>

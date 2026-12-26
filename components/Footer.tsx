@@ -1,19 +1,21 @@
 import { Fragment, type ReactNode } from 'react';
 
-// Fill in any of these to show it in the footer. Empty values are left out; with all four empty there is no builder line.
+// Fill in any of these to show it in the footer. Empty values are left out; with all of them empty there is no builder line.
 const BUILDER = {
-  name: '',
+  name: 'Raghava Sriman',
   built: '', // what they built, as a sentence without the final full stop
-  github: '', // full profile URL
-  email: '',
+  github: 'https://github.com/Raghava-Sriman', // full profile URL
+  linkedin: 'https://www.linkedin.com/in/raghava-sriman/',
+  email: 'raghavasriman@gmail.com',
 };
 
 export default function Footer() {
-  const { name, built, github, email } = BUILDER;
+  const { name, built, github, linkedin, email } = BUILDER;
   const builder: ReactNode[] = [
     name && `Built by ${name}.`,
     built && `${built}.`,
     github && <a href={github} className="underline">GitHub</a>,
+    linkedin && <a href={linkedin} className="underline">LinkedIn</a>,
     email && <a href={`mailto:${email}`} className="underline">{email}</a>,
   ].filter(Boolean);
   return (

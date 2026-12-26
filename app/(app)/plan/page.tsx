@@ -56,7 +56,7 @@ export default async function Plan({ searchParams }: { searchParams: Promise<Rec
 
       <section className="border-b border-line pb-4" aria-label="Recommendation">
         <h2 className="text-lg font-semibold">Plan on the Base case: {L(sc('Base').collected_lakh)} in the bank before the fest.</h2>
-        <p className="mt-1 max-w-3xl text-sm">Treat the Stretch ({L(stretch.collected_lakh)}) as upside, not a budget: it assumes last year&rsquo;s sponsors renew at {pct(av('close_rate_existing'))}. The Low case ({L(sc('Low').collected_lakh)}) is what to be able to survive.</p>
+        <p className="mt-1 max-w-3xl text-sm">Treat the Stretch ({L(stretch.collected_lakh)}) as upside, not a budget: it assumes last year&rsquo;s sponsors renew at {pct(av('close_rate_existing'))}. The team should still be able to manage if only the Low case ({L(sc('Low').collected_lakh)}) comes in.</p>
         <dl className="mt-3 grid grid-cols-3 gap-4">
           {['Low', 'Base', 'Stretch'].map((n) => (
             <div key={n}><dt className="text-xs text-muted">{n}</dt><dd className="num text-2xl font-semibold">{L(sc(n).collected_lakh)}</dd><dd className="text-xs text-muted">{f1(sc(n).deals)} deals</dd></div>

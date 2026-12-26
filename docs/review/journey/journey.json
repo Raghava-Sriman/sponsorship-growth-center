@@ -50,7 +50,7 @@
    {
     "name": "a draft appears",
     "ok": true,
-    "detail": "0.5s"
+    "detail": "0.6s"
    },
    {
     "name": "press Confirm",

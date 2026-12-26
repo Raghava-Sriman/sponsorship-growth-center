@@ -10,5 +10,5 @@ export function LogoMark({ size = 28 }: { size?: number }) {
   );
 }
 export function Wordmark({ className = '' }: { className?: string }) {
-  return <span className={`font-semibold tracking-tight ${className}`}><span className="text-ink">Sponsor</span><span style={{ color: '#bb4415' }}>OS</span></span>;
+  return <span className={`font-semibold tracking-tight ${className}`}><span className="text-ink">Sponsor</span><span style={{ color: 'var(--wordmark)' }}>OS</span></span>;
 }

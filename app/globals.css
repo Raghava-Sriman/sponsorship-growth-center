@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* "Monday ledger" (DESIGN.md). Light only: ink, thin rules, one action colour; red and amber only for real problems. */
+/* "Monday ledger" (DESIGN.md). Light by default, dark on request: ink, thin rules, one action colour; red and amber only for real problems. */
 :root {
   color-scheme: light;
   --bg: #fbfbfc;
@@ -30,6 +30,45 @@
   --funnel-3: #3a74cc;
   --funnel-4: #6f9cdc;
   --funnel-5: #9dbce9;
+  --wordmark: #bb4415;
+}
+
+/* Dark colours, chosen with the header button. Screen only, so printing stays on white. */
+@media screen {
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --bg: #111318;
+    --surface: #181b22;
+    --surface-2: #222630;
+    --border: #333946;
+    --text: #e8eaef;
+    --muted: #a6aebc;
+    --accent: #8ab6ff;
+    --accent-strong: #2563c9;
+    --brand: #f0743c;
+    --series-1: #8ab6ff;
+    --series-2: #f0a35e;
+    --target: #e8eaef;
+    --grid: #333946;
+    --good: #7fd493;
+    --good-bg: #15301d;
+    --warn: #f0c566;
+    --warn-bg: #362a0d;
+    --bad: #ff9d93;
+    --bad-bg: #3d1a17;
+    --info: #8ab6ff;
+    --info-bg: #17263f;
+    --neutral-bg: #262b35;
+    --funnel-1: #cfe0ff;
+    --funnel-2: #a9c8fb;
+    --funnel-3: #84adf0;
+    --funnel-4: #6090dd;
+    --funnel-5: #4674c0;
+    --wordmark: #f0743c;
+  }
+  /* White text sits on these fills, so they stay deep. */
+  :root[data-theme='dark'] .bg-bad { background-color: #b3261e; }
+  :root[data-theme='dark'] .bg-accent { background-color: var(--accent-strong); }
 }
 
 @theme inline {
@@ -95,7 +134,7 @@ summary { cursor: pointer; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 2.25rem; padding: 0.375rem 0.875rem; border: 1px solid #8a919c; border-radius: 4px; background: var(--surface); font-size: 0.875rem; font-weight: 600; transition: background-color 120ms, border-color 120ms; }
 .btn:hover { border-color: var(--text); }
-.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-primary { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; }
 .btn-primary:hover { background: #123f88; border-color: #123f88; }
 
 /* The one authored motion: a confirmed task settles into its place. */

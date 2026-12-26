@@ -324,3 +324,5 @@ Judgment calls made while building, with the reason for each. Corrections from t
 193. **Copilot has one 15-second limit** counted from the request: Groq first, short per-provider timeouts, streaming, then labelled figures.
 194. **Initiative codes read as plain names**, and GHC wording reads "previous fest sponsorship experience". Stored values are unchanged; the display layer rewrites them.
 195. **Live migration runs in one transaction** with a 10-second lock timeout. `reset_demo_data()` is not run.
+196. **Light stays the default;** a header button switches to dark and the choice is kept in the browser. Printing stays light.
+197. **The front page no longer quotes live-AI counts;** it says the AI answered and that figures are shown when no model does.

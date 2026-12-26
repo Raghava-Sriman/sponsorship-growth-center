@@ -10,7 +10,8 @@ const PROD = process.env.TEST_SERVER === 'prod';
 export async function startApp(env = {}) {
   const port = await freePort();
   const base = `http://localhost:${port}`;
-  const srv = spawn(process.execPath, ['node_modules/next/dist/bin/next', PROD ? 'start' : 'dev', '-p', String(port)], {
+  // A longer keep-alive stops the client reusing a socket the server has just closed (ECONNRESET on a slow machine).
+  const srv = spawn(process.execPath, ['node_modules/next/dist/bin/next', PROD ? 'start' : 'dev', '-p', String(port), ...(PROD ? ['--keepAliveTimeout', '65000'] : [])], {
     env: { ...process.env, DATA_BACKEND: 'pglite', LLM_MOCK: '1', ...(PROD ? { VERCEL: '1' } : { NEXT_DIST_DIR: '.next-test' }), ...env }, stdio: 'ignore',
   });
   const stop = () => { if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(srv.pid), '/T', '/F']); else srv.kill(); };

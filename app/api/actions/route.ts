@@ -145,7 +145,7 @@ export async function POST(req: Request) {
     }
     if (!visitor.copy && await take(ipKey(clientIp(req.headers)) + '-s') > NEW_COPIES_PER_HOUR) return NextResponse.json({ error: 'Too many new demo sessions from this network this hour. Try again later.' }, { status: 429 });
     const calls = (batch ? items : [body.args ?? {}]).map((a) => make!(a)); // all validated before any is written
-    const { fn, args } = calls[0];
+    const { args } = calls[0];
     const actor = body?.args?.created_by === 'chatbot' ? 'chatbot draft, confirmed by web user' : 'web user';
     const asOf = typeof body?.asOf === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.asOf) ? body.asOf : DEFAULT_AS_OF;
     // Headline numbers before the edit: the last snapshot's "after" when it is for the same date (no extra query), else computed once.

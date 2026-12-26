@@ -284,6 +284,7 @@ describe('plain wording', () => {
   test('draft artefacts are tidied and no sentence or paragraph is thrown away', () => {
     assert.equal(one('Drafted (draft-my31zl85) 11 tasks.'), 'Drafted 11 tasks.');
     assert.equal(one('Drafted (the draft) 11 tasks.'), 'Drafted 11 tasks.');
+    assert.equal(one('11 [D] tasks drafted (the draft [D]), each titled.'), '11 [D] tasks drafted, each titled.');
     assert.equal(one('Draft ID draft-my31zl85 holds 11 tasks.'), 'The draft holds 11 tasks.');
     assert.equal(one('First.\n\nDraft ID: draft-my31zl85\n\nLast.'), 'First.\n\n\nLast.');
   });
